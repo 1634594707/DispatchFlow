@@ -54,7 +54,9 @@ jobs:
 
   frontend:
     name: Frontend Build
-    runs-on: ubuntu-latest
+    # 固定 24.04：ubuntu-latest 已升到 26.04，Playwright 1.60 的 --with-deps 不支持 26.04，
+    # "Install Playwright browser" 步骤会直接失败（2026-12-03 实测）。
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 

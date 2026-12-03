@@ -86,13 +86,15 @@ public class ParkPilotServiceImpl implements ParkPilotService {
             Caffeine.newBuilder()
                     .expireAfterWrite(SNAPSHOT_TTL)
                     .maximumSize(64)
-                    .build(this::loadVehicleSnapshots);
+                    // lambda 而非 this::method —— SpotBugs 4.9 会把字段初始化里的方法引用
+                    // 误解析成构造器直呼可覆写方法（MC_OVERRIDABLE_METHOD_CALL_IN_CONSTRUCTOR）。
+                    .build(key -> loadVehicleSnapshots(key));
 
     private final LoadingCache<Optional<Long>, ParkOrderSnapshotListResponse> orderSnapshotCache =
             Caffeine.newBuilder()
                     .expireAfterWrite(SNAPSHOT_TTL)
                     .maximumSize(64)
-                    .build(this::loadOrderSnapshots);
+                    .build(key -> loadOrderSnapshots(key));
 
     public ParkPilotServiceImpl(ParkPilotProperties parkPilotProperties,
                                 ParkStationService parkStationService,
