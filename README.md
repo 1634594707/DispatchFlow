@@ -10,7 +10,6 @@
 
 DispatchFlow 是面向园区短驳配送场景的无人车调度平台。前端提供调度工作台、车辆监控、移动下单与运营分析界面；后端基于 Spring Boot 多模块组织订单、车辆、调度与园区设施。
 
-在线演示：[aplicity.online](https://www.aplicity.online)
 
 <p align="center">
   <a href="docs/DispatchFlow_演示与配置优化任务路线图_2026-09-25.md">
