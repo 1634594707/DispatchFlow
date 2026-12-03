@@ -9,8 +9,8 @@
           </svg>
         </div>
         <div class="user-info">
-          <h2 class="user-name">找家纺商家</h2>
-          <p class="user-tag">叠石桥 · L1 试点</p>
+          <h2 class="user-name">园区商家</h2>
+          <p class="user-tag">园区 · L1 试点</p>
         </div>
       </div>
       <div class="quick-stats">
@@ -136,7 +136,7 @@
           </div>
           <div class="about-item">
             <span class="about-label">服务区域</span>
-            <span class="about-value">叠石桥家纺城</span>
+            <span class="about-value">园区</span>
           </div>
           <div class="about-item">
             <span class="about-label">配送站点</span>
@@ -161,7 +161,7 @@ import { getParkGeofences, getParkOrders, getParkStations, listParks } from '@/a
 import {
   filterGeoDeliveryOrders,
   filterGeoDeliveryStations,
-  ZJF_DELIVERY_ZONES,
+  PARK_DELIVERY_ZONES,
 } from '@/maps'
 import { buildGeoTrackingLink } from '@/constants/parkDelivery'
 import type { ParkOrderSnapshot, ParkStation } from '@/types/park'
@@ -174,7 +174,7 @@ const loadError = ref('')
 
 /** 分区清单来自 `/admin/park/geofences`；这里只留"哪片用什么颜色"这一层呈现信息。 */
 const ZONE_COLORS: Record<string, string> = Object.fromEntries(
-  ZJF_DELIVERY_ZONES.map((zone) => [zone.code, zone.color]),
+  PARK_DELIVERY_ZONES.map((zone) => [zone.code, zone.color]),
 )
 const DEFAULT_ZONE_COLOR = '#22C7E6'
 
@@ -232,7 +232,7 @@ onMounted(async () => {
       stations.value = stationResp.data || []
       // 分区清单以接口为准：前端副本只有 5 片而库里 8 片，页面上那个"N 个"因此一直在少报
       serviceZones.value = (fenceResp.data || [])
-        .filter((fence) => fence.status === 'ACTIVE' && fence.fenceCode?.startsWith('ZJF-ZONE-'))
+        .filter((fence) => fence.status === 'ACTIVE' && fence.fenceCode?.startsWith('PARK-ZONE-'))
         .map((fence) => ({
           code: fence.fenceCode,
           name: fence.fenceName,

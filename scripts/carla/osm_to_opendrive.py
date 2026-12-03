@@ -233,11 +233,11 @@ def recenter_opendrive(raw_xodr: Path, out_xodr: Path, origin: OriginInfo) -> di
 
 def write_manifest(out_dir: Path, origin: OriginInfo, bounds: dict[str, float]) -> Path:
     manifest = {
-        "scenario": "ZJF_DIESHIQIAO_PILOT",
-        "label": "找家纺网 · 叠石桥短驳试点",
+        "scenario": "PARK_PILOT",
+        "label": "园区无人车短驳试点",
         "source_osm": "data/map.osm",
-        "opendrive": "data/carla/zjf_pilot.xodr",
-        "net_xml": "data/carla/zjf_pilot.net.xml",
+        "opendrive": "data/carla/park_pilot.xodr",
+        "net_xml": "data/carla/park_pilot.net.xml",
         "origin": {
             "wgs84": {"lng": origin.wgs_lng, "lat": origin.wgs_lat},
             "gcj02": {"lng": origin.gcj_lng, "lat": origin.gcj_lat},
@@ -257,8 +257,8 @@ def write_manifest(out_dir: Path, origin: OriginInfo, bounds: dict[str, float]) 
             "park_height_meters": 470,
         },
         "carla": {
-            "package_name": "ZjfDieshiqiaoPilot",
-            "map_name": "ZjfDieshiqiaoPilot",
+            "package_name": "ParkPilot",
+            "map_name": "ParkPilot",
             "standalone_xodr": True,
             "notes": "Use scripts/carla/load_in_carla.py for OpenDRIVE standalone mode, or make import if FBX mesh is added later.",
         },
@@ -269,29 +269,29 @@ def write_manifest(out_dir: Path, origin: OriginInfo, bounds: dict[str, float]) 
 
 
 def write_carla_import_json(out_dir: Path) -> Path:
-    package_dir = out_dir / "import_package" / "ZjfDieshiqiaoPilot"
+    package_dir = out_dir / "import_package" / "ParkPilot"
     package_dir.mkdir(parents=True, exist_ok=True)
-    xodr_target = package_dir / "ZjfDieshiqiaoPilot.xodr"
-    shutil.copy2(out_dir / "zjf_pilot.xodr", xodr_target)
+    xodr_target = package_dir / "ParkPilot.xodr"
+    shutil.copy2(out_dir / "park_pilot.xodr", xodr_target)
     import_json = {
         "maps": [
             {
-                "name": "ZjfDieshiqiaoPilot",
-                "xodr": "./ZjfDieshiqiaoPilot/ZjfDieshiqiaoPilot.xodr",
+                "name": "ParkPilot",
+                "xodr": "./ParkPilot/ParkPilot.xodr",
                 "use_carla_materials": True,
             }
         ],
         "props": [],
     }
-    json_path = out_dir / "import_package" / "ZjfDieshiqiaoPilot.json"
+    json_path = out_dir / "import_package" / "ParkPilot.json"
     json_path.write_text(json.dumps(import_json, indent=2) + "\n", encoding="utf-8")
     readme = out_dir / "import_package" / "README.txt"
     readme.write_text(
         "\n".join(
             [
                 "CARLA source-build import (requires .fbx mesh for full Unreal map):",
-                "1. Copy this folder to <CARLA_ROOT>/Import/ZjfDieshiqiaoPilot",
-                "2. From CARLA root: make import ARGS=\"--package=ZjfDieshiqiaoPilot\"",
+                "1. Copy this folder to <CARLA_ROOT>/Import/ParkPilot",
+                "2. From CARLA root: make import ARGS=\"--package=ParkPilot\"",
                 "",
                 "For quick testing without FBX, use OpenDRIVE standalone mode:",
                 "  python scripts/carla/load_in_carla.py",
@@ -310,7 +310,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Convert OSM to CARLA-ready OpenDRIVE")
     parser.add_argument("--osm", type=Path, default=DEFAULT_OSM)
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT)
-    parser.add_argument("--prefix", default="zjf_pilot")
+    parser.add_argument("--prefix", default="park_pilot")
     parser.add_argument("--origin-lng", type=float, default=DEFAULT_ORIGIN_WGS[0])
     parser.add_argument("--origin-lat", type=float, default=DEFAULT_ORIGIN_WGS[1])
     parser.add_argument("--skip-netconvert", action="store_true")

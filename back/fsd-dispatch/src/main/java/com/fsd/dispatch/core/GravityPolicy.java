@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 需求引力 / 运力压力策略（面试路线图 P0-3，最小可解释版）。
+ * 需求引力 / 运力压力策略（任务路线图 P0-3，最小可解释版）。
  *
  * <p>在 {@link RulePolicy} 之上加两个可解释项（委托而非复制，性质与 {@link ForecastAwarePolicy} 同构）：
  * <pre>

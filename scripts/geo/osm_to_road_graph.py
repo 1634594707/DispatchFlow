@@ -18,7 +18,7 @@
 
 用法：
   python scripts/geo/osm_to_road_graph.py data/map.expanded.osm \
-      --out back/sql/seed/zjf_road_network.sql [--park-id 1] [--report-only]
+      --out back/sql/seed/park_road_network.sql [--park-id 1] [--report-only]
 """
 
 from __future__ import annotations
@@ -568,7 +568,7 @@ def render_transform_params(fit: dict) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("osm", type=Path)
-    ap.add_argument("--out", type=Path, default=Path("back/sql/seed/zjf_road_network.sql"))
+    ap.add_argument("--out", type=Path, default=Path("back/sql/seed/park_road_network.sql"))
     ap.add_argument("--park-id", type=int, default=1)
     ap.add_argument("--snap-meters", type=float, default=10.0,
                     help="邻近节点合并阈值；0 = 不合并（会碎成几十个连通分量）")

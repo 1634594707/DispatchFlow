@@ -219,7 +219,7 @@ class DispatchVehicleAssignServiceImplTest {
         order.setPickupPointId(101L);
         order.setDropoffPointId(201L);
         order.setParkId(1L);
-        VehicleEntity maintained = vehicle(1L, "ZJF-AV-01", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(700));
+        VehicleEntity maintained = vehicle(1L, "PARK-AV-01", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(700));
         maintained.setDispatchStatus("UNAVAILABLE");
         when(vehicleService.listAssignableVehicles()).thenReturn(List.of(maintained));
 
@@ -240,8 +240,8 @@ class DispatchVehicleAssignServiceImplTest {
         order.setPickupPointId(101L);
         order.setDropoffPointId(201L);
         order.setParkId(1L);
-        VehicleEntity low = vehicle(1L, "ZJF-AV-01", 5, BigDecimal.valueOf(100), BigDecimal.valueOf(700));
-        VehicleEntity maintained = vehicle(2L, "ZJF-AV-02", 100, BigDecimal.valueOf(120), BigDecimal.valueOf(710));
+        VehicleEntity low = vehicle(1L, "PARK-AV-01", 5, BigDecimal.valueOf(100), BigDecimal.valueOf(700));
+        VehicleEntity maintained = vehicle(2L, "PARK-AV-02", 100, BigDecimal.valueOf(120), BigDecimal.valueOf(710));
         maintained.setDispatchStatus("UNAVAILABLE");
         when(vehicleService.listAssignableVehicles()).thenReturn(List.of(low, maintained));
 
@@ -249,7 +249,7 @@ class DispatchVehicleAssignServiceImplTest {
         assertEquals(DispatchAssignFailReason.NO_MATCHING_VEHICLE, constraint.getFailReason(),
                 "SOC 过关还剩一台活着 ⇒ 卡住它的是约束，不是电量");
 
-        VehicleEntity only = vehicle(3L, "ZJF-AV-03", 5, BigDecimal.valueOf(100), BigDecimal.valueOf(700));
+        VehicleEntity only = vehicle(3L, "PARK-AV-03", 5, BigDecimal.valueOf(100), BigDecimal.valueOf(700));
         when(vehicleService.listAssignableVehicles()).thenReturn(List.of(only));
         DispatchAssignResult soc = assignService.selectBestVehicle(order);
         assertEquals(DispatchAssignFailReason.LOW_SOC, soc.getFailReason(), "真·电量不足仍要报 LOW_SOC");
@@ -261,7 +261,7 @@ class DispatchVehicleAssignServiceImplTest {
         order.setPickupPointId(101L);
         order.setDropoffPointId(201L);
         order.setParkId(1L);
-        VehicleEntity vehicle = vehicle(1L, "ZJF-AV-01", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(700));
+        VehicleEntity vehicle = vehicle(1L, "PARK-AV-01", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(700));
         when(vehicleService.listAssignableVehicles()).thenReturn(List.of(vehicle));
         when(parkRoutePlannerService.isReachable(any(), any(), any(), any(), any())).thenReturn(false);
 
@@ -278,8 +278,8 @@ class DispatchVehicleAssignServiceImplTest {
         order.setDropoffPointId(201L);
         order.setParkId(1L);
 
-        VehicleEntity far = vehicle(1L, "ZJF-AV-01", 100, BigDecimal.valueOf(10), BigDecimal.valueOf(10));
-        VehicleEntity near = vehicle(2L, "ZJF-AV-02", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(100));
+        VehicleEntity far = vehicle(1L, "PARK-AV-01", 100, BigDecimal.valueOf(10), BigDecimal.valueOf(10));
+        VehicleEntity near = vehicle(2L, "PARK-AV-02", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(100));
 
         when(vehicleService.listAssignableVehicles()).thenReturn(List.of(far, near));
         when(parkRoutePlannerService.isReachable(any(), any(), any(), any(), any())).thenReturn(true);
@@ -294,7 +294,7 @@ class DispatchVehicleAssignServiceImplTest {
         DispatchAssignResult result = assignService.selectBestVehicle(order);
 
         assertTrue(result.isSuccess());
-        assertEquals("ZJF-AV-01", result.getVehicleCode());
+        assertEquals("PARK-AV-01", result.getVehicleCode());
     }
 
     @Test
@@ -338,7 +338,7 @@ class DispatchVehicleAssignServiceImplTest {
         order.setDropoffPointId(201L);
         order.setParkId(1L);
 
-        VehicleEntity stale = vehicle(9L, "ZJF-AV-09", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(150));
+        VehicleEntity stale = vehicle(9L, "PARK-AV-09", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(150));
         stale.setLastReportTime(java.time.LocalDateTime.now().minusSeconds(600));
         when(vehicleService.listAssignableVehicles()).thenReturn(List.of(stale));
 
@@ -355,7 +355,7 @@ class DispatchVehicleAssignServiceImplTest {
         order.setDropoffPointId(201L);
         order.setParkId(1L);
 
-        VehicleEntity neverReported = vehicle(8L, "ZJF-AV-08", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(150));
+        VehicleEntity neverReported = vehicle(8L, "PARK-AV-08", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(150));
         neverReported.setLastReportTime(null);
         when(vehicleService.listAssignableVehicles()).thenReturn(List.of(neverReported));
 

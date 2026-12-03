@@ -66,7 +66,7 @@ INSERT INTO `t_park_geofence` (
 SELECT
   p.id,
   'DEFAULT-BOUNDARY',
-  '叠石桥示范园区边界',
+  '示范园区边界',
   'BOUNDARY',
   JSON_ARRAY(
     JSON_ARRAY(121.052280, 31.902450),

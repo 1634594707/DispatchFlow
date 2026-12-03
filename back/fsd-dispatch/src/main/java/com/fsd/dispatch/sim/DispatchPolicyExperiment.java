@@ -7,7 +7,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * P0-1 离线实验入口（面试路线图）：同一份订单流（同种子同重复次数）下比较在位 RULE、
+ * P0-1 离线实验入口（任务路线图）：同一份订单流（同种子同重复次数）下比较在位 RULE、
  * 批量撮合（匈牙利）与 FORECAST（预测感知），并做 grayPercent 分侧扫描；
  * 每张表同时有收益与代价指标，判语只在配对差 95% CI 不跨 0 时给方向。
  *
@@ -38,7 +38,7 @@ public final class DispatchPolicyExperiment {
 
         StringBuilder md = new StringBuilder();
         md.append("# 调度策略 A/B 实验报告（2026-09）\n\n");
-        md.append("> P0-1（面试就绪路线图）产物：同一订单流下比较策略；配对差 = 逐次同种子相减。\n")
+        md.append("> P0-1（任务路线图）产物：同一订单流下比较策略；配对差 = 逐次同种子相减。\n")
                 .append("> 产物生成入口：`com.fsd.dispatch.sim.DispatchPolicyExperiment`，一条命令可复现。\n\n");
         md.append(environmentSection(seed, repeats));
 
@@ -122,7 +122,7 @@ public final class DispatchPolicyExperiment {
 
                 - **纯 JVM 仿真**（`sim.ScenarioBench`）：无 DB / Redis / RabbitMQ / Spring 参与。这是算法相对比较证据，**不是线上承载证据**（规模证据挂 P1-3）。
                 - 路网口径：**旧图** `osm-expanded-2026-09-21/91n-113e-24354m`；M 档常数 avgSpeed 17.84 km/h、detour 1.481 与它同源。现行 seed 头部（东界扩围后）是 18.73 km/h / 1.416，引用本报告数字必须带"旧图口径"限定。
-                - 场景：M 档 20 车 / 56 单每小时 / 120 分钟 / 6 桩单点 / OPPORTUNISTIC 补能，TICK=15 s；需求 = ZJF 站点 skew=1.0 + 第 2 小时高峰 ×2。
+                - 场景：M 档 20 车 / 56 单每小时 / 120 分钟 / 6 桩单点 / OPPORTUNISTIC 补能，TICK=15 s；需求 = PARK 站点 skew=1.0 + 第 2 小时高峰 ×2。
                 - 种子 BENCH_SEED，重复 n=BENCH_REPEATS；同一串种子跨臂共享 → 配对差，均值差异必须过"95% CI 不跨 0"才允许说方向。
                 - 决策内核与生产同一份 `core.RulePolicy`（纯函数、无 Spring）；FORECAST = RULE + 站点压力×权重。压力是**每台候选各自**的：取离它最近的取货站（它此刻所属站区）在 pressureWindowTicks 窗口内的落单数 / pressureDeferOrders（封顶 1），对应生产『车辆目标/所属站点的预测压力』——是**在线计数代理，不是 t_energy_forecast**。
                 - GRAVITY（P0-3）= RULE + 拉离惩罚（`需求×w/max(供给,1)`，供给 = 本 tick 候选集内同站区空闲车数，含自身）− 目的地引力（`需求/(距离km+ε)²`，ε=0.05 km）。引力事实（GravityView）全 0 时逐位退回 RULE；目的地需求在逐单贪心下不改排序，进 Hungarian 成本矩阵才携带跨单信号（实验六）。

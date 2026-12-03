@@ -18,7 +18,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * P0-1 实验闭环的验收闸门（面试路线图）：同输入连跑两次逐字段全等、UNIFORM 需求下 FORECAST
+ * P0-1 实验闭环的验收闸门（任务路线图）：同输入连跑两次逐字段全等、UNIFORM 需求下 FORECAST
  * 构造性等于 RULE、灰度分侧稳定且边界正确、挑战者抛错自动回退、regret 在位标尺非负、
  * 恶化告警判据该响就响该静就静。
  */

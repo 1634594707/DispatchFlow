@@ -32,7 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/admin/vertical")
-@Tag(name = "Vertical", description = "Home-textile routes, peak mode, hub, automation rules, and ops snapshot")
+@Tag(name = "Vertical", description = "Home-park routes, peak mode, hub, automation rules, and ops snapshot")
 @SecurityRequirement(name = "adminToken")
 public class AdminVerticalController {
 

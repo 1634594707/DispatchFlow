@@ -4,7 +4,7 @@
       <div class="header-row">
         <div class="brand-seal" aria-hidden="true">找</div>
         <div class="header-brand">
-          <span class="header-eyebrow">找家纺网 · 无人车配送</span>
+          <span class="header-eyebrow">园区无人车配送</span>
           <h1>叫车送货</h1>
         </div>
       </div>
@@ -214,7 +214,7 @@ const isSinglePark = computed(() => parks.value.length <= 1)
 
 const lockedParkName = computed(() => {
   const park = parks.value.find((item) => item.parkId === form.parkId)
-  return park?.parkName || '叠石桥 L1 试点'
+  return park?.parkName || '园区 L1 试点'
 })
 
 const orderableStations = computed(() => filterMobileOrderStations(stations.value))
@@ -228,7 +228,7 @@ const orderMapCenter = computed<[number, number]>(() => {
   return pilotMapCenter()
 })
 
-// 站点数只在真拿到数据后显示：写死的 8 是设施形态 v2 之前的口径（那时确实有 8 个可下单 ZJF 站），
+// 站点数只在真拿到数据后显示：写死的 8 是设施形态 v2 之前的口径（那时确实有 8 个可下单 PARK 站），
 // 现在生产可下单的是 1 座总仓库，列表没回来前宁可什么都不显示，也不报一个假数。
 const orderableStationCount = computed<number | null>(() =>
   orderableStations.value.length > 0 ? orderableStations.value.length : null,
@@ -328,7 +328,7 @@ const trackingGeoPolylines = computed(() => {
 const routeAnomalyText = computed(() => routeAnomalyWarning(trackedVehicleList.value))
 
 /**
- * 移动端只画受理围栏 `ZJF-ZONE-*`（§4 T2-b）：展示包络 `DEFAULT-BOUNDARY` 不参与受理，
+ * 移动端只画受理围栏 `PARK-ZONE-*`（§4 T2-b）：展示包络 `DEFAULT-BOUNDARY` 不参与受理，
  * 同屏两条边界会被读成"两条服务范围"。PC 工作台/大屏跟车仍按默认全量画，过滤只发生在这一处。
  */
 const trackingGeoPolygons = computed(() =>

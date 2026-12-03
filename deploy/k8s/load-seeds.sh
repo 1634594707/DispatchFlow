@@ -76,7 +76,7 @@ done
 #    零值检查会永远数不到 0（一条自己不会红的仪表）。
 census_sql="
 SELECT 't_park', COUNT(*) FROM t_park WHERE deleted=0
-UNION ALL SELECT 'fence_ZJF-ZONE_ACTIVE', COUNT(*) FROM t_park_geofence WHERE deleted=0 AND status='ACTIVE' AND fence_code LIKE 'ZJF-ZONE-%'
+UNION ALL SELECT 'fence_PARK-ZONE_ACTIVE', COUNT(*) FROM t_park_geofence WHERE deleted=0 AND status='ACTIVE' AND fence_code LIKE 'PARK-ZONE-%'
 UNION ALL SELECT 't_road_node', COUNT(*) FROM t_road_node WHERE deleted=0
 UNION ALL SELECT 'station_ACTIVE', COUNT(*) FROM t_station WHERE deleted=0 AND status='ACTIVE'
 UNION ALL SELECT 'station_SWAP_ACTIVE', COUNT(*) FROM t_station WHERE deleted=0 AND status='ACTIVE' AND station_type='SWAP_CABINET'

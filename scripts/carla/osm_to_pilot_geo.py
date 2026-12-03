@@ -127,7 +127,7 @@ def parse_osm() -> tuple[list[list[list[float]]], list[list[list[float]]]]:
 def main() -> None:
     buildings, roads = parse_osm()
     payload = {
-        "scenario": "ZJF_DIESHIQIAO_PILOT",
+        "scenario": "PARK_PILOT",
         "source": "data/map.osm",
         "crs": "GCJ-02",
         "pilot_bounds": PILOT_BOUNDS,

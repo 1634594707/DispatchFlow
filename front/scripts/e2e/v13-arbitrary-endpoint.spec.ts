@@ -29,12 +29,12 @@ function fail(code: string, message: string) {
 
 const BASE = { lng: 121.080081, lat: 31.960592 }
 const STATIONS = [
-  { parkId: 1, stationId: 501, stationCode: 'ZJF-IDLE-01', stationName: '找家纺网基地', x: 668, y: 624, coordLng: BASE.lng, coordLat: BASE.lat, area: 'ZJF', status: 'ACTIVE' },
-  { parkId: 1, stationId: 502, stationCode: 'ZJF-CHG-01', stationName: '基地充电点', x: 668, y: 624, coordLng: BASE.lng, coordLat: BASE.lat, area: 'ZJF', status: 'ACTIVE' },
-  { parkId: 1, stationId: 503, stationCode: 'ZJF-PICK-01', stationName: '门市', x: 225, y: 694, coordLng: 121.074453, coordLat: 31.960396, area: 'ZJF', status: 'ACTIVE' },
-  { parkId: 1, stationId: 504, stationCode: 'ZJF-DROP-01', stationName: '代发仓', x: 900, y: 500, coordLng: 121.086051, coordLat: 31.959812, area: 'ZJF', status: 'ACTIVE' },
+  { parkId: 1, stationId: 501, stationCode: 'PARK-IDLE-01', stationName: '调度基地', x: 668, y: 624, coordLng: BASE.lng, coordLat: BASE.lat, area: 'PARK', status: 'ACTIVE' },
+  { parkId: 1, stationId: 502, stationCode: 'PARK-CHG-01', stationName: '基地充电点', x: 668, y: 624, coordLng: BASE.lng, coordLat: BASE.lat, area: 'PARK', status: 'ACTIVE' },
+  { parkId: 1, stationId: 503, stationCode: 'PARK-PICK-01', stationName: '门市', x: 225, y: 694, coordLng: 121.074453, coordLat: 31.960396, area: 'PARK', status: 'ACTIVE' },
+  { parkId: 1, stationId: 504, stationCode: 'PARK-DROP-01', stationName: '代发仓', x: 900, y: 500, coordLng: 121.086051, coordLat: 31.959812, area: 'PARK', status: 'ACTIVE' },
   // V64 自动落点：不是人工作业点，不该出现在下单站点下拉里（§7）
-  { parkId: 1, stationId: 505, stationCode: 'GEO-OSM0017', stationName: '送货·路网节点 OSM0017', stationType: 'GEO_POINT', x: 670, y: 626, coordLng: BASE.lng, coordLat: BASE.lat, area: 'ZJF', status: 'ACTIVE' },
+  { parkId: 1, stationId: 505, stationCode: 'GEO-OSM0017', stationName: '送货·路网节点 OSM0017', stationType: 'GEO_POINT', x: 670, y: 626, coordLng: BASE.lng, coordLat: BASE.lat, area: 'PARK', status: 'ACTIVE' },
 ]
 
 /** 演示用的"可派单服务范围"并集近似：一个矩形。 */
@@ -60,7 +60,7 @@ async function seedMobileOrderPage(page: Page): Promise<CapturedOrder[]> {
   await page.route(/\.amap\.com|amap-jsapi|webapi\.amap/, (route) => route.abort())
 
   await page.route(api('/admin/parks'), (r) =>
-    r.fulfill({ json: ok([{ parkId: 1, parkCode: 'ZJF', parkName: '叠石桥 L1', defaultPark: true }]) }),
+    r.fulfill({ json: ok([{ parkId: 1, parkCode: 'PARK', parkName: '园区 L1', defaultPark: true }]) }),
   )
   await page.route(api('/admin/park/stations**'), (r) => r.fulfill({ json: ok(STATIONS) }))
   await page.route(api('/admin/park/layout**'), (r) =>
@@ -69,7 +69,7 @@ async function seedMobileOrderPage(page: Page): Promise<CapturedOrder[]> {
   await page.route(api('/admin/park/geofences**'), (r) =>
     r.fulfill({
       json: ok([
-        { id: 1, parkId: 1, fenceCode: 'ZJF-ZONE-L1', fenceName: 'L1 商圈', fenceType: 'SERVICE_AREA', dispatchable: true, status: 'ACTIVE', polygon: [] },
+        { id: 1, parkId: 1, fenceCode: 'PARK-ZONE-L1', fenceName: 'L1 商圈', fenceType: 'SERVICE_AREA', dispatchable: true, status: 'ACTIVE', polygon: [] },
       ]),
     }),
   )
@@ -103,7 +103,7 @@ async function seedMobileOrderPage(page: Page): Promise<CapturedOrder[]> {
       taskNo: `T-${orderId}`,
       taskStatus: 'ASSIGNED',
       vehicleId: 7,
-      vehicleCode: 'ZJF-AV-07',
+      vehicleCode: 'PARK-AV-07',
       vehicleName: '无人车 07',
       runtimeStage: 'HEADING_TO_PICKUP',
       pickupStation: STATIONS[2],
@@ -131,7 +131,7 @@ async function seedMobileOrderPage(page: Page): Promise<CapturedOrder[]> {
   await page.route(api('/admin/park/vehicles**'), (route) =>
     route.fulfill({
       json: ok([
-        { vehicleId: 7, vehicleCode: 'ZJF-AV-07', vehicleName: '无人车 07', onlineStatus: 'ONLINE', dispatchStatus: 'BUSY', currentTaskId: 9501, currentOrderId: 9001, batteryLevel: 82, x: 668, y: 624, longitude: BASE.lng, latitude: BASE.lat, runtimeStage: 'HEADING_TO_PICKUP', targetCode: null, targetType: null, charging: false, lowBattery: false, linkMode: 'SIM', trajectory: [], geoTrajectory: [], plannedRouteGeo: [] },
+        { vehicleId: 7, vehicleCode: 'PARK-AV-07', vehicleName: '无人车 07', onlineStatus: 'ONLINE', dispatchStatus: 'BUSY', currentTaskId: 9501, currentOrderId: 9001, batteryLevel: 82, x: 668, y: 624, longitude: BASE.lng, latitude: BASE.lat, runtimeStage: 'HEADING_TO_PICKUP', targetCode: null, targetType: null, charging: false, lowBattery: false, linkMode: 'SIM', trajectory: [], geoTrajectory: [], plannedRouteGeo: [] },
       ]),
     }),
   )
@@ -148,7 +148,7 @@ async function seedMobileOrderPage(page: Page): Promise<CapturedOrder[]> {
       | (Record<string, unknown> & { vehicleId: number; pickupStation: { stationCode?: string; area?: string }; dropoffStation: { stationCode?: string; area?: string } })
       | undefined
     const vehicle = [
-      { vehicleId: 7, vehicleCode: 'ZJF-AV-07', vehicleName: '无人车 07', onlineStatus: 'ONLINE', dispatchStatus: 'BUSY', currentTaskId: 9501, currentOrderId: 9001, batteryLevel: 82, x: 668, y: 624, longitude: BASE.lng, latitude: BASE.lat, runtimeStage: 'HEADING_TO_PICKUP', targetCode: null, targetType: null, charging: false, lowBattery: false, linkMode: 'SIM', trajectory: [], geoTrajectory: [], plannedRouteGeo: [] },
+      { vehicleId: 7, vehicleCode: 'PARK-AV-07', vehicleName: '无人车 07', onlineStatus: 'ONLINE', dispatchStatus: 'BUSY', currentTaskId: 9501, currentOrderId: 9001, batteryLevel: 82, x: 668, y: 624, longitude: BASE.lng, latitude: BASE.lat, runtimeStage: 'HEADING_TO_PICKUP', targetCode: null, targetType: null, charging: false, lowBattery: false, linkMode: 'SIM', trajectory: [], geoTrajectory: [], plannedRouteGeo: [] },
     ].find((item) => item.vehicleId === order?.vehicleId)
     const recentOrders = accepted.map((item) => {
       const row = item as Record<string, unknown> & {
@@ -208,7 +208,7 @@ test.describe('W1 任意点下单（坐标入口 + 拒单原因可见）', () =>
     // 出单并且派到了车
     await expect(page.getByTestId('order-rejection')).toHaveCount(0)
     await expect(page.getByText('SO-9001')).toBeVisible()
-    await expect(page.getByText('ZJF-AV-07').first()).toBeVisible()
+    await expect(page.getByText('PARK-AV-07').first()).toBeVisible()
   })
 
   test('范围外的坐标被拒，页面上看得到原因码而不是偷偷换站点重试', async ({ page }) => {
@@ -260,7 +260,7 @@ test.describe('W1-c 超范围即时拒答', () => {
     await seedMobileOrderPage(page)
     await page.route(api('/admin/park/geofences**'), (r) =>
       r.fulfill({ json: ok([
-        { id: 1, parkId: 1, fenceCode: 'ZJF-ZONE-SVC-01', fenceName: '可派单范围', fenceType: 'BOUNDARY', dispatchable: true, status: 'ACTIVE', polygon: SERVICE_POLYGON },
+        { id: 1, parkId: 1, fenceCode: 'PARK-ZONE-SVC-01', fenceName: '可派单范围', fenceType: 'BOUNDARY', dispatchable: true, status: 'ACTIVE', polygon: SERVICE_POLYGON },
         { id: 2, parkId: 1, fenceCode: 'DEFAULT-BOUNDARY', fenceName: '展示包络', fenceType: 'BOUNDARY', dispatchable: false, status: 'ACTIVE', polygon: [[0, 0], [140, 0], [140, 80], [0, 80]] },
       ]) }),
     )

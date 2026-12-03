@@ -13,7 +13,7 @@
 --     也不在本迁移范围内；`t_map_data_version` 的业务版本走 `version_code`/`version_label`，
 --     与被删的 `version` 列无关。
 --
--- 为什么本轮只改注释、不 DROP：`back/sql/seed/zjf_geo.sql` 的 481 处列清单里带 `version`
+-- 为什么本轮只改注释、不 DROP：`back/sql/seed/park_geo.sql` 的 481 处列清单里带 `version`
 -- （seed 由 `scripts/dev/export-geo-seed.sh` 从活库反生成）。先删列会让这份 seed 在
 -- 新库上直接报 Unknown column —— 那正是"改完本地全绿、下一次初始化才炸"的形态。
 -- 正解是「先改注释止住误读 → 重生成 seed → 再补一条 DROP 迁移」，第二步归入 §13.48 的待办。

@@ -155,8 +155,8 @@ def main() -> int:
                         help="落库起始日期 YYYY-MM-DD（默认今天）")
     parser.add_argument("--model-version", default=None,
                         help="模型版本号；默认按落库起始日期生成，使同一天重跑幂等（UPDATE 而非新增行）")
-    parser.add_argument("--version-tag", default="zjf-chg01",
-                        help="默认版本号里的场景标签（默认 zjf-chg01）")
+    parser.add_argument("--version-tag", default="park-chg01",
+                        help="默认版本号里的场景标签（默认 park-chg01）")
     parser.add_argument("--prune-days", type=int, default=0,
                         help=">0 时删除 forecast_date 早于今天-N 天的失效预测行（默认 0=不删）")
     parser.add_argument("--no-import", action="store_true",

@@ -106,7 +106,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
     private final com.fsd.dispatch.service.EnergyForecastService energyForecastService;
     private boolean dispatchDemandActive;
 
-    private List<ParkPointResponse> zjfChargingSpots;
+    private List<ParkPointResponse> parkChargingSpots;
 
     public ParkPilotSimulationServiceImpl(ParkPilotProperties parkPilotProperties,
                                           FleetEnergyProperties fleetEnergyProperties,
@@ -1212,7 +1212,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
     }
 
     private ParkPointResponse getChargingSpot(VehicleEntity vehicle, int index) {
-        List<ParkPointResponse> chargingSpots = listZjfChargingSpots();
+        List<ParkPointResponse> chargingSpots = listParkChargingSpots();
         if (!chargingSpots.isEmpty()) {
             return selectNearestChargingSpot(vehicle, chargingSpots)
                     .orElseGet(() -> chargingSpots.get(index % chargingSpots.size()));
@@ -1262,11 +1262,11 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
      * 空闲车的待命点，三级顺序：
      * ① {@code t_parking_slot} 里 {@code STANDBY} 类型的真车位（有车可占就原子占位；车行还没插入的
      *    首次铺车队按序号轮转）—— 这是唯一带"一致像素 + GCJ-02 坐标 + 进/出节点"的来源；
-     * ② 具名站点 {@code ZJF-IDLE-01}（若它仍是 ACTIVE）；
+     * ② 具名站点 {@code PARK-IDLE-01}（若它仍是 ACTIVE）；
      * ③ 最后才是 {@code application.yml} 那组 {@code parking-spots}。
      *
      * <p>为什么把 ③ 降成兜底而不是直接用：②/③ 在当前数据下都是空的/假的 —— 设施 v2 把
-     * {@code ZJF-IDLE-01} 连同所有 GENERAL 站点置了 INACTIVE，而 yml 那组 x=80..200 / y=700..740
+     * {@code PARK-IDLE-01} 连同所有 GENERAL 站点置了 INACTIVE，而 yml 那组 x=80..200 / y=700..740
      * 是**老示意图的像素坐标**，对现役 1600×1854 画布没有意义。实测后果：20 台车被分到 6 个凭空点，
      * 3 台因此落在服务围栏外并且叠在同一个坐标上（就是本人截图里"车随便停在路边"）。
      */
@@ -1290,7 +1290,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         }
         try {
             List<ParkStationResponse> idleStations = parkStationService.listStations(defaultParkId()).stream()
-                    .filter(station -> "ZJF-IDLE-01".equals(station.getStationCode()))
+                    .filter(station -> "PARK-IDLE-01".equals(station.getStationCode()))
                     .toList();
             if (!idleStations.isEmpty()) {
                 ParkStationResponse idle = idleStations.get(0);
@@ -1311,21 +1311,21 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
     /**
      * 仿真器眼里的"可以去充电的地方"。
      *
-     * <p>⚠ 判据原来是 `stationCode.startsWith("ZJF-CHG")` —— 设施 v2 之后基地充电桩的编码是
+     * <p>⚠ 判据原来是 `stationCode.startsWith("PARK-CHG")` —— 设施 v2 之后基地充电桩的编码是
      * {@code FSD-CHG-*}，那个前缀**一个都匹配不到**，于是本方法恒返回空、
      * `getChargingSpot` 一路回退到 yml 里那组假像素坐标。现在按 `stationType` 判，
      * 旧前缀只作为历史数据兜底保留。
      */
-    private List<ParkPointResponse> listZjfChargingSpots() {
-        if (zjfChargingSpots != null) {
-            return zjfChargingSpots;
+    private List<ParkPointResponse> listParkChargingSpots() {
+        if (parkChargingSpots != null) {
+            return parkChargingSpots;
         }
         try {
             Long parkId = defaultParkId();
-            zjfChargingSpots = parkStationService.listStations(parkId).stream()
+            parkChargingSpots = parkStationService.listStations(parkId).stream()
                     .filter(station -> "CHARGING_STATION".equals(station.getStationType())
                             || (station.getStationCode() != null
-                                    && (station.getStationCode().startsWith("ZJF-CHG")
+                                    && (station.getStationCode().startsWith("PARK-CHG")
                                             || station.getStationCode().startsWith("FSD-CHG"))))
                     .map(station -> ParkPointResponse.builder()
                             .code(station.getStationCode())
@@ -1336,9 +1336,9 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
                             .build())
                     .toList();
         } catch (RuntimeException ex) {
-            zjfChargingSpots = List.of();
+            parkChargingSpots = List.of();
         }
-        return zjfChargingSpots;
+        return parkChargingSpots;
     }
 
     private void routeToStandby(VehicleEntity vehicle, SimulationMotionState state) {

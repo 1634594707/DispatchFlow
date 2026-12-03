@@ -26,7 +26,7 @@ def test_health_reports_postgis_version_and_stored_datum(client: TestClient) -> 
 def test_fence_contains_inside(client: TestClient) -> None:
     body = client.post("/geo/fence/contains", json=SOUTH_CORE).json()
     assert body["inside_any"] is True
-    assert any(f["code"] == "ZJF-ZONE-CORE-SOUTH" for f in body["fences"])
+    assert any(f["code"] == "PARK-ZONE-CORE-SOUTH" for f in body["fences"])
 
 
 def test_fence_contains_outside(client: TestClient) -> None:

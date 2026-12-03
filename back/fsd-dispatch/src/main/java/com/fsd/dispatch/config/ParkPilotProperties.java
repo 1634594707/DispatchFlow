@@ -88,7 +88,7 @@ public class ParkPilotProperties {
     @Data
     public static class GeoConfig {
 
-        /** Map park schematic x/y to GCJ-02 around 叠石桥家纺产业带. */
+        /** Map park schematic x/y to GCJ-02 around 园区周边区域. */
         private boolean enabled = true;
 
         private BigDecimal anchorLng = new BigDecimal("121.080354");
@@ -97,7 +97,7 @@ public class ParkPilotProperties {
 
         /**
          * 画布米制宽/高。**类型必须是 BigDecimal**：§13.30 画布重定标后真值是 2215.50 × 1891.50 m
-         * （与 {@code back/sql/seed/zjf_geo.sql} 的 {@code t_park} 行同源），而 {@code application.yml}
+         * （与 {@code back/sql/seed/park_geo.sql} 的 {@code t_park} 行同源），而 {@code application.yml}
          * 的默认值就写着 {@code 1891.5} —— 曾是 Integer，宿主机不起 env 直接
          * {@code NumberFormatException} 起不来（实测于 §13.54）。
          */
@@ -105,7 +105,7 @@ public class ParkPilotProperties {
 
         private BigDecimal parkHeightMeters = new BigDecimal("1891.50");
 
-        private String scenario = "ZJF_DIESHIQIAO_PILOT";
+        private String scenario = "PARK_PILOT";
 
         /** Path to pilot_osm_geo.json; empty = auto-detect data/pilot_osm_geo.json */
         private String osmGeoPath = "";
@@ -124,7 +124,7 @@ public class ParkPilotProperties {
          * <p>250 m 不是拍的：2026-09-23 对现役 417 个可派单节点按 250 m 栅格量"到最近节点"距离，
          * 66.27 km² 提取框里当时只有 <b>32.2 km²（49%）</b>落在这个半径内（150 m 只剩 18.0 km²）。
          * 服务范围按"吸得到"定档、不按图框大小定；W2-c 拆边 + W3-c 重画围栏后的<b>现值是 47.18 km²
-         * （1 片 ACTIVE 围栏 `ZJF-ZONE-SVC-01`）</b>，32.2 是那次标定的历史量。
+         * （1 片 ACTIVE 围栏 `PARK-ZONE-SVC-01`）</b>，32.2 是那次标定的历史量。
          * 超出半径一律拒单并给原因，
          * 不允许静默兜底成穿墙直线（§0.2 那条死守卫就是这么把不可达伪装成可达的）。
          */
@@ -204,7 +204,7 @@ public class ParkPilotProperties {
 
         private boolean enabled = true;
 
-        /** 叠石桥地理仿真车队数量（ZJF-AV-*）。示意池 PARK-* 已随 §7.6 删除，只剩这一条池。 */
+        /** 园区地理仿真车队数量（PARK-AV-*）。示意池 PARK-* 已随 §7.6 删除，只剩这一条池。 */
         private int geoVehicleCount = 20;
 
         private int maxTrailSize = 30;

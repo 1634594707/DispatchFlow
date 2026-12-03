@@ -82,7 +82,7 @@ import type {
 
 /**
  * 阶段七 7.5：地图层级 L0/L1/L2。
- * - L0 产业带：低缩放（~10），展示双中心 20km 覆盖圈，不显示站点/车辆细节
+ * - L0 区域：低缩放（~10），展示双中心 20km 覆盖圈，不显示站点/车辆细节
  * - L1 试点  ：中缩放（~14，默认），展示园区围栏多边形与车辆轨迹
  * - L2 站点  ：高缩放（~16），展示单个站点 marker 与详细路径
  * 父组件可通过 v-model:mapLevel 双向绑定，并根据层级自行过滤传入的 markers/polygons。
@@ -91,7 +91,7 @@ type MapLevel = 'L0' | 'L1' | 'L2'
 
 interface LevelPreset {
   zoom: number
-  /** 是否显示车辆/站点 marker（L0 隐藏，避免产业带层级过于密集） */
+  /** 是否显示车辆/站点 marker（L0 隐藏，避免区域层级过于密集） */
   showMarkers: boolean
   /** 是否显示路径线条（L0 隐藏） */
   showPolylines: boolean
@@ -114,7 +114,7 @@ const LEVEL_PRESETS: Record<MapLevel, LevelPreset> = {
 }
 
 const LEVEL_OPTIONS: Array<{ value: MapLevel; label: string; description: string }> = [
-  { value: 'L0', label: '产业带', description: '产业带层级：展示 20km 覆盖范围' },
+  { value: 'L0', label: '区域', description: '区域层级：展示 20km 覆盖范围' },
   { value: 'L1', label: '试点', description: '试点层级：展示园区围栏与车辆轨迹' },
   { value: 'L2', label: '站点', description: '站点层级：展示站点细节与路径' },
 ]

@@ -5,19 +5,38 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **品牌中立化**：原试点品牌与地名标识全部收敛为 `PARK-*` / 园区通用口径，项目定位为纯粹的园区无人车调度平台
+  - 站点/围栏/车辆编码 `ZJF-* → PARK-*`，站点区域 `ZJF → PARK`，场景码 `ZJF_DIESHIQIAO_PILOT / ZJF_CHUANJIANG_PILOT → PARK_PILOT`
+  - Flyway 迁移更名：`V21__park_geo_textile → V21__park_geo`、`V23__zjf_chuanjiang_pilot → V23__park_south_pilot`、`V24__fix_zfj_station_coordinates → V24__fix_park_station_coordinates`、`V25/V26/V28/V29/V30/V32/V44` 去 `zjf` 前缀、`V27__zjf_dieshiqiao_pilot → V27__park_north_pilot`
+  - seed 更名：`zjf_*.sql → park_*.sql`（geo / facility_v2 / road_network / charging_points / energy_sites / standby_slots / service_area / swap_cabinets / zone_east_input / amap_terminal_links / retire_*）
+  - 前端 maps 更名与常量重命名：`textileParkGeo.ts → parkGeo.ts`（`TEXTILE_PARK_GEO → PARK_GEO`）、`zjfPilotGeo.ts → parkPilotGeo.ts`（`ZJF_PILOT_GEO → PARK_PILOT_GEO`、`ZJF_L0_COVERAGE.south/north`）、`zjfStationAnchors.ts → parkStationAnchors.ts`（`ZJF_* → PARK_*`）
+  - 后端类更名：`ZjfStationGeoAdminService → ParkStationGeoAdminService`、`ZjfDeliveryFlowAcceptanceTest → ParkDeliveryFlowAcceptanceTest`、`ZjfStationGeoAdminServiceTest → ParkStationGeoAdminServiceTest`
+  - CARLA 产物与脚本：`zjf_pilot.net.xml/xodr → park_pilot.*`、`ZjfDieshiqiaoPilot` 导入包 → `ParkPilot`
+- **新增迁移 `V66__brand_neutral_rename.sql`**：对已部署库幂等改写存量编码与名称（`t_park / t_park_geofence / t_station / t_vehicle / t_parking_slot / t_charging_pile`）
+- **文档收敛**：删除品牌化与面试侧文档（演示任务路线图保留并按通用口径整理）；README 重写为纯调度平台说明；根目录游离文件 `decoded.txt`、`.gh-check.js` 删除
+
+### Deploy Notes
+
+- **已部署环境升级步骤**：历史迁移文件描述变更会使 Flyway 校验失败，需先执行 `flyway repair`（修复校验和与描述），再启动应用让 V66 幂等改写存量数据；新库直接全量迁移即可
+- 升级后请确认 `t_station` 编码前缀为 `PARK-`、`t_park.scenario_code = 'PARK_PILOT'`、`t_station.area = 'PARK'`
+
 ## [0.6.0] - 2026-07-19
 
-按 `docs/坐标基准-叠石桥家纺城.md` 与 `docs/运维手册-园区配置与围栏设计.md` 收敛 ZJF 基地单一调度原点，校正园区配置与车辆坐标，并完成 V44–V47 四份迁移与端到端测试修复。
+按 `docs/坐标基准-园区.md` 与 `docs/运维手册-园区配置与围栏设计.md` 收敛 PARK 基地单一调度原点，校正园区配置与车辆坐标，并完成 V44–V47 四份迁移与端到端测试修复。
 
 ### Added
 
-- 数据库迁移 `V44__expand_zjf_actual_service_range.sql`：将 `DEFAULT-BOUNDARY` 围栏从展示用矩形扩展为家纺城及周边本地履约物理可达范围（约 5.5×6.2 km 多边形）；南排门市区向东延伸至找家纺网基地发货/调度/充电原点；自动派单仍限五个 `ZJF-ZONE-*` L1 核心围栏
-- 数据库迁移 `V45__clean_operations_and_reset_base_fleet.sql`：清理 `t_station_service_position_reservation / t_charging_session / t_battery_swap_session / t_fleet_telemetry_point / t_route_audit / t_route_health_metric / t_vehicle_command` 等历史演示数据；重置 ZJF 三台基础车辆为 IDLE / ONLINE；统一 13 个 ZJF 站点中文名（"南通家纺城门市 / 成品展示中心门市 / 找家纺代发仓 / 找家纺代拿仓 / 西排北仓 / 东排集散仓 / 快递接驳点 / 找家纺网基地 · 发货调度原点" 等）
-- 数据库迁移 `V46__fix_base_runtime_geo_reset.sql`：V45 暴露遗留的 XY 示意图坐标回退路径，本迁移将 ZJF-AV-* 车辆的 `current_longitude / current_latitude / current_task_id / current_order_id / online_status / dispatch_status / current_speed_kmh / current_heading` 一次性重置；同步释放停车位与充电桩占用
-- 数据库迁移 `V47__reset_base_after_zero_distance_route_fix.sql`：零距离充电路线污染车辆示意坐标后，再次重置 ZJF-AV-* 车辆坐标到基地原点（668.437 / 624.450），保持调度链路一致
+- 数据库迁移 `V44__expand_park_actual_service_range.sql`：将 `DEFAULT-BOUNDARY` 围栏从展示用矩形扩展为园区及周边本地履约物理可达范围（约 5.5×6.2 km 多边形）；南排门市区向东延伸至调度基地发货/调度/充电原点；自动派单仍限五个 `PARK-ZONE-*` L1 核心围栏
+- 数据库迁移 `V45__clean_operations_and_reset_base_fleet.sql`：清理 `t_station_service_position_reservation / t_charging_session / t_battery_swap_session / t_fleet_telemetry_point / t_route_audit / t_route_health_metric / t_vehicle_command` 等历史演示数据；重置 PARK 三台基础车辆为 IDLE / ONLINE；统一 13 个 PARK 站点中文名（"园区门市 / 成品展示中心门市 / 代发仓 / 代拿仓 / 西排北仓 / 东排集散仓 / 快递接驳点 / 调度基地 · 发货调度原点" 等）
+- 数据库迁移 `V46__fix_base_runtime_geo_reset.sql`：V45 暴露遗留的 XY 示意图坐标回退路径，本迁移将 PARK-AV-* 车辆的 `current_longitude / current_latitude / current_task_id / current_order_id / online_status / dispatch_status / current_speed_kmh / current_heading` 一次性重置；同步释放停车位与充电桩占用
+- 数据库迁移 `V47__reset_base_after_zero_distance_route_fix.sql`：零距离充电路线污染车辆示意坐标后，再次重置 PARK-AV-* 车辆坐标到基地原点（668.437 / 624.450），保持调度链路一致
 - 前端新增 9 个 SVG 图标资源：`av-delivery-busy / charging / idle / loading / low-battery / manual / off-route / offline / waiting` 与 `map-station-charging / dropoff / express / idle / pickup`，覆盖车辆 8 状态视觉与站点分类
 - 新增 `docs/DEPLOYMENT.md`：标准化生产部署流程（前置条件 / 部署步骤 / 发布产物 / 回滚策略），替代历史散落的 Python 部署脚本
-- 新增 11 份项目治理与运维文档：底层架构解析、最终更新路线图、生产运维清单、项目架构解析、前端站点与后端逻辑审查路线图、坐标地图-高德ZJF-服务范围与前端样式确认、坐标基准-叠石桥家纺城、无人车真实道路配送参数补齐清单、真实配送范围与地图视觉规范、调研报告-站点与路线逻辑、调研核定-线上交叉验证、运维手册-园区配置与围栏设计、运维手册-评分权重与能量阈值
+- 新增 11 份项目治理与运维文档：底层架构解析、最终更新路线图、生产运维清单、项目架构解析、前端站点与后端逻辑审查路线图、坐标地图-高德PARK-服务范围与前端样式确认、坐标基准-园区、无人车真实道路配送参数补齐清单、真实配送范围与地图视觉规范、调研报告-站点与路线逻辑、调研核定-线上交叉验证、运维手册-园区配置与围栏设计、运维手册-评分权重与能量阈值
 
 ### Changed
 
@@ -42,7 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **车辆示意坐标污染**：V45 暴露 `t_vehicle` 中遗留的 XY 示意图坐标（如 668.437 / 624.450）被错误当作经纬度参与路径规划与地图展示，导致"打开地图显示世界地图"与派单失败；V46/V47 一次性重置基地车辆坐标
 - **零距离充电路线触发坐标回退**：`LocalPilotRoadGraphService` 在零距离路线场景下回退到示意坐标，污染运行态；修复后保留基地原点
 - **`RouteAuditService` 编译错误**：缺少 `import com.fsd.dispatch.geo.ParkGeoTransformService.GeoPoint`，已补齐
-- **ZJF 站点中文名乱码**：V45 用 CASE WHEN 一次性写入权威中文名，避免二次编码转换失败
+- **PARK 站点中文名乱码**：V45 用 CASE WHEN 一次性写入权威中文名，避免二次编码转换失败
 - **南排取货充电站不在自动派单覆盖区**：V44 扩展南排 L1 围栏至包含基地原点
 
 ### Removed
@@ -53,7 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 已合并至 `main` 分支（commit `c7058e6`）并通过 GitHub Actions CI（Frontend Build + Backend Tests 全绿）
 - V44–V47 Flyway 迁移幂等可重复执行；生产环境执行前请备份 `t_vehicle / t_park_geofence / t_station` 三张表
-- 部署后需确认 `t_vehicle` 中 ZJF-AV-* 车辆坐标为 `668.437 / 624.450`（基地示意坐标系原点），而非真实经纬度
+- 部署后需确认 `t_vehicle` 中 PARK-AV-* 车辆坐标为 `668.437 / 624.450`（基地示意坐标系原点），而非真实经纬度
 - 前端 dev server 与生产构建需重启以加载新的 `zhCN` locale 依赖
 
 ## [0.5.0] - 2026-07-18
@@ -63,7 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - 数据库迁移 `V43__route_safety_and_building_polygon.sql`：
-  - 新表 `t_building_block`：真实 GeoJSON Polygon（非近似矩形），含 `block_type / polygon_geojson / source / map_version_id / is_hard_forbidden / default_expansion_buffer_meters / height_meters / gate_code`；初始化 7 个 ZJF-BLD-001~007 建筑块
+  - 新表 `t_building_block`：真实 GeoJSON Polygon（非近似矩形），含 `block_type / polygon_geojson / source / map_version_id / is_hard_forbidden / default_expansion_buffer_meters / height_meters / gate_code`；初始化 7 个 PARK-BLD-001~007 建筑块
   - 新表 `t_route_audit`：路线规划审计表，保存 `route_id / task_id / vehicle_id / park_id / map_version_id / route_mode / source / origin/destination_lng/lat / planned_polyline / actual_polyline / planned_length_meters / actual_length_meters / deviation_meters / reroute_count / collision_checked / crosses_building / crosses_river / unreachable_reason / status / planned_at / executed_at / completed_at`
   - 新表 `t_route_health_metric`：路线健康指标表，记录 `EMPTY_ROAD_NETWORK / DISCONNECTED / NOT_SNAPPED / OFF_ROAD / CROSSES_BUILDING / STRAIGHT_LINE_FALLBACK / RESERVATION_CONFLICT` 等指标
   - 新表 `t_dispatch_pause_state`：暂停派单全局开关，按园区维度控制；初始化 park_id=1/2 均为未暂停
@@ -111,7 +130,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 已部署到生产服务器 64.90.12.129，`/opt/dispatchflow`
 - 4 个新表创建：`t_building_block / t_dispatch_pause_state / t_route_audit / t_route_health_metric`
-- 7 个建筑块初始化：ZJF-BLD-001~007
+- 7 个建筑块初始化：PARK-BLD-001~007
 - V43 迁移成功（success=1, execution_time=546ms）
 - 外部 HTTPS 访问正常（`https://www.aplicity.online`，状态码 200）
 - 前端工作台页面、后端健康检查均通过
@@ -129,7 +148,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `t_vehicle` 增加 `width_cm / length_cm / turning_radius_m / allowed_road_classes`
   - `t_parking_slot` 增加 `facing_direction / entry_node_code / exit_node_code / blocking_main_road`
   - 新表 `t_station_service_position`、`t_station_service_position_reservation`、`t_map_data_version`
-  - 初始化 ZJF 试点园区的道路等级、宽度、站点接入节点
+  - 初始化 PARK 试点园区的道路等级、宽度、站点接入节点
 - 后端新增实体：`StationServicePositionEntity`、`StationServicePositionReservationEntity`、`MapDataVersionEntity` 与对应 Mapper
 - 后端新增服务：
   - `StationServicePositionLockService`（P1-10）：`lockServicePosition / reserveServicePosition / releaseServicePosition / sweepExpiredReservations / findAvailablePositions / findActiveReservationByVehicle`

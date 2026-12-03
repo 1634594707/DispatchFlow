@@ -1,6 +1,6 @@
 <template>
 
-  <PageContainer title="高峰预案" subtitle="手动/定时切换 · 家纺大促 vs 日常">
+  <PageContainer title="高峰预案" subtitle="手动/定时切换 · 园区大促 vs 日常">
 
     <a-card>
 
@@ -86,7 +86,7 @@ const templateOptions = [
 
   { label: '日常', value: 'DAILY' },
 
-  { label: '家纺大促', value: 'TEXTILE_PROMO' },
+  { label: '园区大促', value: 'PARK_PROMO' },
 
 ]
 

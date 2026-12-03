@@ -1,4 +1,4 @@
-# Amap driving route smoke test (ZJF-PICK-01 -> ZJF-DROP-01)
+# Amap driving route smoke test (PARK-PICK-01 -> PARK-DROP-01)
 # Usage:
 #   $env:FSD_AMAP_WEB_SERVICE_KEY = "your_web_service_key"
 #   .\scripts\dev\test_amap_route.ps1

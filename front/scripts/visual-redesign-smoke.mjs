@@ -30,7 +30,7 @@ const trackingOrder = {
   runtimeStage: 'DELIVERING',
   pickupStation: {
     stationId: 1,
-    stationCode: 'ZJF-PICK-01',
+    stationCode: 'PARK-PICK-01',
     stationName: '取货服务点',
     x: 140,
     y: 140,
@@ -40,7 +40,7 @@ const trackingOrder = {
   },
   dropoffStation: {
     stationId: 2,
-    stationCode: 'ZJF-DROP-01',
+    stationCode: 'PARK-DROP-01',
     stationName: '送货服务点',
     x: 820,
     y: 460,
@@ -73,7 +73,7 @@ const trackingVehicle = {
   lastTelemetryAt: '2026-08-24T20:30:00',
   telemetryStale: false,
   runtimeStage: 'DELIVERING',
-  targetCode: 'ZJF-DROP-01',
+  targetCode: 'PARK-DROP-01',
   targetType: 'DROPOFF',
   charging: false,
   lowBattery: false,
@@ -151,7 +151,7 @@ async function setup(page) {
     }),
   )
   await page.route('**/api/admin/parks**', (route) =>
-    route.fulfill({ json: ok([{ parkId: 1, parkName: '叠石桥 L1', defaultPark: true }]) }),
+    route.fulfill({ json: ok([{ parkId: 1, parkName: '园区 L1', defaultPark: true }]) }),
   )
   await page.route('**/api/admin/dispatch/workbench**', (route) =>
     route.fulfill({
@@ -206,7 +206,7 @@ async function setup(page) {
       json: ok([
         {
           stationId: 1,
-          stationCode: 'ZJF-PICK-01',
+          stationCode: 'PARK-PICK-01',
           stationName: '取货服务点',
           x: 140,
           y: 140,
@@ -216,7 +216,7 @@ async function setup(page) {
         },
         {
           stationId: 2,
-          stationCode: 'ZJF-DROP-01',
+          stationCode: 'PARK-DROP-01',
           stationName: '送货服务点',
           x: 820,
           y: 460,
@@ -234,8 +234,8 @@ async function setup(page) {
       json: ok([
         {
           parkId: 1,
-          parkName: '叠石桥 L1',
-          parkCode: 'ZJF-L1',
+          parkName: '园区 L1',
+          parkCode: 'PARK-L1',
           vehicleCount: 18,
           onlineCount: 16,
           busyCount: 6,
@@ -307,7 +307,7 @@ async function setup(page) {
       json: ok([
         {
           parkId: 1,
-          parkName: '叠石桥 L1',
+          parkName: '园区 L1',
           orderCount: 126,
           taskSuccessCount: 116,
           openExceptionCount: 3,

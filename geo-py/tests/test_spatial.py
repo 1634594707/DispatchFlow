@@ -1,6 +1,6 @@
 """空间查询能力：最近站点召回、节点吸附、距离口径。
 
-点位与站点编码全部来自真实 ZJF 种子数据（V26/V28/V37/V38 迁移），不是编造坐标。
+点位与站点编码全部来自真实 PARK 种子数据（V26/V28/V37/V38 迁移），不是编造坐标。
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import pytest
 
 from fsd_geo import spatial
 
-# 家纺城核心南排区围栏质心（V37 ZJF-ZONE-CORE-SOUTH 十顶点的算术平均）
+# 园区核心南排区围栏质心（V37 PARK-ZONE-CORE-SOUTH 十顶点的算术平均）
 SOUTH_CORE = (121.076176, 31.960776)
 
 
@@ -65,7 +65,7 @@ def test_nearest_road_node_snaps_to_expected_street() -> None:
     hit = spatial.nearest_road_node(1, 121.0750, 31.96060, radius_m=500)
     assert hit is not None
     code, distance_m = hit
-    assert code == "RN07", f"期望绣女路×南排街 RN07，实得 {code}"
+    assert code == "RN07", f"期望商贸路×南排街 RN07，实得 {code}"
     assert distance_m < 20
 
 

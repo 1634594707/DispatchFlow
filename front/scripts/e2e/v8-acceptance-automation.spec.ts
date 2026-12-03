@@ -32,7 +32,7 @@ test('park switch propagates selected parkId to admin queries', async ({ page })
   await installCatchAll(page)
   await overrideAuthMe(page, 'ADMIN')
   await page.route(api('/admin/parks'), route => route.fulfill({ json: ok([
-    { parkId: 1, parkName: '叠石桥 L1', defaultPark: true },
+    { parkId: 1, parkName: '园区 L1', defaultPark: true },
     { parkId: 2, parkName: '二期园区', defaultPark: false },
   ]) }))
 
@@ -67,20 +67,20 @@ test('viewer role is redirected away from admin-only routes', async ({ page }) =
 test('order submit carries idempotency key and rotates after success', async ({ page }) => {
   await installCatchAll(page)
   await overrideAuthMe(page, 'ADMIN')
-  await page.route(api('/admin/parks'), route => route.fulfill({ json: ok([{ parkId: 1, parkName: '叠石桥 L1', defaultPark: true }]) }))
+  await page.route(api('/admin/parks'), route => route.fulfill({ json: ok([{ parkId: 1, parkName: '园区 L1', defaultPark: true }]) }))
   await page.route(api('/admin/park/layout**'), route =>
     route.fulfill({ json: ok({ parkId: 1, width: 1000, height: 600, centerLng: 121.1, centerLat: 31.9 }) }))
   await page.route(api('/admin/park/geofences**'), route => route.fulfill({ json: ok([]) }))
   await page.route(api('/admin/park/layout**'), route => route.fulfill({ json: ok({ parkingSpots: [] }) }))
   await page.route(api('/admin/park/stations**'), route => route.fulfill({ json: ok([
-    { stationId: 504, stationCode: 'ZJF-PICK-01', stationName: '取货点', x: 100, y: 100, coordLng: 121.1, coordLat: 31.9, orderable: true },
-    { stationId: 506, stationCode: 'ZJF-DROP-01', stationName: '送货点', x: 800, y: 450, coordLng: 121.11, coordLat: 31.91, orderable: true },
+    { stationId: 504, stationCode: 'PARK-PICK-01', stationName: '取货点', x: 100, y: 100, coordLng: 121.1, coordLat: 31.9, orderable: true },
+    { stationId: 506, stationCode: 'PARK-DROP-01', stationName: '送货点', x: 800, y: 450, coordLng: 121.11, coordLat: 31.91, orderable: true },
   ]) }))
   await page.route(api('/admin/park/orders**'), route => route.fulfill({ json: ok({ items: [], truncated: false }) }))
   // §16.3：这一页的追踪读已经合成一条 /track，所以"读侧挂了也不许挡住下单"这条注入跟着换过去
   await page.route(api('/admin/park/track**'), route => route.fulfill({ status: 503, json: { success: false } }))
   await page.route(api('/admin/park/vehicles**'), route => route.fulfill({ json: ok([
-    { vehicleId: 1, vehicleCode: 'ZJF-AV-01', linkMode: 'SIM', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE', batteryLevel: 70, longitude: 121.105, latitude: 31.905 },
+    { vehicleId: 1, vehicleCode: 'PARK-AV-01', linkMode: 'SIM', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE', batteryLevel: 70, longitude: 121.105, latitude: 31.905 },
   ]) }))
 
   let orderPosts = 0

@@ -7,7 +7,7 @@
 --   所以这不是"删一条还在生效的规则"，是"删一条永远放行、但会误导下一个改代码的人"的规则。
 --
 -- ⚠ 删列必须同时收尾四处手写列清单，否则 seed 导入直接失败（§13.86 那次删 version 列踩过同一条）：
---   back/sql/seed/zjf_geo.sql（27 条 t_station INSERT）、scripts/geo/draw_zone.py、
+--   back/sql/seed/park_geo.sql（27 条 t_station INSERT）、scripts/geo/draw_zone.py、
 --   scripts/dev/reset-demo-dispatchable.sh、scripts/dev/verify-geo-init-paths.sh。
 --   seed 由 scripts/dev/export-geo-seed.sh 从库重生成，不要手改。
 

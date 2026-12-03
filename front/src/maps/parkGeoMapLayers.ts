@@ -7,17 +7,17 @@ import type {
 } from '@/types/park'
 import { toAvGeoMarker } from './vehicleMapIcon'
 import type { GeoMapCircle, GeoMapMarker, GeoMapPolygon, GeoMapPolyline } from './types'
-import { ZJF_L0_COVERAGE, ZJF_PILOT_GEO } from './zjfPilotGeo'
-import { ZJF_DELIVERY_ZONES, ZJF_BASE_GEO_RADIUS_METERS } from './zjfStationAnchors'
+import { PARK_L0_COVERAGE, PARK_PILOT_GEO } from './parkPilotGeo'
+import { PARK_DELIVERY_ZONES, PARK_BASE_GEO_RADIUS_METERS } from './parkStationAnchors'
 import { haversineMeters, pointInRing } from './geoDistance'
 import { shouldDrawPlannedRoute } from './routeValidation'
 import { workbenchStationRole } from './stationLayers'
 
 /**
  * Phase 3：5 分区颜色映射表。
- * ZJF-ZONE-* 围栏使用各自分配的颜色；其他围栏按类型着色（BOUNDARY 绿色 / RESTRICTED 红色）。
+ * PARK-ZONE-* 围栏使用各自分配的颜色；其他围栏按类型着色（BOUNDARY 绿色 / RESTRICTED 红色）。
  */
-const ZONE_COLOR_MAP: Record<string, { stroke: string; fill: string }> = ZJF_DELIVERY_ZONES.reduce(
+const ZONE_COLOR_MAP: Record<string, { stroke: string; fill: string }> = PARK_DELIVERY_ZONES.reduce(
   (acc, zone) => {
     acc[zone.code] = { stroke: zone.color, fill: zone.color + '20' }
     return acc
@@ -51,35 +51,35 @@ export function countVehiclesWithUnknownPosition(vehicles: ParkVehicleSnapshot[]
 
 /**
  * "在不在基地"。基地锚点是**数据**，所以由调用方传进来（`useParkMetadata().anchor()`，
- * 后端 `t_park.anchor_lng/lat`）——§6.4 之前它写死在 `zjfStationAnchors.ts` 里。
+ * 后端 `t_park.anchor_lng/lat`）——§6.4 之前它写死在 `parkStationAnchors.ts` 里。
  * 传 null 表示"拿不到基地点"，此时一律算在路上：宁可少报"在场"，也不要凭一个假想原点把车归堆。
  */
 export function isInsideBase(
   position: [number, number],
   basePosition: [number, number] | null | undefined,
-  radiusMeters = ZJF_BASE_GEO_RADIUS_METERS,
+  radiusMeters = PARK_BASE_GEO_RADIUS_METERS,
 ): boolean {
   if (!basePosition) return false
   return haversineMeters(position, basePosition) <= radiusMeters
 }
 
 /**
- * 基地锚点 = **`ZJF-IDLE-01` 那个点的坐标**，只能从接口的站点里取。
+ * 基地锚点 = **`PARK-IDLE-01` 那个点的坐标**，只能从接口的站点里取。
  *
  * <p>为什么不用 `t_park.anchor_lng/lat`：实测那是 **schematic 画布的锚点**
  * （`DEFAULT` 园区是 `121.093236,31.937344`，§13.30 fit_canvas 的产物，2026-09-23 随走廊换图重定标），
  * 与基地点 `121.080681,31.960337` 相距约 **2.8 km** —— 拿它当基地，75 m 半径内一台车都不会算"在场"，
  * 是个安静变错的 bug。用它当**地图中心**才是对的。
  */
-export const ZJF_BASE_STATION_CODE = 'ZJF-IDLE-01'
+export const PARK_BASE_STATION_CODE = 'PARK-IDLE-01'
 
 /** 基地那一侧承担"充电 + 在场徽标"的点位（示意上用它代表基地）。 */
-export const ZJF_BASE_CHARGE_STATION_CODE = 'ZJF-CHG-01'
+export const PARK_BASE_CHARGE_STATION_CODE = 'PARK-CHG-01'
 
 export function basePositionFromStations(
   stations: ParkStation[],
 ): [number, number] | null {
-  const hit = stations.find((station) => station.stationCode === ZJF_BASE_STATION_CODE)
+  const hit = stations.find((station) => station.stationCode === PARK_BASE_STATION_CODE)
   return hit ? stationGeoPosition(hit) : null
 }
 
@@ -340,11 +340,11 @@ export function buildGeoPolylines(
  * 移动端只画**受理围栏**的编码前缀（§4 T2-b，Q4=移动端隐藏包络）。
  *
  * <p>`DEFAULT-BOUNDARY`（`scopeCode=L1_CANDIDATE_ENVELOPE`）是 4.74 km² 的**展示包络**，
- * 不进受理判据；把它和 `ZJF-ZONE-SVC-01` 画在同一屏，用户读到的是"有两条服务范围"。
+ * 不进受理判据；把它和 `PARK-ZONE-SVC-01` 画在同一屏，用户读到的是"有两条服务范围"。
  * PC 工作台/大屏跟车仍在消费它（`OperationsCockpit.vue`、`Tracking.vue`），所以过滤只能由
  * 移动端调用方提出来，不改本函数的默认行为。
  */
-export const MOBILE_SERVICE_FENCE_PREFIX = 'ZJF-ZONE-'
+export const MOBILE_SERVICE_FENCE_PREFIX = 'PARK-ZONE-'
 
 /** 拒单引导的围栏描边高亮宽度（§4 T2-f）：只改描边/填充与压叠次序，几何一个点都不动。 */
 const FENCE_FLASH_STROKE_WEIGHT = 6
@@ -402,7 +402,7 @@ export function buildGeofencePolygons(
     .filter((fence) => !prefix || (fence.fenceCode ?? '').startsWith(prefix))
     .map((fence) => {
       const isServiceEnvelope = fence.scopeCode === 'L1_CANDIDATE_ENVELOPE'
-      // Phase 3：ZJF-ZONE-* 分区使用各自分配的颜色
+      // Phase 3：PARK-ZONE-* 分区使用各自分配的颜色
       const zoneColor = ZONE_COLOR_MAP[fence.fenceCode]
       const strokeColor =
         zoneColor?.stroke ??
@@ -435,22 +435,22 @@ export function buildGeofencePolygons(
 }
 
 /**
- * L0 产业带覆盖圈。**图层数据只此一份**（§6.3）：以前 `composables/useDeliveryGeo.ts`
+ * L0 区域覆盖圈。**图层数据只此一份**（§6.3）：以前 `composables/useDeliveryGeo.ts`
  * 里还有一份逐字节相同的副本，两个页面各读各的，改一处就会让 GIS 图和工作台长期不一致。
  */
 export const L0_COVERAGE_CIRCLES: GeoMapCircle[] = [
   {
-    id: 'l0-chuanjiang',
-    center: ZJF_L0_COVERAGE.chuanjiang.center,
-    radiusMeters: ZJF_L0_COVERAGE.chuanjiang.radiusMeters,
+    id: 'l0-south',
+    center: PARK_L0_COVERAGE.south.center,
+    radiusMeters: PARK_L0_COVERAGE.south.radiusMeters,
     strokeColor: 'rgba(100, 149, 237, 0.35)',
     fillColor: 'rgba(100, 149, 237, 0.04)',
     zIndex: 1,
   },
   {
-    id: 'l0-dieshiqiao',
-    center: ZJF_L0_COVERAGE.dieshiqiao.center,
-    radiusMeters: ZJF_L0_COVERAGE.dieshiqiao.radiusMeters,
+    id: 'l0-north',
+    center: PARK_L0_COVERAGE.north.center,
+    radiusMeters: PARK_L0_COVERAGE.north.radiusMeters,
     strokeColor: 'rgba(147, 112, 219, 0.3)',
     fillColor: 'rgba(147, 112, 219, 0.04)',
     zIndex: 1,
@@ -458,7 +458,7 @@ export const L0_COVERAGE_CIRCLES: GeoMapCircle[] = [
 ]
 
 export function pilotMapCenter(): [number, number] {
-  return [ZJF_PILOT_GEO.anchorLng, ZJF_PILOT_GEO.anchorLat]
+  return [PARK_PILOT_GEO.anchorLng, PARK_PILOT_GEO.anchorLat]
 }
 
 /**

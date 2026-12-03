@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * P0-1 读库 replay（决策级审计，面试路线图）：JDBC 只读直连，对 {@code t_dispatch_decision_snapshot}
+ * P0-1 读库 replay（决策级审计，任务路线图）：JDBC 只读直连，对 {@code t_dispatch_decision_snapshot}
  * 的每条历史决策做三件事：
  * <ol>
  *   <li><b>漏斗统计</b>：candidateTotal → freshTelemetry → socEligible → socChain → reachable →

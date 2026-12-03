@@ -1,9 +1,9 @@
 {
-  "scenario": "ZJF_DIESHIQIAO_PILOT",
-  "label": "找家纺网 · 叠石桥短驳试点",
+  "scenario": "PARK_PILOT",
+  "label": "园区无人车短驳试点",
   "source_osm": "data/map.osm",
-  "opendrive": "data/carla/zjf_pilot.xodr",
-  "net_xml": "data/carla/zjf_pilot.net.xml",
+  "opendrive": "data/carla/park_pilot.xodr",
+  "net_xml": "data/carla/park_pilot.net.xml",
   "origin": {
     "wgs84": {
       "lng": 121.07569,
@@ -55,8 +55,8 @@
     "park_height_meters": 470
   },
   "carla": {
-    "package_name": "ZjfDieshiqiaoPilot",
-    "map_name": "ZjfDieshiqiaoPilot",
+    "package_name": "ParkPilot",
+    "map_name": "ParkPilot",
     "standalone_xodr": true,
     "notes": "Use scripts/carla/load_in_carla.py for OpenDRIVE standalone mode, or make import if FBX mesh is added later."
   }

@@ -74,18 +74,18 @@ class ParkPilotServiceImplOrderWindowTest {
         park.setId(PARK_ID);
         when(parkStationService.requirePark(PARK_ID)).thenReturn(park);
         when(parkStationService.listStations(PARK_ID)).thenReturn(List.of(
-                station(PICKUP_STATION_ID, "ZJF-PICK-01"),
-                station(DROPOFF_STATION_ID, "ZJF-DROP-01")));
+                station(PICKUP_STATION_ID, "PARK-PICK-01"),
+                station(DROPOFF_STATION_ID, "PARK-DROP-01")));
         // 订单读内嵌的那一次车队组装：给一台车，保证它走缓存而不是走空
         VehicleEntity vehicle = new VehicleEntity();
         vehicle.setId(9001L);
-        vehicle.setVehicleCode("ZJF-AV-01");
+        vehicle.setVehicleCode("PARK-AV-01");
         vehicle.setParkId(PARK_ID);
         vehicle.setLinkMode(VehicleLinkMode.SIM.name());
         vehicle.setDeleted(0);
         when(vehicleMapper.selectList(any())).thenReturn(List.of(vehicle));
         when(parkPilotSimulationService.buildSnapshots(anyList()))
-                .thenReturn(List.of(ParkVehicleSnapshotResponse.builder().vehicleCode("ZJF-AV-01").build()));
+                .thenReturn(List.of(ParkVehicleSnapshotResponse.builder().vehicleCode("PARK-AV-01").build()));
     }
 
     private static ParkStationResponse station(Long id, String code) {

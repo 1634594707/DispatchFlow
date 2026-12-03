@@ -1,5 +1,5 @@
 <template>
-  <PageContainer title="线路管理" subtitle="家纺产业带 · 有序站点 + 运营时段">
+  <PageContainer title="线路管理" subtitle="园区区域 · 有序站点 + 运营时段">
     <template #actions>
       <a-space>
         <a-select v-model:value="filterParkId" :options="parkOptions" placeholder="筛选园区" allow-clear style="width: 180px" @change="loadData" />

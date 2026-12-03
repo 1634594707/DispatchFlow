@@ -75,8 +75,8 @@ class ParkPilotServiceImplTrackTest {
     void parkHasTwoStations() {
         when(parkStationService.requirePark(PARK_ID)).thenReturn(park(PARK_ID));
         when(parkStationService.listStations(PARK_ID)).thenReturn(List.of(
-                station(PICKUP_STATION_ID, "ZJF-PICK-01"),
-                station(DROPOFF_STATION_ID, "ZJF-DROP-01")));
+                station(PICKUP_STATION_ID, "PARK-PICK-01"),
+                station(DROPOFF_STATION_ID, "PARK-DROP-01")));
     }
 
     @Test
@@ -169,7 +169,7 @@ class ParkPilotServiceImplTrackTest {
     }
 
     private static ParkStationResponse station(Long id, String code) {
-        return ParkStationResponse.builder().parkId(PARK_ID).stationId(id).stationCode(code).area("ZJF").build();
+        return ParkStationResponse.builder().parkId(PARK_ID).stationId(id).stationCode(code).area("PARK").build();
     }
 
     private static OrderEntity order(Long id, Long parkId) {
@@ -207,7 +207,7 @@ class ParkPilotServiceImplTrackTest {
     private static VehicleEntity vehicle() {
         VehicleEntity vehicle = new VehicleEntity();
         vehicle.setId(VEHICLE_ID);
-        vehicle.setVehicleCode("ZJF-AV-01");
+        vehicle.setVehicleCode("PARK-AV-01");
         vehicle.setVehicleName("无人车 01");
         vehicle.setParkId(PARK_ID);
         vehicle.setLinkMode(VehicleLinkMode.SIM.name());
@@ -220,7 +220,7 @@ class ParkPilotServiceImplTrackTest {
     private static ParkVehicleSnapshotResponse vehicleSnapshot() {
         return ParkVehicleSnapshotResponse.builder()
                 .vehicleId(VEHICLE_ID)
-                .vehicleCode("ZJF-AV-01")
+                .vehicleCode("PARK-AV-01")
                 .currentTaskId(TASK_ID)
                 .currentOrderId(ORDER_ID)
                 .linkMode(VehicleLinkMode.SIM.name())

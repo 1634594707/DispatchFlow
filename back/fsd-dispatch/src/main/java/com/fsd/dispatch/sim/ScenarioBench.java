@@ -43,13 +43,13 @@ public final class ScenarioBench {
         public static final Demand UNIFORM = new Demand(List.of(), List.of(), 0D);
 
         /** §1.8 建好 4 个站点后，这里要换成库里 ACTIVE 的 PICKUP/DROPOFF 实测坐标。 */
-        public static final Demand ZJF_STATIONS = new Demand(
-                List.of(new Station("ZJF-PICK-01", 294.1D, 438.9D),
-                        new Station("ZJF-PICK-02", 120.0D, 402.2D)),
-                List.of(new Station("ZJF-DROP-01", 795.5D, 79.3D),
-                        new Station("ZJF-DROP-02", 1479.5D, 284.9D),
-                        new Station("ZJF-DROP-03", 285.9D, 88.1D),
-                        new Station("ZJF-DROP-04", 1185.6D, 167.6D)),
+        public static final Demand PARK_STATIONS = new Demand(
+                List.of(new Station("PARK-PICK-01", 294.1D, 438.9D),
+                        new Station("PARK-PICK-02", 120.0D, 402.2D)),
+                List.of(new Station("PARK-DROP-01", 795.5D, 79.3D),
+                        new Station("PARK-DROP-02", 1479.5D, 284.9D),
+                        new Station("PARK-DROP-03", 285.9D, 88.1D),
+                        new Station("PARK-DROP-04", 1185.6D, 167.6D)),
                 0D);
 
         public boolean stationBased() {
@@ -150,7 +150,7 @@ public final class ScenarioBench {
                          ChargeCurve chargeCurve) {
 
         /**
-         * 距离/速度/绕行系数三项来自 {@code back/sql/seed/zjf_road_network.sql} 头部统计
+         * 距离/速度/绕行系数三项来自 {@code back/sql/seed/park_road_network.sql} 头部统计
          * （见 §13.9.2 的裁断后数字）。换路网就换这个串，报告里能看出数字是哪版图跑出来的。
          */
         public static final String ROAD_GRAPH_OSM_EXPANDED = "osm-expanded-2026-09-21/91n-113e-24354m";
@@ -195,7 +195,7 @@ public final class ScenarioBench {
          *             仓库里没有真车真单（§0.2），所以"热区有多热"只能作为情景设定并随报告声明。
          */
         public Config withStationDemand(double skew) {
-            return copy(b -> b.demand = new Demand(Demand.ZJF_STATIONS.pickups(), Demand.ZJF_STATIONS.dropoffs(), skew));
+            return copy(b -> b.demand = new Demand(Demand.PARK_STATIONS.pickups(), Demand.PARK_STATIONS.dropoffs(), skew));
         }
 
         /** §5 第 1 条的"时段分布"：换成有峰段的需求过程。 */
@@ -227,34 +227,34 @@ public final class ScenarioBench {
         }
 
         /**
-         * 一个可充电的地点：位置（park 局部米制，同 {@link Demand#ZJF_STATIONS} 口径）+ 该点桩位数。
+         * 一个可充电的地点：位置（park 局部米制，同 {@link Demand#PARK_STATIONS} 口径）+ 该点桩位数。
          *
          * @param measured 该点坐标是否真的存在于库里（false = §1.8 的情景假设）
          */
         public record ChargePoint(String code, double x, double y, int piles, boolean measured) {
         }
 
-        /** 补能布局预设。坐标全部由 {@code t_station} 的 GCJ 经纬度按 ZJF_STATIONS 同一线性映射换米。 */
+        /** 补能布局预设。坐标全部由 {@code t_station} 的 GCJ 经纬度按 PARK_STATIONS 同一线性映射换米。 */
         public static final class ChargeLayouts {
 
             /** 库里 5 个 CHARGING_STATION 的真实位置（id 510/511/512/515/516）。 */
             private static final ChargePoint[] STATIONS = {
-                    new ChargePoint("ZJF-CHG-01", 882.1D, 445.5D, 1, true),
-                    new ChargePoint("ZJF-CHG-02", 797.0D, 91.4D, 1, true),
-                    new ChargePoint("ZJF-CHG-03", 120.0D, 71.1D, 1, true),
-                    new ChargePoint("ZJF-CHG-04", 293.0D, 408.3D, 1, true),
-                    new ChargePoint("ZJF-CHG-05", 1226.8D, 161.3D, 1, true)
+                    new ChargePoint("PARK-CHG-01", 882.1D, 445.5D, 1, true),
+                    new ChargePoint("PARK-CHG-02", 797.0D, 91.4D, 1, true),
+                    new ChargePoint("PARK-CHG-03", 120.0D, 71.1D, 1, true),
+                    new ChargePoint("PARK-CHG-04", 293.0D, 408.3D, 1, true),
+                    new ChargePoint("PARK-CHG-05", 1226.8D, 161.3D, 1, true)
             };
 
             private ChargeLayouts() {
             }
 
             /**
-             * 现役事实：6 根桩 CP1..CP6 全挂在 ZJF-CHG-01 上，且 P1..P6 六个车位坐标**逐字相同**
+             * 现役事实：6 根桩 CP1..CP6 全挂在 PARK-CHG-01 上，且 P1..P6 六个车位坐标**逐字相同**
              * （库里实测 668.4/624.5 px 一个点）。所以今天不存在"选近的桩"这回事，只有一个点上的排队。
              */
             public static List<ChargePoint> singlePointSixPiles() {
-                return List.of(new ChargePoint("ZJF-CHG-01", STATIONS[0].x(), STATIONS[0].y(), 6, true));
+                return List.of(new ChargePoint("PARK-CHG-01", STATIONS[0].x(), STATIONS[0].y(), 6, true));
             }
 
             /** §1.8 情景：同样 6 根桩摊到 5 个真实站址上（2/1/1/1/1，主站给 2 根）。 */
@@ -1312,11 +1312,11 @@ public final class ScenarioBench {
     public static List<String> assumptions() {
         return List.of(
                 "距离 = 直线欧氏距离 × detourFactor。**detourFactor 已从假设转实测**：对旧图"
-                        + "（roadGraphVersion=osm-expanded-2026-09-21，91 节点，现存 data/backup/zjf_road_network.pre-corridor.sql）"
+                        + "（roadGraphVersion=osm-expanded-2026-09-21，91 节点，现存 data/backup/park_road_network.pre-corridor.sql）"
                         + "最大连通分量的 5486 个可通行点对跑最短路/直线距离，均值 1.481、中位 1.374、P90 1.946"
                         + "（`scripts/geo/osm_to_road_graph.py::detour_factor`，统计写在**那版** seed 头部）。"
                         + "取均值 1.481，§1.1 原假设 1.3 相当于中位数。"
-                        + "**东界扩围后现行 seed 头部（back/sql/seed/zjf_road_network.sql）是 1.416，与本表常数不同源**："
+                        + "**东界扩围后现行 seed 头部（back/sql/seed/park_road_network.sql）是 1.416，与本表常数不同源**："
                         + "产能引用须带旧图口径限定，换 1.416 属口径变更（§7.7 须先裁定）",
                 "均速 avgSpeedKmh = 17.84 —— 本表输入常数（mTier Config 钉死），出处是旧图"
                         + "（osm-expanded-2026-09-21）seed 头部的 speed_weighted_avg_kmh（按边长加权的限速均值）："
@@ -1336,7 +1336,7 @@ public final class ScenarioBench {
                 "充电时长 chargeSeconds = **7,200 s / 次**（真车一次约 2 h，本人提供）。字段语义是"
                         + "\"补满一个 SOC 工作带（20→90，70 个点）\"的时长，把整笔 2 h 摊给这 70 个点 —— "
                         + "这是 §1.1-b 的保守折算口径，比\"按 0→100 比例折算（5,040 s）\"悲观 30%。"
-                        + "真车充电曲线无实测数据（§0.2），**假设，非标定**；库里 ZJF-CHG-01 的 "
+                        + "真车充电曲线无实测数据（§0.2），**假设，非标定**；库里 PARK-CHG-01 的 "
                         + "avg_service_seconds 仍是仿真时代的 1,800 s，两套口径并存的收口挂在 §10.2 第 3 问",
                 "充电线性（默认）：一次补能的时长 = chargeSeconds ×（chargeCompleteSoc 90 − 当前 SOC）/（90 − 20），"
                         + "充到 90% 即恢复派单（三个阈值与 FleetEnergyProperties 同值）。"
@@ -1346,7 +1346,7 @@ public final class ScenarioBench {
                         + "（§0.2：仓库里没有真车真充电记录），所以只用它做敏感性扫描并给扰动带，"
                         + "不得称\"充电模型\"。默认 LINEAR 与历史逐字相同",
                 "补能点位只有 5 个站址是实测坐标（t_station GCJ 换米）。**库里 6 根桩 CP1..CP6 全挂在 "
-                        + "ZJF-CHG-01 上且六个车位坐标逐字相同**，所以\"选近桩\"在现役设施下无从谈起 —— "
+                        + "PARK-CHG-01 上且六个车位坐标逐字相同**，所以\"选近桩\"在现役设施下无从谈起 —— "
                         + "spreadSixOverFiveStations 那一臂是 §1.8 的情景假设（把同样 6 根桩摊到 5 个站址），"
                         + "不是现状；桩位在各点间的 2/1/1/1/1 分配同样是假设",
                 "补能时机用三档策略枚举（Config.chargeTiming），语义逐条对齐生产：NEVER = 只在必充阈值以下回桩；"

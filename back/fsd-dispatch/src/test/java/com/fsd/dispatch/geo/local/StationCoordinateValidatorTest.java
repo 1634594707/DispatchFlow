@@ -19,19 +19,19 @@ class StationCoordinateValidatorTest {
 
     @ParameterizedTest(name = "{0} should pass coordinate validation")
     @CsvSource({
-            "ZJF-PICK-01, 121.074453, 31.960396",
-            "ZJF-PICK-02, 121.072610, 31.960726",
-            "ZJF-DROP-01, 121.079762, 31.963627",
-            "ZJF-DROP-02, 121.087005, 31.961780",
-            "ZJF-DROP-03, 121.074367, 31.963548",
-            "ZJF-DROP-04, 121.083893, 31.962833",
-            "ZJF-EXPRESS-01, 121.072610, 31.960726",
-            "ZJF-IDLE-01, 121.080055, 31.961922",
-            "ZJF-CHG-01, 121.080069, 31.961850",
-            "ZJF-CHG-02, 121.079780, 31.963518",
-            "ZJF-CHG-03, 121.072610, 31.960726",
-            "ZJF-CHG-04, 121.074442, 31.960671",
-            "ZJF-CHG-05, 121.084334, 31.962890",
+            "PARK-PICK-01, 121.074453, 31.960396",
+            "PARK-PICK-02, 121.072610, 31.960726",
+            "PARK-DROP-01, 121.079762, 31.963627",
+            "PARK-DROP-02, 121.087005, 31.961780",
+            "PARK-DROP-03, 121.074367, 31.963548",
+            "PARK-DROP-04, 121.083893, 31.962833",
+            "PARK-EXPRESS-01, 121.072610, 31.960726",
+            "PARK-IDLE-01, 121.080055, 31.961922",
+            "PARK-CHG-01, 121.080069, 31.961850",
+            "PARK-CHG-02, 121.079780, 31.963518",
+            "PARK-CHG-03, 121.072610, 31.960726",
+            "PARK-CHG-04, 121.074442, 31.960671",
+            "PARK-CHG-05, 121.084334, 31.962890",
     })
     void pilotStationsShouldPassValidation(String code, double lng, double lat) {
         StationCoordinateValidator.ValidationResult result = validator.validate(lng, lat);

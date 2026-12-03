@@ -6,13 +6,13 @@
 保证新建点天然可达（不制造"有站点无接入点"的 UNREACHABLE）。
 
 只读查询走 docker exec fsd-mysql；产出的 SQL 交 `--apply` 落库（默认只打印）。幂等 upsert（业务键
-park_id+fence_code / park_id+station_code），与 back/sql/seed/zjf_geo.sql 同风格。坐标系 GCJ-02。
+park_id+fence_code / park_id+station_code），与 back/sql/seed/park_geo.sql 同风格。坐标系 GCJ-02。
 """
 from __future__ import annotations
 import argparse, math, subprocess, sys
 
 CONTAINER = "fsd-mysql"
-DEFAULTS = dict(area="ZJF", status="ACTIVE", service_hours="06:00-22:00",
+DEFAULTS = dict(area="PARK", status="ACTIVE", service_hours="06:00-22:00",
                 capacity_limit=50, avg_service_seconds=180, station_confidence="C",
                 service_direction="BIDIRECTIONAL",
                 response_level="WARN", buffer_meters="15.00")

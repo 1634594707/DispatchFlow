@@ -40,7 +40,7 @@ def test_out_of_range_rejected(lng: float, lat: float) -> None:
         validate_lng_lat(lng, lat)
 
 
-def test_real_zjf_point_passes_range_check() -> None:
-    """叠石桥主市场 GCJ-02 坐标（原 docs/坐标基准-叠石桥家纺城.md §2，该文档已删除；
+def test_real_park_point_passes_range_check() -> None:
+    """园区主市场 GCJ-02 坐标（原 docs/坐标基准-园区.md §2，该文档已删除；
     现由本模块 STORED_DATUM 与本用例共同钉住）。"""
     validate_lng_lat(121.076301, 31.966722)

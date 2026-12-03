@@ -3,12 +3,12 @@
 
 为什么要有这个脚本（路线图 §3 W3-a）：全仓此前只有 `draw_zone.py:48` 的凸包，没有任何凹包 ——
 凸包会横切空地削掉角落（本人据此说过"好小根本没覆盖"）；而现役两片商圈围栏是 250 m 栅格阶梯，
-台阶还会把真地方切掉（三星镇驻地落在 ZJF-ZONE-L1 南界外 214 m）。
+台阶还会把真地方切掉（三星镇驻地落在 PARK-ZONE-L1 南界外 214 m）。
 服务范围的正确定义不是"有几个站点"，而是 **围栏并集 ∩ 半径 R 内能吸到可派单节点**，
 所以边界要从这件事本身推出来，而不是手描。
 
 判据与线上逐字同源（这是这个脚本能不能用的前提）：
-  · 可派单围栏 = `status=ACTIVE` 且 `fence_code` 以 `ZJF-ZONE-` 开头
+  · 可派单围栏 = `status=ACTIVE` 且 `fence_code` 以 `PARK-ZONE-` 开头
       —— 见 `ParkGeofenceServiceImpl.isDispatchable()`；`OrderEndpointResolver` 只吃这个字段。
   · 吸附 = 距离 ≤ R 的图节点，且节点在**最大强连通分量**上
       —— 覆盖性必须走有向图：单向路（FORWARD）下的可达性是强连通问题，无向会高估。
@@ -44,10 +44,10 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
 REPO = Path(__file__).resolve().parents[2]
-NETWORK_SEED = REPO / "back/sql/seed/zjf_road_network.sql"
-LINKS_SEED = REPO / "back/sql/seed/zjf_amap_terminal_links.sql"
-GEO_SEED = REPO / "back/sql/seed/zjf_geo.sql"
-SERVICE_AREA_SEED = REPO / "back/sql/seed/zjf_service_area.sql"
+NETWORK_SEED = REPO / "back/sql/seed/park_road_network.sql"
+LINKS_SEED = REPO / "back/sql/seed/park_amap_terminal_links.sql"
+GEO_SEED = REPO / "back/sql/seed/park_geo.sql"
+SERVICE_AREA_SEED = REPO / "back/sql/seed/park_service_area.sql"
 
 M_PER_DEG_LAT = 111_320.0
 
@@ -61,7 +61,7 @@ SEG_RE = re.compile(
     r"\s*'(?P<status>\w+)',\s*\d+,\s*'(?P<cls>[A-Z_]+)'")
 ACCESS_RE = re.compile(r"'(?P<access>OPEN|DRIVABLE|BLOCKED|PEDESTRIAN_ONLY)'")
 FENCE_RE = re.compile(
-    r"INSERT INTO t_park_geofence .*?'(?P<code>ZJF-ZONE-[A-Z0-9-]*)',(?:[^']*|'[^']*')*?"
+    r"INSERT INTO t_park_geofence .*?'(?P<code>PARK-ZONE-[A-Z0-9-]*)',(?:[^']*|'[^']*')*?"
     r"'(?P<polygon>\[\[.*?\]\])'[^']*'(?P<status>[A-Z_]+)'", re.DOTALL)
 
 # 本工具自己 emit 的那条 UPDATE（W3-b 停用旧手描块）也是围栏定义的一部分：
@@ -98,7 +98,7 @@ def load_edges(texts: list[str]) -> list[tuple[str, str]]:
 
     ⚠ 必须**按语句**扫而不是按行：`osm_to_road_graph.py` 写的 seed 是
       `INSERT INTO t_road_segment (...列...)\nSELECT 1, 'OSM0116', ...` —— SELECT 在下一行。
-      按行扫只会命中 `zjf_amap_terminal_links.py` 那种单行写法，实测就是这样只捞到 32 条有向边、
+      按行扫只会命中 `park_amap_terminal_links.py` 那种单行写法，实测就是这样只捞到 32 条有向边、
       最大强连通分量掉到 12，而节点数是对的（446）—— 半坏的仪表最容易骗过人。
     """
     out: list[tuple[str, str]] = []
@@ -211,7 +211,7 @@ def load_fences(texts: list[str]) -> list[tuple[str, np.ndarray]]:
 
     原来是对全部文本先收集所有 INSERT、再全局套用所有 UPDATE —— 那样"排在含停用语句
     那份 seed 之后"的输入围栏会被自己那条 UPDATE 误杀，等于这台工具没法接收任何新增输入片
-    （实测：加一片 ZJF-ZONE-EAST-IN 后仍打印"可派单围栏 1 片"）。按语句顺序重放才是
+    （实测：加一片 PARK-ZONE-EAST-IN 后仍打印"可派单围栏 1 片"）。按语句顺序重放才是
     MySQL 的真实执行语义；现役两份 seed 的结果不变（仍是 1 片 / 同一面积）。
     """
     found: dict[str, np.ndarray] = {}
@@ -262,7 +262,7 @@ def point_in_polygons(lng: np.ndarray, lat: np.ndarray, polys) -> np.ndarray:
             with np.errstate(invalid="ignore"):
                 # ⚠ 必须**奇偶翻转（XOR）**，不能 `|=`：射线再穿一次就该回到"外面"。
                 #   用 OR 会把"被任意一条边跨过"当成内部 ⇒ 非轴对齐的边一律多算。
-                #   实测 `ZJF-ZONE-L1` 因此被算成 4.94 km²，而参照三方一致说 3.93：
+                #   实测 `PARK-ZONE-L1` 因此被算成 4.94 km²，而参照三方一致说 3.93：
                 #   matplotlib.path 3.9327 / 鞋带 3.9367 / seed 自己的 remark「3.94km2」。
                 #   轴对齐的图框正方形恰好看不出来 —— 所以这个错只在真围栏上露头。
                 hit ^= ((y1 > lat) != (y2 > lat)) & (lng < x_at)
@@ -396,14 +396,14 @@ def simplify(points: list[tuple[float, float]], tol: float) -> list[tuple[float,
 
 
 def render_fence_sql(payload: dict, args) -> str:
-    """把外沿环写成 t_park_geofence 的 upsert，并停用旧的 ZJF-ZONE-* 小区块（W3-b/c）。
+    """把外沿环写成 t_park_geofence 的 upsert，并停用旧的 PARK-ZONE-* 小区块（W3-b/c）。
 
-    编码一律 `ZJF-ZONE-SVC-*` —— 必须带 `ZJF-ZONE-` 前缀，因为 `isDispatchable()` 认的就是这个前缀，
+    编码一律 `PARK-ZONE-SVC-*` —— 必须带 `PARK-ZONE-` 前缀，因为 `isDispatchable()` 认的就是这个前缀，
     换个名字围栏就是死数据（图上看得见、受理不认）。
     旧的停用而不是删除：`swap`/回退时还要靠它们复原。
     """
     ring_count = len(payload["rings_gcj02"])
-    codes_in = ", ".join(f"'ZJF-ZONE-SVC-{i:02d}'" for i in range(1, max(ring_count, 1) + 1))
+    codes_in = ", ".join(f"'PARK-ZONE-SVC-{i:02d}'" for i in range(1, max(ring_count, 1) + 1))
     lines = [
         "-- 由 scripts/geo/service_area_from_snapping.py 生成（W3-a 的可吸附并集围栏）",
         "-- 判据：围栏内 + R 米内吸得到最大强连通分量节点。R=%g m，栅格 %g m，简化容差 %g m。"
@@ -418,17 +418,17 @@ def render_fence_sql(payload: dict, args) -> str:
         "",
         "-- W3-b：停用旧的手描小区块与两片商圈（新围栏已完全覆盖其可下单区，实测 0 格落在外面）",
         "UPDATE t_park_geofence SET status='DISABLED'",
-        " WHERE fence_code LIKE 'ZJF-ZONE-%' AND fence_code NOT LIKE 'ZJF-ZONE-SVC-%' AND deleted=0;",
+        " WHERE fence_code LIKE 'PARK-ZONE-%' AND fence_code NOT LIKE 'PARK-ZONE-SVC-%' AND deleted=0;",
         "",
         # 本工具只 upsert 自己发布的片；上一版发布过、这一版不再发布的 SVC 片必须收掉，
         # 否则它会作为 ACTIVE 围栏一直留在库里参与受理（实测：扩界第一版漏出一块 0.055 km² 的
         # 退化三角，加守卫重生成后那条三角仍在库里 —— 光改 seed 内容不会让它消失）。
         "DELETE FROM t_park_geofence",
-        f" WHERE fence_code LIKE 'ZJF-ZONE-SVC-%' AND fence_code NOT IN ({codes_in}) AND deleted=0;",
+        f" WHERE fence_code LIKE 'PARK-ZONE-SVC-%' AND fence_code NOT IN ({codes_in}) AND deleted=0;",
         "",
     ]
     for i, ring in enumerate(payload["rings_gcj02"], start=1):
-        code = f"ZJF-ZONE-SVC-{i:02d}"
+        code = f"PARK-ZONE-SVC-{i:02d}"
         pj = json.dumps([[round(float(x), 6), round(float(y), 6)] for x, y in ring],
                         ensure_ascii=False, separators=(", ", ": "))
         remark = ("由 service_area_from_snapping.py 生成的可吸附服务范围第 %d 片"
@@ -465,9 +465,9 @@ def main() -> int:
                     help="独立片的最小面积（km²）：低于它的简化碎片不发布（退化三角既难看又不含点）")
     ap.add_argument("--emit-sql", default=None,
                     help="把外沿环写成 t_park_geofence 的 upsert（W3-c 的围栏 seed），"
-                         "并顺带把非 SVC 的旧 ZJF-ZONE-* 置 DISABLED（W3-b）")
+                         "并顺带把非 SVC 的旧 PARK-ZONE-* 置 DISABLED（W3-b）")
     ap.add_argument("--fence-seeds", default=None,
-                    help="逗号分隔的围栏 seed，按顺序生效（默认 zjf_geo.sql 再叠加 zjf_service_area.sql）。"
+                    help="逗号分隔的围栏 seed，按顺序生效（默认 park_geo.sql 再叠加 park_service_area.sql）。"
                          "只读前者会让 `--scope fence` 量的还是被 W3-c 换掉之前的旧围栏")
     ap.add_argument("--out-json", default=None)
     args = ap.parse_args()

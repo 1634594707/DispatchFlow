@@ -6,7 +6,7 @@
 #
 # 做两件事：
 #   路径 A（新库）：起一个一次性 MySQL 容器 -> 裸跑 V01-V20 基线 -> Flyway 从 V20
-#                   迁移到最新 -> 应用 back/sql/seed/zjf_geo.sql
+#                   迁移到最新 -> 应用 back/sql/seed/park_geo.sql
 #   路径 B（已有库）：本地 fsd_core 直接应用同一份 seed
 #   然后按业务列做指纹比对（不含 created_at/updated_at，那两列本来就随时间变）。
 #
@@ -22,7 +22,7 @@ NET="${GEO_PROBE_NETWORK:-dispatchflow_default}"
 FLYWAY_IMAGE="${FLYWAY_IMAGE:-flyway/flyway:10.10-alpine}"
 FP_SQL="$(mktemp)"
 # 定义"地图当前态"的全部 seed（顺序即应用顺序）
-GEO_SEEDS=("zjf_geo.sql" "zjf_road_network.sql" "zjf_amap_terminal_links.sql" "zjf_service_area.sql" "zjf_swap_cabinets.sql" "zjf_retire_nearfield_piles.sql" "zjf_facility_v2.sql" "zjf_retire_extra_swap_cabinets.sql" "zjf_charging_points.sql" "zjf_standby_slots.sql" "zjf_energy_sites.sql")
+GEO_SEEDS=("park_geo.sql" "park_road_network.sql" "park_amap_terminal_links.sql" "park_service_area.sql" "park_swap_cabinets.sql" "park_retire_nearfield_piles.sql" "park_facility_v2.sql" "park_retire_extra_swap_cabinets.sql" "park_charging_points.sql" "park_standby_slots.sql" "park_energy_sites.sql")
 # GEO_KEEP_PROBE=1：比对完不删探针容器，留给人进去逐行 diff
 # （只报"DIFF"不给是哪一行时，这个开关就是唯一的出路）
 cleanup() {
@@ -75,9 +75,9 @@ run_fp() { # $1=container
 }
 
 seed_to() { # $1=container —— 按依赖顺序应用**全部**地理 seed
-  # 顺序不能改：zjf_service_area.sql 里那条 UPDATE 要停用 zjf_geo.sql 刚建的旧 ZJF-ZONE-* 片，
+  # 顺序不能改：park_service_area.sql 里那条 UPDATE 要停用 park_geo.sql 刚建的旧 PARK-ZONE-* 片，
   # 而它自己的围栏又是按拆边后的路网图生成的 ⇒ 必须排在两张图 seed 之后。
-  # ⚠ 以前这里只灌 zjf_geo.sql —— W2-c/W3-c 之后那只是**这十一份 seed 里的一份**，
+  # ⚠ 以前这里只灌 park_geo.sql —— W2-c/W3-c 之后那只是**这十一份 seed 里的一份**，
   #   于是探针库起来是"430 节点 + 10 片旧围栏"，与活库（723 节点 + 1 片 SVC）必然 DIFF，
   #   报的是仪表的过期，不是两条路径的真不一致。
   local c="$1" f
@@ -91,7 +91,7 @@ seed_to() { # $1=container —— 按依赖顺序应用**全部**地理 seed
 echo "[1/4] 路径 B：已有库 $LIVE 应用 seed ..."
 # 指纹比对两侧都用同一份 seed，所以它永远查不出"seed 把运行时状态当成了权威内容"。
 # 这一条是补那个盲区：泊位/充电桩一旦被 seed 带着占用态，新库起来就是 6 个假占用。
-# ⚠ 扫描面必须覆盖**全部** seed —— 只扫 zjf_geo.sql 会漏掉后来拆出来的那三份。
+# ⚠ 扫描面必须覆盖**全部** seed —— 只扫 park_geo.sql 会漏掉后来拆出来的那三份。
 polluted=0
 for f in "${GEO_SEEDS[@]}"; do
   # 判据只取 grep -q 的退出码：写成 `grep ... | head` 的话 `$?` 是 head 的，永远为 0 ⇒ 每份 seed 都假红

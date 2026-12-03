@@ -14,7 +14,7 @@ DEFAULT_MANIFEST = ROOT / "data" / "carla" / "manifest.json"
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Load ZJF pilot map in CARLA via OpenDRIVE")
+    parser = argparse.ArgumentParser(description="Load PARK pilot map in CARLA via OpenDRIVE")
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=2000)

@@ -4,7 +4,7 @@
 
 换算的唯一真相源是 Java 侧 `com.fsd.common.geo.Wgs84Gcj02Converter`（含单测）。
 Python 服务再抄一份会产生两个可能漂移的实现——那正是本项目要防的「坐标/距离混用」问题
-（原 `docs/坐标基准-叠石桥家纺城.md` 已随 2026-09-22 文档收敛删除；判据现由本模块的
+（原 `docs/坐标基准-园区.md` 已随 2026-09-22 文档收敛删除；判据现由本模块的
 `STORED_DATUM` 与 Java 侧 `com.fsd.common.geo.Wgs84Gcj02Converter` 承担）。
 
 所以本模块只做一件事：**要求调用方显式声明传入坐标的坐标系**，

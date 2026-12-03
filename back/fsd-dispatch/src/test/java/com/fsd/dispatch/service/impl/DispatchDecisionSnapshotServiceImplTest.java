@@ -81,17 +81,17 @@ class DispatchDecisionSnapshotServiceImplTest {
     @Test
     void recordsWinnerRunnerUpAndGapForTheSelectedVehicle() {
         List<RankedCandidate> ranked = List.of(
-                candidate(1L, "ZJF-AV-01", 10.0D),
-                candidate(2L, "ZJF-AV-02", 14.5D),
-                candidate(3L, "ZJF-AV-03", 22.0D));
+                candidate(1L, "PARK-AV-01", 10.0D),
+                candidate(2L, "PARK-AV-02", 14.5D),
+                candidate(3L, "PARK-AV-03", 22.0D));
         DispatchAssignResult result = DispatchAssignResult.success(
-                vehicle(1L, "ZJF-AV-01"), "Selected ZJF-AV-01", 10.0D, 8.0D, 2.0D, 0D);
+                vehicle(1L, "PARK-AV-01"), "Selected PARK-AV-01", 10.0D, 8.0D, 2.0D, 0D);
 
         service.record(order(), 1L, trace(ranked), result, 4321L);
 
         DispatchDecisionSnapshotEntity saved = capture();
         assertEquals(55L, saved.getTaskId());
-        assertEquals("ZJF-AV-01", saved.getWinnerVehicleCode());
+        assertEquals("PARK-AV-01", saved.getWinnerVehicleCode());
         assertEquals(10.0D, saved.getWinnerScore().doubleValue());
         assertEquals(4.5D, saved.getScoreGap().doubleValue());
         assertEquals(1, saved.getTieCount());
@@ -101,33 +101,33 @@ class DispatchDecisionSnapshotServiceImplTest {
         assertEquals(7L, saved.getProfileId());
         assertEquals(1, saved.getExperimentSide());
         assertNull(saved.getFailReason());
-        assertTrue(saved.getCandidatesJson().contains("ZJF-AV-03"));
+        assertTrue(saved.getCandidatesJson().contains("PARK-AV-03"));
     }
 
     @Test
     void gapGoesNegativeWhenMapfPicksALowerScoringVehicle() {
         List<RankedCandidate> ranked = List.of(
-                candidate(1L, "ZJF-AV-01", 10.0D),
-                candidate(2L, "ZJF-AV-02", 14.5D));
+                candidate(1L, "PARK-AV-01", 10.0D),
+                candidate(2L, "PARK-AV-02", 14.5D));
         DispatchAssignResult result = DispatchAssignResult.success(
-                vehicle(2L, "ZJF-AV-02"), "Selected ZJF-AV-02", 14.5D, 12.0D, 2.5D, 0D);
+                vehicle(2L, "PARK-AV-02"), "Selected PARK-AV-02", 14.5D, 12.0D, 2.5D, 0D);
 
         service.record(order(), 1L, trace(ranked), result, 100L);
 
         DispatchDecisionSnapshotEntity saved = capture();
         // 为避时空冲突放弃更优候选时，分差为负 —— 这是可证明性要保留的信息，不是脏数据
         assertEquals(-4.5D, saved.getScoreGap().doubleValue());
-        assertEquals("ZJF-AV-02", saved.getWinnerVehicleCode());
+        assertEquals("PARK-AV-02", saved.getWinnerVehicleCode());
     }
 
     @Test
     void countsTiesAtTheTopScore() {
         List<RankedCandidate> ranked = List.of(
-                candidate(1L, "ZJF-AV-01", 10.0D),
-                candidate(2L, "ZJF-AV-02", 10.0D),
-                candidate(3L, "ZJF-AV-03", 12.0D));
+                candidate(1L, "PARK-AV-01", 10.0D),
+                candidate(2L, "PARK-AV-02", 10.0D),
+                candidate(3L, "PARK-AV-03", 12.0D));
         DispatchAssignResult result = DispatchAssignResult.success(
-                vehicle(1L, "ZJF-AV-01"), "Selected ZJF-AV-01", 10.0D, 8.0D, 2.0D, 0D);
+                vehicle(1L, "PARK-AV-01"), "Selected PARK-AV-01", 10.0D, 8.0D, 2.0D, 0D);
 
         service.record(order(), 1L, trace(ranked), result, 100L);
 
@@ -157,9 +157,9 @@ class DispatchDecisionSnapshotServiceImplTest {
     @Test
     void snapshotWriteFailureDoesNotBreakDispatch() {
         doThrow(new RuntimeException("db down")).when(mapper).insert(any(DispatchDecisionSnapshotEntity.class));
-        List<RankedCandidate> ranked = List.of(candidate(1L, "ZJF-AV-01", 10.0D));
+        List<RankedCandidate> ranked = List.of(candidate(1L, "PARK-AV-01", 10.0D));
         DispatchAssignResult result = DispatchAssignResult.success(
-                vehicle(1L, "ZJF-AV-01"), "Selected ZJF-AV-01", 10.0D, 8.0D, 2.0D, 0D);
+                vehicle(1L, "PARK-AV-01"), "Selected PARK-AV-01", 10.0D, 8.0D, 2.0D, 0D);
 
         service.record(order(), 1L, trace(ranked), result, 100L);
 
@@ -170,9 +170,9 @@ class DispatchDecisionSnapshotServiceImplTest {
 
     @Test
     void successfulSnapshotWriteIsAlsoCounted() {
-        List<RankedCandidate> ranked = List.of(candidate(1L, "ZJF-AV-01", 10.0D));
+        List<RankedCandidate> ranked = List.of(candidate(1L, "PARK-AV-01", 10.0D));
         DispatchAssignResult result = DispatchAssignResult.success(
-                vehicle(1L, "ZJF-AV-01"), "Selected ZJF-AV-01", 10.0D, 8.0D, 2.0D, 0D);
+                vehicle(1L, "PARK-AV-01"), "Selected PARK-AV-01", 10.0D, 8.0D, 2.0D, 0D);
 
         service.record(order(), 1L, trace(ranked), result, 100L);
 

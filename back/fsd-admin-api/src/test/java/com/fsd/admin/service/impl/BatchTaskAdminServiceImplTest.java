@@ -147,8 +147,8 @@ class BatchTaskAdminServiceImplTest {
         stubTaskOrder(1L, 11L);
         stubTaskOrder(2L, 12L);
         java.util.Map<Long, String> plan = new java.util.LinkedHashMap<>();
-        plan.put(12L, "ZJF-AV-01");
-        plan.put(11L, "ZJF-AV-02");
+        plan.put(12L, "PARK-AV-01");
+        plan.put(11L, "PARK-AV-02");
         when(batchAssignService.assignOrders(any())).thenReturn(
                 new com.fsd.dispatch.dispatch.DispatchBatchAssignService.BatchAssignOutcome(
                         "HUNGARIAN", 2, 2, 2, 215D, 500D, 285D, plan));

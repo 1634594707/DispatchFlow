@@ -90,7 +90,7 @@ def synthesize_features(days: int = 60, station_count: int = 4) -> pd.DataFrame:
             records.append({
                 "park_id": 1,
                 "station_id": station_id,
-                "station_code": f"ZJF-CHG-{station_index + 1:02d}",
+                "station_code": f"PARK-CHG-{station_index + 1:02d}",
                 "slot_start": slot,
                 "arrivals": arrivals,
                 "energy_kwh": round(energy, 3),

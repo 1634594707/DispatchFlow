@@ -95,7 +95,7 @@ async function seed(page: Page) {
     }
     return route.fulfill({ json: ok({}) })
   })
-  await page.route(api('/admin/parks'), (r) => r.fulfill({ json: ok([{ parkId: 1, parkCode: 'ZJF', parkName: '叠石桥 L1', defaultPark: true }]) }))
+  await page.route(api('/admin/parks'), (r) => r.fulfill({ json: ok([{ parkId: 1, parkCode: 'PARK', parkName: '园区 L1', defaultPark: true }]) }))
   await page.route(api('/admin/dispatch/workbench'), (r) => r.fulfill({ json: ok({
     intervention: { pendingCount: 0, manualPendingCount: 0, openExceptionCount: 0, pendingTasks: [], manualPendingTasks: [], openExceptions: [] },
     fleetMetrics: { assignableVehicleCount: 2, pluggedStandbyCount: 0, chargingCount: 0, onlineVehicleCount: 2 },

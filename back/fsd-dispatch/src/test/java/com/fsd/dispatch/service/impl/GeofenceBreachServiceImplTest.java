@@ -99,7 +99,7 @@ class GeofenceBreachServiceImplTest {
         geofenceBreachService.evaluateVehiclePosition(1L, buildBusyVehicle(), OUTSIDE_LNG, OUTSIDE_LAT);
 
         verify(dispatchExceptionService).recordException(eq(5001L), eq(null), eq(9001L), eq("GEOFENCE_EXIT"), anyString());
-        verify(automationRuleService).evaluateGeofenceBreach(eq(1L), any(VehicleEntity.class), eq("ZJF-ZONE-TEST"), eq("GEOFENCE_EXIT"));
+        verify(automationRuleService).evaluateGeofenceBreach(eq(1L), any(VehicleEntity.class), eq("PARK-ZONE-TEST"), eq("GEOFENCE_EXIT"));
         verify(vehicleService, never()).markUnavailable(anyLong());
     }
 
@@ -115,7 +115,7 @@ class GeofenceBreachServiceImplTest {
         geofenceBreachService.evaluateVehiclePosition(1L, buildBusyVehicle(), OUTSIDE_LNG, OUTSIDE_LAT);
 
         verify(dispatchExceptionService).recordException(eq(5001L), eq(null), eq(9001L), eq("GEOFENCE_EXIT"), anyString());
-        verify(automationRuleService).evaluateGeofenceBreach(eq(1L), any(VehicleEntity.class), eq("ZJF-ZONE-TEST"), eq("GEOFENCE_EXIT"));
+        verify(automationRuleService).evaluateGeofenceBreach(eq(1L), any(VehicleEntity.class), eq("PARK-ZONE-TEST"), eq("GEOFENCE_EXIT"));
         verify(vehicleService).markUnavailable(eq(9001L));
     }
 
@@ -142,7 +142,7 @@ class GeofenceBreachServiceImplTest {
         verify(vehicleService, never()).markUnavailable(anyLong());
     }
 
-    /** 管制区（RESTRICTED）即使编码不是 ZJF-ZONE-* 也要继续监控 —— 它判的是"误入"，不能一并屏蔽掉。 */
+    /** 管制区（RESTRICTED）即使编码不是 PARK-ZONE-* 也要继续监控 —— 它判的是"误入"，不能一并屏蔽掉。 */
     @Test
     void restrictedFenceStaysMonitoredRegardlessOfCodePrefix() {
         ParkGeofenceEntity restricted = buildFence("WARN", null);
@@ -217,7 +217,7 @@ class GeofenceBreachServiceImplTest {
         geofenceBreachService.evaluateVehiclePosition(1L, buildBusyVehicle(), justOutsideLng, edgeLat);
 
         verify(dispatchExceptionService).recordException(eq(5001L), eq(null), eq(9001L), eq("GEOFENCE_EXIT"), anyString());
-        verify(automationRuleService).evaluateGeofenceBreach(eq(1L), any(VehicleEntity.class), eq("ZJF-ZONE-TEST"), eq("GEOFENCE_EXIT"));
+        verify(automationRuleService).evaluateGeofenceBreach(eq(1L), any(VehicleEntity.class), eq("PARK-ZONE-TEST"), eq("GEOFENCE_EXIT"));
     }
 
     /**
@@ -245,7 +245,7 @@ class GeofenceBreachServiceImplTest {
         ParkGeofenceEntity fence = new ParkGeofenceEntity();
         fence.setId(100L);
         fence.setParkId(1L);
-        fence.setFenceCode("ZJF-ZONE-TEST");
+        fence.setFenceCode("PARK-ZONE-TEST");
         fence.setFenceName("测试围栏");
         fence.setFenceType("BOUNDARY");
         fence.setResponseLevel(responseLevel);

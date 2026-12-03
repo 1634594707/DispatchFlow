@@ -14,13 +14,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 阶段九 9.1 地图精度回归测试。
  *
- * <p>验证 13 个叠石桥 ZJF 试点站点 GCJ-02 经纬度经
+ * <p>验证 13 个园区 PARK 试点站点 GCJ-02 经纬度经
  * {@link CoordinateTransformService#parkToGcj02(BigDecimal, BigDecimal)}
  * 与 {@link CoordinateTransformService#gcj02ToPark(BigDecimal, BigDecimal)}
  * 往返后，haversine 偏差小于 20 米。
  *
- * <p>参考数据来源：{@code front/src/maps/zjfStationAnchors.ts}。
- * 园区配置与 {@code ZJF_PILOT_GEO} 一致（§范围补齐后由 fit_canvas 反解）：
+ * <p>参考数据来源：{@code front/src/maps/parkStationAnchors.ts}。
+ * 园区配置与 {@code PARK_PILOT_GEO} 一致（§范围补齐后由 fit_canvas 反解）：
  * anchor(121.0836782, 31.9612033)、parkWidthMeters=2215.5、parkHeightMeters=1891.5、width=1600、height=1366。
  */
 class MapAccuracyRegressionTest {
@@ -31,21 +31,21 @@ class MapAccuracyRegressionTest {
     /** 地球半径（米），与 GeoPolygonUtils.haversineMeters 保持一致。 */
     private static final double EARTH_RADIUS_METERS = 6_371_000d;
 
-    /** 13 个 ZJF 试点站点锚点（GCJ-02），来源 front/src/maps/zjfStationAnchors.ts。 */
+    /** 13 个 PARK 试点站点锚点（GCJ-02），来源 front/src/maps/parkStationAnchors.ts。 */
     private static final String[] STATION_CODES = {
-            "ZJF-PICK-01",
-            "ZJF-PICK-02",
-            "ZJF-DROP-01",
-            "ZJF-DROP-02",
-            "ZJF-DROP-03",
-            "ZJF-DROP-04",
-            "ZJF-EXPRESS-01",
-            "ZJF-IDLE-01",
-            "ZJF-CHG-01",
-            "ZJF-CHG-02",
-            "ZJF-CHG-03",
-            "ZJF-CHG-04",
-            "ZJF-CHG-05",
+            "PARK-PICK-01",
+            "PARK-PICK-02",
+            "PARK-DROP-01",
+            "PARK-DROP-02",
+            "PARK-DROP-03",
+            "PARK-DROP-04",
+            "PARK-EXPRESS-01",
+            "PARK-IDLE-01",
+            "PARK-CHG-01",
+            "PARK-CHG-02",
+            "PARK-CHG-03",
+            "PARK-CHG-04",
+            "PARK-CHG-05",
     };
 
     private static final double[] STATION_LNG = {
@@ -81,7 +81,7 @@ class MapAccuracyRegressionTest {
     }
 
     @Test
-    void allZjfStationsShouldRoundTripWithin20Meters() {
+    void allParkStationsShouldRoundTripWithin20Meters() {
         assertNotNull(service, "CoordinateTransformService must be initialized");
 
         List<String> summary = new ArrayList<>();
@@ -128,7 +128,7 @@ class MapAccuracyRegressionTest {
         }
 
         // 打印调试汇总表
-        System.out.println("=== 阶段九 9.1 地图精度回归测试 — 13 ZJF 站点往返偏差汇总 ===");
+        System.out.println("=== 阶段九 9.1 地图精度回归测试 — 13 PARK 站点往返偏差汇总 ===");
         System.out.println("  阈值: < " + MAX_DEVIATION_METERS + " m  |  共 " + STATION_CODES.length + " 个站点");
         summary.forEach(System.out::println);
         System.out.printf("  最大偏差: %.3f m (%s)%n", maxDeviation, maxDeviationCode);

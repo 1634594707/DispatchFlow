@@ -125,7 +125,7 @@ const checks = computed<ConfigCheckItem[]>(() => {
       title: '移动下单 API Key',
       status: mobileOk ? 'ok' : 'warn',
       detail: mobileOk ? `VITE_MOBILE_API_KEY=${maskSecret(mobileKey)}` : '未配置，移动页需手动输入 Key',
-      hint: '演示默认 ZJF-MOBILE-DEMO-2026（见 V25 迁移）',
+      hint: '演示默认 PARK-MOBILE-DEMO-2026（见 V25 迁移）',
     },
     {
       id: 'road-health',

@@ -30,7 +30,7 @@
 -- 列定义按 information_schema 实测逐字重述：三列都是 `varchar(32)`；`t_route_audit.route_mode`
 -- 是 `NOT NULL DEFAULT 'REAL_ROAD'`，另两张业务表可空、默认分别 `'BOTH'` / `'GENERAL'`
 -- ⇒ 本迁移**只改注释**，不动类型 / 可空性 / 默认值，重复执行结果一致。
--- 不含 DML，地理内容与 seed 无关 ⇒ 不需要重生成 `back/sql/seed/zjf_geo.sql`。
+-- 不含 DML，地理内容与 seed 无关 ⇒ 不需要重生成 `back/sql/seed/park_geo.sql`。
 -- ============================================================
 
 USE `fsd_core`;

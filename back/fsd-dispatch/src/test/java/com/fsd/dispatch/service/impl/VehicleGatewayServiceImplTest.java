@@ -57,10 +57,10 @@ class VehicleGatewayServiceImplTest {
                 fleetAdapterRegistry, idempotency, parkGeoTransformService);
 
         vehicle = new VehicleEntity();
-        vehicle.setVehicleCode("ZJF-AV-01");
+        vehicle.setVehicleCode("PARK-AV-01");
         vehicle.setLinkMode(VehicleLinkMode.REAL.name());
         when(idempotency.markIfFirstTelemetry(any())).thenReturn(true);
-        when(vehicleService.getByVehicleCode("ZJF-AV-01")).thenReturn(vehicle);
+        when(vehicleService.getByVehicleCode("PARK-AV-01")).thenReturn(vehicle);
         when(fleetAdapterRegistry.require(VehicleLinkMode.REAL, RealFleetAdapter.class)).thenReturn(adapter);
         when(adapter.ingestTelemetry(any(), any())).thenReturn(true);
     }
@@ -109,7 +109,7 @@ class VehicleGatewayServiceImplTest {
 
     private VehicleTelemetryRequest telemetry(BigDecimal longitude, BigDecimal latitude) {
         VehicleTelemetryRequest request = new VehicleTelemetryRequest();
-        request.setVehicleCode("ZJF-AV-01");
+        request.setVehicleCode("PARK-AV-01");
         request.setRuntimeStage("MOVING");
         request.setSoc(80);
         request.setX(PIXEL_X);

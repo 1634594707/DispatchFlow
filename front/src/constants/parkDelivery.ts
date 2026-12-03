@@ -25,7 +25,7 @@ export const parkDeliveryStageLabelMap: Record<string, string> = {
 }
 
 // ⛔ 设施形态 v2 之后，"常用/典型线路"这类**写死的站点对**全部失效：
-//   `ZJF-PICK-*` / `ZJF-DROP-*` / `ZJF-EXPRESS-*` 已整批 INACTIVE，`A1..B4` 在 `t_station` 里
+//   `PARK-PICK-*` / `PARK-DROP-*` / `PARK-EXPRESS-*` 已整批 INACTIVE，`A1..B4` 在 `t_station` 里
 //   压根不存在（实测 0 行）⇒ 这些预设点了只会撞上"演示站点尚未加载"。
 //   现在货的起点唯一是总仓库 `FSD-HUB-01`，终点是用户在地图上选的坐标 ⇒ 没有"固定线路"可言。
 //   数据驱动的默认填充留在 `syncDefaultOrderStations()`（读活站表，不读常数）。

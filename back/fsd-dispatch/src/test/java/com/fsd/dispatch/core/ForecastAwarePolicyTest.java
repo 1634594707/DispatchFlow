@@ -116,10 +116,10 @@ class ForecastAwarePolicyTest {
     @Test
     void tiesStillBreakByVehicleCode() {
         DecisionOutcome outcome = policy.decide(input(null, false, 1.0D,
-                candidate(9L, "ZJF-AV-09", 80, 200D, false, 0L, 0.4D),
-                candidate(2L, "ZJF-AV-02", 80, 200D, false, 0L, 0.4D)));
+                candidate(9L, "PARK-AV-09", 80, 200D, false, 0L, 0.4D),
+                candidate(2L, "PARK-AV-02", 80, 200D, false, 0L, 0.4D)));
 
-        assertEquals("ZJF-AV-02", outcome.ranked().get(0).vehicleCode());
+        assertEquals("PARK-AV-02", outcome.ranked().get(0).vehicleCode());
         assertEquals(0D, outcome.ranked().get(0).totalScore() - outcome.ranked().get(1).totalScore(), 1e-12);
     }
 

@@ -65,7 +65,7 @@
     },
     {
       "name": "Vertical",
-      "description": "Home-textile routes, peak mode, hub, automation rules, and ops snapshot"
+      "description": "Home-park routes, peak mode, hub, automation rules, and ops snapshot"
     },
     {
       "name": "Vehicle Management",
@@ -7012,7 +7012,7 @@
           "Dispatch Admin"
         ],
         "summary": "Get park geo metadata",
-        "description": "阶段七 7.3：返回园区锚点/尺寸/场景标识等元数据，供前端替代硬编码 ZJF_PILOT_GEO",
+        "description": "阶段七 7.3：返回园区锚点/尺寸/场景标识等元数据，供前端替代硬编码 PARK_PILOT_GEO",
         "operationId": "getParkMetadata",
         "parameters": [
           {

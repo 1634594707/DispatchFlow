@@ -15,8 +15,8 @@
     补能 = 里程 ÷ 126 km × (充电 7,200 s | 换电 30 s)。
 
 **自校验（必须能失败）**：在**标定条件**下跑，中位应当落在 §13.95 实测值的 ±3% 内：
-    --tier frame  --graph data/backup/zjf_road_network.pre-W2c-20260924.sql,back/sql/seed/zjf_amap_terminal_links.sql   → 12,998 m
-    --tier fence  同上 --fence-seeds back/sql/seed/zjf_geo.sql                                                            → 4,306 m
+    --tier frame  --graph data/backup/park_road_network.pre-W2c-20260924.sql,back/sql/seed/park_amap_terminal_links.sql   → 12,998 m
+    --tier fence  同上 --fence-seeds back/sql/seed/park_geo.sql                                                            → 4,306 m
 条件不同时这一行会明说"仅作记录，别当回归"——拿现网数去对手算基线是假阳性。复现不了标定值
 才是采样或寻路坏了，先怀疑脚本。
 
@@ -46,7 +46,7 @@ AVG_SPEED_MPS = 18.73 * 1000.0 / 3600.0     # §0.1/§13.86 实测均速
 LOAD_S, UNLOAD_S = 210.0, 264.0             # §0.2 实测装卸
 USABLE_SOC_M = 126_000.0                    # 可用 SOC 70% = 126 km（§0.1）
 CHARGE_S_FULL, SWAP_S_FULL = 7200.0, 30.0   # 充满 2 h / 换电 30 s（本人提供口径）
-BASE_NODE = "OSM0017"                       # 基地 ZJF-IDLE-01 所在节点（§0.2）
+BASE_NODE = "OSM0017"                       # 基地 PARK-IDLE-01 所在节点（§0.2）
 
 
 def haversine(p: tuple[float, float], q: tuple[float, float]) -> float:
@@ -136,14 +136,14 @@ def sample_pairs(region_polys, scc_xy, tree, origin, m_lng, n: int, rng: random.
 REF = {
     "frame": ("§13.95 实测 frame 档（§0.1 表 C 手算 12,267 已被它取代）",
               12998.0, 19809.0,
-              ["data/backup/zjf_road_network.pre-W2c-20260924.sql",
-               "back/sql/seed/zjf_amap_terminal_links.sql"],
+              ["data/backup/park_road_network.pre-W2c-20260924.sql",
+               "back/sql/seed/park_amap_terminal_links.sql"],
               None),
     "fence": ("§13.95 实测旧围栏档（= 路线图 §6.2 (B) 行）",
               4306.0, None,
-              ["data/backup/zjf_road_network.pre-W2c-20260924.sql",
-               "back/sql/seed/zjf_amap_terminal_links.sql"],
-              "back/sql/seed/zjf_geo.sql"),
+              ["data/backup/park_road_network.pre-W2c-20260924.sql",
+               "back/sql/seed/park_amap_terminal_links.sql"],
+              "back/sql/seed/park_geo.sql"),
 }
 REF_TOL = 0.03
 
@@ -168,14 +168,14 @@ def main() -> int:
                     help="frame=图框内可吸附区（§0.1 表 C 那一档的口径）；fence=现役可派单围栏内")
     ap.add_argument("--graph", default=None,
                     help="换图时指向该 seed，可逗号分隔多份。只传一份会静默丢掉 "
-                         "zjf_amap_terminal_links.sql 那 16 条末端连通边")
+                         "park_amap_terminal_links.sql 那 16 条末端连通边")
     ap.add_argument("--samples", type=int, default=300)
     ap.add_argument("--radius", type=float, default=250.0)
     ap.add_argument("--step", type=float, default=25.0, help="构造可吸附区掩码的栅格步长")
     ap.add_argument("--seed", type=int, default=20260924)
     ap.add_argument("--fence-seeds", default=None,
-                    help="只按这些 seed 定义围栏（默认 zjf_geo.sql + zjf_service_area.sql）。"
-                         "要复现 W3-c 之前的旧基线就传 --fence-seeds back/sql/seed/zjf_geo.sql")
+                    help="只按这些 seed 定义围栏（默认 park_geo.sql + park_service_area.sql）。"
+                         "要复现 W3-c 之前的旧基线就传 --fence-seeds back/sql/seed/park_geo.sql")
     ap.add_argument("--json-out", default=None)
     args = ap.parse_args()
 

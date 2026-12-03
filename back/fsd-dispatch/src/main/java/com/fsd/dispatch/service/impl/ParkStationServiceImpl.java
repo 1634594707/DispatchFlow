@@ -30,7 +30,7 @@ import org.springframework.stereotype.Service;
 public class ParkStationServiceImpl implements ParkStationService {
 
     private static final String OUT_OF_ZONE_MESSAGE =
-            "该取送货点不在找家纺叠石桥试点送货区内，产业带20km外暂未开通";
+            "该取送货点不在园区试点送货区内，区域20km外暂未开通";
 
     private final ParkMapper parkMapper;
     private final StationMapper stationMapper;
@@ -161,7 +161,7 @@ public class ParkStationServiceImpl implements ParkStationService {
     }
 
     /**
-     * 站点必须落在 ACTIVE 的 {@code ZJF-ZONE-*} 围栏并集内。
+     * 站点必须落在 ACTIVE 的 {@code PARK-ZONE-*} 围栏并集内。
      *
      * <p>原名 {@code assertStationWithinDeliveryZone} 是误导：它从来没读过 {@code delivery_zone}
      * 那一列（该列已随 V65 删除），判的是几何围栏包含。
@@ -183,7 +183,7 @@ public class ParkStationServiceImpl implements ParkStationService {
                         .eq(ParkGeofenceEntity::getParkId, parkId)
                         .eq(ParkGeofenceEntity::getStatus, "ACTIVE")
                         .eq(ParkGeofenceEntity::getFenceType, "BOUNDARY")
-                        .likeRight(ParkGeofenceEntity::getFenceCode, "ZJF-ZONE-")
+                        .likeRight(ParkGeofenceEntity::getFenceCode, "PARK-ZONE-")
                         .eq(ParkGeofenceEntity::getDeleted, 0));
         if (boundaries.isEmpty()) {
             return;
@@ -263,11 +263,11 @@ public class ParkStationServiceImpl implements ParkStationService {
     }
 
     private boolean isGeoDeliveryStation(StationEntity station) {
-        if ("ZJF".equals(station.getArea())) {
+        if ("PARK".equals(station.getArea())) {
             return true;
         }
         String code = station.getStationCode();
-        return code != null && code.startsWith("ZJF-");
+        return code != null && code.startsWith("PARK-");
     }
 
     private StationEntity requireStationEntity(Long stationId) {

@@ -24,7 +24,7 @@ public interface ParkStationService {
 
     void assertStationInPark(Long stationId, Long parkId);
 
-    /** 站点 GCJ-02 须落在园区 ACTIVE 的 ZJF-ZONE-* 围栏并集内（找家纺 L1 试点）。 */
+    /** 站点 GCJ-02 须落在园区 ACTIVE 的 PARK-ZONE-* 围栏并集内（园区 L1 试点）。 */
     void assertStationWithinServiceArea(Long stationId, Long parkId);
 
     /**

@@ -59,7 +59,7 @@ public class ParkDataInitializer implements ApplicationRunner {
 
         ParkEntity park = new ParkEntity();
         park.setParkCode(parkPilotProperties.getDefaultParkCode());
-        park.setParkName("叠石桥家纺示范园区");
+        park.setParkName("示范园区");
         park.setMapWidth(parkPilotProperties.getWidth());
         park.setMapHeight(parkPilotProperties.getHeight());
         park.setMinZoom(parkPilotProperties.getMinZoom());

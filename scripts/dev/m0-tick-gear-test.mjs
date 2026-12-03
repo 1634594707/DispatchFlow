@@ -15,7 +15,7 @@ import { join } from 'node:path'
 const TICK = Number(process.argv[2])
 const OUT_DIR = process.argv[3] || 'tmp/m0'
 const BASE = process.env.M0_BASE_URL || 'http://127.0.0.1:8080/api'
-const API_KEY = process.env.M0_MOBILE_KEY || 'ZJF-MOBILE-DEMO-2026'
+const API_KEY = process.env.M0_MOBILE_KEY || 'PARK-MOBILE-DEMO-2026'
 const MAX_MS = Number(process.env.M0_MAX_MS || 900_000)
 // 停顿判定要留够余量：一趟 5.3 km 直线的单子在一档里就要跑两百多秒，
 // 把 STALL 设成 120 s 会在车还在路上时就把测量提前收掉（实测踩过，报成"未达终态"）。

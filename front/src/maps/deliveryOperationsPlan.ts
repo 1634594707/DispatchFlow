@@ -30,7 +30,7 @@ export const DELIVERY_SCENE_PLANS: DeliveryScenePlan[] = [
     summary: '高频短驳主环线，优先使用 SOC ≥ 45% 的空闲车辆。',
     serviceWindow: '06:00–22:00',
     targetMinutes: 9,
-    routeCodes: ['ZJF-IDLE-01', 'ZJF-PICK-01', 'ZJF-DROP-01'],
+    routeCodes: ['PARK-IDLE-01', 'PARK-PICK-01', 'PARK-DROP-01'],
     color: '#22d3ee',
     kind: 'delivery',
   },
@@ -40,17 +40,17 @@ export const DELIVERY_SCENE_PLANS: DeliveryScenePlan[] = [
     summary: '集中出库后的批量转运线，按波次合单并限制空驶返回。',
     serviceWindow: '08:00–22:00',
     targetMinutes: 7,
-    routeCodes: ['ZJF-IDLE-01', 'ZJF-DROP-01', 'ZJF-EXPRESS-01'],
+    routeCodes: ['PARK-IDLE-01', 'PARK-DROP-01', 'PARK-EXPRESS-01'],
     color: '#fbbf24',
     kind: 'delivery',
   },
   {
     id: 'charge-recovery',
-    name: '低电车辆 → 找家纺网基地',
+    name: '低电车辆 → 调度基地',
     summary: 'SOC < 25% 返回基地充电；25%–45% 仅接顺路单并预留返航电量。',
     serviceWindow: '24 小时',
     targetMinutes: 6,
-    routeCodes: ['ZJF-DROP-02', 'ZJF-CHG-01'],
+    routeCodes: ['PARK-DROP-02', 'PARK-CHG-01'],
     color: '#fb7185',
     kind: 'charging',
   },
@@ -104,7 +104,7 @@ export function buildOperationsPlanPolylines(
 /**
  * 服务点图层 + 一个"基地 POI"。
  *
- * <p>挂基地半径内的那些点（`ZJF-IDLE-01` 与 `ZJF-CHG-01` 在库里就是同一个坐标）不再各画一个图标，
+ * <p>挂基地半径内的那些点（`PARK-IDLE-01` 与 `PARK-CHG-01` 在库里就是同一个坐标）不再各画一个图标，
  * 而是并进基地 POI 的 `· N 个点位` 计数里（§7.5「14 对象叠一点」的正解：数据层保留真实坐标，
  * 图层侧收成一个徽标）。
  */
@@ -123,7 +123,7 @@ export function buildOperationsStationMarkers(
   const markers = buildOperationalStationMarkers(stations.filter((s) => !atBaseIds.has(s.stationId)))
   if (!base) return markers
   const label = [
-    '找家纺网基地',
+    '调度基地',
     `${options.baseVehicleCount ?? 0} 辆车在场`,
     atBase.length ? `${atBase.length} 个点位` : null,
   ]

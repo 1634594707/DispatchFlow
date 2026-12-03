@@ -154,7 +154,7 @@ export interface GeoTransformResult {
 }
 
 /**
- * 阶段七 7.3：园区元数据（替代硬编码 ZJF_PILOT_GEO）。
+ * 阶段七 7.3：园区元数据（替代硬编码 PARK_PILOT_GEO）。
  * 后端 GET /api/admin/park/metadata 返回园区锚点/尺寸/场景标识等元数据。
  */
 export interface ParkMetadata {

@@ -1,5 +1,5 @@
 {
-  "scenario": "ZJF_DIESHIQIAO_PILOT",
+  "scenario": "PARK_PILOT",
   "source": "data/map.osm",
   "crs": "GCJ-02",
   "pilot_bounds": {

@@ -13,7 +13,7 @@ import java.util.List;
 
 
 /**
- * L1 试点禁行面域：叠石桥家纺城建筑块与服务场区（V37 分区版）。
+ * L1 试点禁行面域：园区建筑块与服务场区（V37 分区版）。
  * 坐标与 {@link LocalPilotRoadGraphService} 道路网格对齐；道路走廊保留约 20m 缓冲。
  * 基于 V37 五大配送分区（CORE-SOUTH/CORE-NORTH/HUB/EAST/EXPRESS）的真实建筑分布。
  */

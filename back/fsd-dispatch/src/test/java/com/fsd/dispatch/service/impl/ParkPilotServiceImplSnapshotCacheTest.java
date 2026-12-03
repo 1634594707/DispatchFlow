@@ -63,13 +63,13 @@ class ParkPilotServiceImplSnapshotCacheTest {
         when(vehicleMapper.selectList(any())).thenReturn(List.of(simVehicle()));
         when(parkPilotSimulationService.buildSnapshots(anyList()))
                 .thenReturn(List.of(ParkVehicleSnapshotResponse.builder()
-                        .vehicleCode("ZJF-AV-01").parkId(PARK_ID).build()));
+                        .vehicleCode("PARK-AV-01").parkId(PARK_ID).build()));
     }
 
     private static VehicleEntity simVehicle() {
         VehicleEntity vehicle = new VehicleEntity();
         vehicle.setId(9001L);
-        vehicle.setVehicleCode("ZJF-AV-01");
+        vehicle.setVehicleCode("PARK-AV-01");
         vehicle.setParkId(PARK_ID);
         vehicle.setLinkMode(VehicleLinkMode.SIM.name());
         vehicle.setDeleted(0);

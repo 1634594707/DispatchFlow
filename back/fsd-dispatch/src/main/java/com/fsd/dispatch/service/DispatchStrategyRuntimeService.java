@@ -12,7 +12,7 @@ public interface DispatchStrategyRuntimeService {
      * 每个业务单元（一单 / 一辆车）解析一次并把结果向下传递，而不是分别取 energy 和 scoring
      * ——分别取会让同一单混用「实验侧阈值 + 生产侧权重」。
      *
-     * @param bucketKey 稳定分桶键（如 {@code order:123}、{@code vehicle:ZJF-AV-07}）
+     * @param bucketKey 稳定分桶键（如 {@code order:123}、{@code vehicle:PARK-AV-07}）
      */
     AssignStrategy strategyForAssign(Long parkId, String bucketKey);
 

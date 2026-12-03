@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS `t_battery_swap_session` (
   KEY `idx_vehicle_status` (`vehicle_id`, `status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='换电会话';
 
--- Demo hub stations + route for 家纺产业带
+-- Demo hub stations + route for 园区区域
 INSERT INTO `t_station` (
   `id`, `park_id`, `station_code`, `station_name`, `station_type`, `coord_x`, `coord_y`,
   `area`, `status`, `sort_order`, `capacity_limit`, `version`, `deleted`
@@ -124,8 +124,8 @@ INSERT INTO `t_dispatch_route` (
   `id`, `park_id`, `route_code`, `route_name`, `status`, `service_start_time`, `service_end_time`,
   `required_vehicle_type`, `max_concurrent_tasks`, `remark`, `version`, `deleted`
 ) VALUES (
-  1, 1, 'RT-A1-B1', 'A1→枢纽→B1 家纺线', 'ACTIVE', '08:00:00', '22:00:00',
-  'OUTDOOR_L4', 8, '家纺产业带示范线路', 0, 0
+  1, 1, 'RT-A1-B1', 'A1→枢纽→B1 园区线', 'ACTIVE', '08:00:00', '22:00:00',
+  'OUTDOOR_L4', 8, '园区区域示范线路', 0, 0
 ) ON DUPLICATE KEY UPDATE
   `route_name` = VALUES(`route_name`),
   `max_concurrent_tasks` = VALUES(`max_concurrent_tasks`);

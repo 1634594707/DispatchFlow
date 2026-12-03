@@ -6,7 +6,7 @@
           <DispatchFlowLogo :size="52" />
         </div>
         <h1>DispatchFlow</h1>
-        <p>找家纺网 · 叠石桥 L1 无人车短驳调度</p>
+        <p>园区无人车调度平台</p>
       </div>
 
       <a-form layout="vertical" :model="form" @finish="handleLogin">

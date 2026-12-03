@@ -2,14 +2,14 @@
 """§10.2 第 5 问选 ② 的执行工具：用高德 driving 几何补末端最后一段，接到自建图上。
 
 为什么要有这个脚本：三星镇场站框内已有 10 个图节点（全在最大 SCC），但
-**物流港框 0 个、川姜框 0 个**（2026-09-23 实测）—— 末端 POI 离最近图节点
+**物流港框 0 个、园区框 0 个**（2026-09-23 实测）—— 末端 POI 离最近图节点
 719.8 m / 392.9 m，按 250 m 吸附判据这两块地根本进不了服务范围。
 
 口径纪律（§1.6 已按本次定案改掉）：高德几何**只当「这条路存在」的几何来源**，
 不作为距离/时长口径 —— 生成的边一律 road_class='AMAP_LINK'，距离仍由 haversine
 按节点算，产能/时效结论一律走自建图 A*。
 
-可摘除性：产物单独写 back/sql/seed/zjf_amap_terminal_links.sql，节点码统一
+可摘除性：产物单独写 back/sql/seed/park_amap_terminal_links.sql，节点码统一
 AM{站}xx 前缀。要回到纯 OSM 态，删这个文件 + 两条 DELETE（见文件头注释）即可，
 不碰任何 OSM 行。
 
@@ -35,7 +35,7 @@ SPEED_KMH = 20          # 末端接入道按园区内部路保守取值；不作
 # 末端：名称 -> (中心 lat, 中心 lng, 节点码前缀)
 TERMINALS = {
     "物流港": (31.918410, 121.101561, "WL"),
-    "川姜":   (31.912450, 121.062280, "CJ"),
+    "园区":   (31.912450, 121.062280, "CJ"),
 }
 
 
@@ -226,7 +226,7 @@ HEADER = (
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--apply", action="store_true")
-    ap.add_argument("--out", default="back/sql/seed/zjf_amap_terminal_links.sql")
+    ap.add_argument("--out", default="back/sql/seed/park_amap_terminal_links.sql")
     args = ap.parse_args()
     nodes = load_graph_nodes()
     key = read_key()

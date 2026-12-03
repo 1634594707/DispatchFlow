@@ -16,7 +16,7 @@
 # 它修什么
 # ---------------------------------------------------------------------
 #   1. 遥测刷新    last_report_time <- NOW()
-#      库里 `ZJF-AV-*` 的 `last_report_time` 一停摆就远超阈值（最早实测停在 2026-08-22 20:57:56），
+#      库里 `PARK-AV-*` 的 `last_report_time` 一停摆就远超阈值（最早实测停在 2026-08-22 20:57:56），
 #      DispatchVehicleAssignServiceImpl.java:140-147 会直接把整批评成
 #      TELEMETRY_STALE —— 这才是"派不出单"的第一现场，不是坐标也不是 SOC。
 #   2. SOC 分布化  battery_level 按车号均匀铺到 35..100
@@ -26,7 +26,7 @@
 #   3. 坐标合法    current_longitude / current_latitude 吸附到 ACTIVE 路网节点
 #   4. 状态机复位  IDLE / ONLINE / 清 current_task_id、current_order_id、current_load
 #   5. 卡死流程清理（等价于 scripts/dev/reset_stuck_dispatch.sql 的五步）
-#   6. 设施扩容    ZJF-IDLE-01 capacity_limit -> 40（§1.2/§1.3 的 50 台档；旧默认 28 已作废）
+#   6. 设施扩容    PARK-IDLE-01 capacity_limit -> 40（§1.2/§1.3 的 50 台档；旧默认 28 已作废）
 #
 # ---------------------------------------------------------------------
 # 它不修什么（诚实声明）
@@ -36,7 +36,7 @@
 #       读写都走唯一取位口 `geo/VehiclePositionResolver.toPark/toGeo`）。
 #       旧叙述"保留列名、改写为合法 GCJ-02、与 §7.6 同批翻列"**已被 §13.40 否决**：
 #       照它排工会把演示做废（20/20 吸附、可达率与 `isMetricConsistent` 全建立在
-#       "仿真行存像素"之上）。本脚本只动 `ZJF-AV-*`，而本地实测这些行
+#       "仿真行存像素"之上）。本脚本只动 `PARK-AV-*`，而本地实测这些行
 #       **link_mode 全是 SIM**（`SELECT link_mode, COUNT(*) FROM t_vehicle WHERE deleted=0
 #       GROUP BY link_mode` → SIM 20 / 无其它值）⇒ 写像素才是对的，写经纬度才是错的。
 #       真车行为什么也不用这里管：写入侧已在 §13.49 按"上报即 GCJ-02"定约，
@@ -54,7 +54,7 @@
 #           入库分支原文：「仿真车辆（linkMode=SIM）上报的是 schematic x/y，跳过转换」。
 #         - 数值量级实测：ACTIVE 节点 coord_x in [-77,1232]、coord_y in [-15,780]（像素），
 #           而 coord_lng in [121.071,121.088]、coord_lat in [31.96,31.97]（度）；
-#           车辆现值 668.437000/624.450000 恰好等于 ZJF-IDLE-01 的 coord_x/coord_y。
+#           车辆现值 668.437000/624.450000 恰好等于 PARK-IDLE-01 的 coord_x/coord_y。
 #           若把 121.08/31.96 写进这两列，nearestNode 会把车吸附到画布左上角的
 #           错误节点，派单距离与可达性全部失真 —— 演示当场就废。
 #       所以本脚本写入的仍是像素坐标，而且做到"正好落在 ACTIVE 节点上"
@@ -63,15 +63,15 @@
 #
 #   [!] 不凭空造 20 台车。地理池车辆由仿真器自建：
 #       back/fsd-dispatch/src/main/java/com/fsd/dispatch/service/impl/ParkPilotSimulationServiceImpl.java:169-199
-#       ensurePilotFleet(GEO_VEHICLE_PREFIX, geoVehicleCount) 会按 ZJF-AV-01..NN 补齐。
+#       ensurePilotFleet(GEO_VEHICLE_PREFIX, geoVehicleCount) 会按 PARK-AV-01..NN 补齐。
 #       默认已是 20 台：back/fsd-bootstrap/src/main/resources/application.yml:369
 #       （`geo-vehicle-count: ${FSD_PARK_SIMULATION_GEO_VEHICLE_COUNT:20}`）；
-#       要改档就设这个环境变量后重启，仿真器会补齐 ZJF-AV-01..NN，然后再跑一次本脚本
+#       要改档就设这个环境变量后重启，仿真器会补齐 PARK-AV-01..NN，然后再跑一次本脚本
 #       即可把它们一起铺平。
 #       （直接 INSERT 17 台假车会让仿真器的内存运动状态与库不一致。）
 #
 #   [!] 不动 schema、不建迁移、不改 application.yml —— 只改数据。
-#   [!] 仿真器启动后会把车开回 ZJF-IDLE-01 待命位（同文件 :1195-1213），
+#   [!] 仿真器启动后会把车开回 PARK-IDLE-01 待命位（同文件 :1195-1213），
 #       那仍是同一像素坐标系内的合法位置，与本脚本不冲突。
 #
 # ---------------------------------------------------------------------
@@ -81,7 +81,7 @@
 #   脚本不接受任何 --url/--host/--port 参数；DOCKER_HOST、MYSQL_HOST、各类
 #   DATABASE_URL 环境变量只要指向非本机，一律 exit 1。
 #   本地开发口令 root 的引用方式与 back/docker-compose.yml:6 和
-#   scripts/dev/test_zjf_order_flow.ps1:58 保持一致，且通过 -e MYSQL_PWD 注入，
+#   scripts/dev/test_park_order_flow.ps1:58 保持一致，且通过 -e MYSQL_PWD 注入，
 #   不出现在命令行、不出现在本脚本任何输出里。
 # =====================================================================
 set -euo pipefail
@@ -99,14 +99,14 @@ FSD_DB_PASSWORD="${!LOCAL_PWD_ENV:-root}"
 #                       （application.yml 里**没有** fsd.dispatch.telemetry 段，故走代码默认）
 MIN_SOC="${FSD_MIN_ASSIGNABLE_SOC:-30}"
 STALE_SEC="${FSD_TELEMETRY_STALE_SEC:-30}"
-IDLE_STATION="ZJF-IDLE-01"
+IDLE_STATION="PARK-IDLE-01"
 # 40 = §1.2/§1.3 的 50 台档下限（旧默认 28 是按 20 台算的，随 §1.10-A 一并作废）
 IDLE_CAPACITY_TARGET="${FSD_IDLE_CAPACITY_TARGET:-40}"
 CC_ROUNDS="${FSD_CC_ROUNDS:-60}"       # 连通分量标签传播轮数（>= 路网直径即可）
 # 标签在 t_lbl_a / t_lbl_b 间来回覆盖，只有偶数轮结束时结果才落在 t_lbl_a，
 # 而下方所有统计语句都读 t_lbl_a —— 轮数必须取偶。
 if [ $((CC_ROUNDS % 2)) -ne 0 ]; then CC_ROUNDS=$((CC_ROUNDS + 1)); fi
-VEHICLE_PREFIX="ZJF-AV-"
+VEHICLE_PREFIX="PARK-AV-"
 
 PASS=0; FAIL=0; WARN=0
 log()  { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
@@ -309,7 +309,7 @@ UPDATE t_vehicle v
 
 DROP TEMPORARY TABLE IF EXISTS t_reset_plan;
 
--- (4) 设施扩容：ZJF-IDLE-01 待命位 -> 40（§1.2/§1.3 的 50 台档下限）。
+-- (4) 设施扩容：PARK-IDLE-01 待命位 -> 40（§1.2/§1.3 的 50 台档下限）。
 --     GREATEST 保证幂等且不会把人工调大的值压回去。
 UPDATE t_station
    SET capacity_limit = GREATEST(capacity_limit, ${IDLE_CAPACITY_TARGET})
@@ -552,6 +552,6 @@ printf -- '---------------------------------------------------------------------
 log "验证结果: PASS=$PASS  WARN=$WARN  FAIL=$FAIL"
 [ "$FAIL" -eq 0 ] || { printf '  派单链任一门禁失败即整单失败，请按上面 [FAIL] 逐条处理。\n' >&2; exit 1; }
 if [ "$MODE" = "reset" ]; then
-  log "本地演示库已处于可派单状态。下一步：起后端，跑 scripts/dev/test_zjf_order_flow.ps1 派一单。"
+  log "本地演示库已处于可派单状态。下一步：起后端，跑 scripts/dev/test_park_order_flow.ps1 派一单。"
 fi
 exit 0

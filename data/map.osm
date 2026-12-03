@@ -131,8 +131,8 @@
  <node id="1999062645" visible="true" version="3" changeset="107836584" timestamp="2021-07-12T11:44:37Z" user="神諭者" uid="6591408" lat="31.9672159" lon="121.0748153"/>
  <node id="2537096808" visible="true" version="2" changeset="45285557" timestamp="2017-01-18T23:49:43Z" user="Peng-Chung" uid="3182193" lat="31.9636085" lon="121.0659600"/>
  <node id="3438508530" visible="true" version="5" changeset="154605096" timestamp="2024-07-30T12:53:25Z" user="神諭者" uid="6591408" lat="31.9656906" lon="121.0833532">
-  <tag k="name" v="叠石桥"/>
-  <tag k="name:en" v="Dieshiqiao"/>
+  <tag k="name" v="园区"/>
+  <tag k="name:en" v="North"/>
   <tag k="place" v="suburb"/>
  </node>
  <node id="3666934998" visible="true" version="1" changeset="32886182" timestamp="2015-07-26T10:20:22Z" user="xiaotu" uid="2215592" lat="31.9625400" lon="121.0679578"/>
@@ -293,8 +293,8 @@
  <node id="7934288467" visible="true" version="3" changeset="162400882" timestamp="2025-02-11T17:39:44Z" user="Herman Lee" uid="6921384" lat="31.9644964" lon="121.0757142">
   <tag k="bus" v="yes"/>
   <tag k="highway" v="bus_stop"/>
-  <tag k="name" v="家纺城16号门"/>
-  <tag k="name:zh" v="家纺城16号门"/>
+  <tag k="name" v="园区16号门"/>
+  <tag k="name:zh" v="园区16号门"/>
   <tag k="public_transport" v="platform"/>
  </node>
  <node id="7936911109" visible="true" version="1" changeset="91418466" timestamp="2020-09-24T08:31:26Z" user="xiaotu" uid="2215592" lat="31.9654830" lon="121.0750901"/>
@@ -304,7 +304,7 @@
  <node id="8913627871" visible="true" version="2" changeset="140184812" timestamp="2023-08-21T14:13:30Z" user="Peng-Chung" uid="3182193" lat="31.9625559" lon="121.0741614"/>
  <node id="8913627872" visible="true" version="2" changeset="140184812" timestamp="2023-08-21T14:13:30Z" user="Peng-Chung" uid="3182193" lat="31.9629552" lon="121.0740953"/>
  <node id="9154586632" visible="true" version="1" changeset="112206798" timestamp="2021-10-07T09:33:49Z" user="神諭者" uid="6591408" lat="31.9653325" lon="121.0744903">
-  <tag k="name" v="南通国际家纺产业园区"/>
+  <tag k="name" v="南通国际商贸城区"/>
   <tag k="place" v="suburb"/>
  </node>
  <node id="11130579798" visible="true" version="1" changeset="140125609" timestamp="2023-08-20T10:09:00Z" user="Peng-Chung" uid="3182193" lat="31.9668811" lon="121.0749364"/>
@@ -843,21 +843,21 @@
  </node>
  <node id="12556774622" visible="true" version="2" changeset="162400882" timestamp="2025-02-11T17:39:44Z" user="Herman Lee" uid="6921384" lat="31.9647058" lon="121.0755908">
   <tag k="bus" v="yes"/>
-  <tag k="name" v="家纺城16号门"/>
-  <tag k="name:zh" v="家纺城16号门"/>
+  <tag k="name" v="园区16号门"/>
+  <tag k="name:zh" v="园区16号门"/>
   <tag k="public_transport" v="stop_position"/>
  </node>
  <node id="12556774623" visible="true" version="2" changeset="162400882" timestamp="2025-02-11T17:39:44Z" user="Herman Lee" uid="6921384" lat="31.9646921" lon="121.0755050">
   <tag k="bus" v="yes"/>
   <tag k="highway" v="bus_stop"/>
-  <tag k="name" v="家纺城16号门"/>
-  <tag k="name:zh" v="家纺城16号门"/>
+  <tag k="name" v="园区16号门"/>
+  <tag k="name:zh" v="园区16号门"/>
   <tag k="public_transport" v="platform"/>
  </node>
  <node id="12556774624" visible="true" version="2" changeset="162400882" timestamp="2025-02-11T17:39:44Z" user="Herman Lee" uid="6921384" lat="31.9645055" lon="121.0756177">
   <tag k="bus" v="yes"/>
-  <tag k="name" v="家纺城16号门"/>
-  <tag k="name:zh" v="家纺城16号门"/>
+  <tag k="name" v="园区16号门"/>
+  <tag k="name:zh" v="园区16号门"/>
   <tag k="public_transport" v="stop_position"/>
  </node>
  <node id="12556774625" visible="true" version="1" changeset="162131194" timestamp="2025-02-04T15:38:17Z" user="Herman Lee" uid="6921384" lat="31.9648367" lon="121.0765770"/>
@@ -2318,13 +2318,13 @@
   <tag k="charge" v="2.00 CNY"/>
   <tag k="fee" v="yes"/>
   <tag k="from" v="五一路公交停车场"/>
-  <tag k="name" v="615路：五一路公交停车场 -&gt; 家纺城16号门"/>
-  <tag k="name:zh" v="615路：五一路公交停车场 -&gt; 家纺城16号门"/>
+  <tag k="name" v="615路：五一路公交停车场 -&gt; 园区16号门"/>
+  <tag k="name:zh" v="615路：五一路公交停车场 -&gt; 园区16号门"/>
   <tag k="opening_hours" v="Mo-Su 05:50-19:30"/>
   <tag k="public_transport:version" v="2"/>
   <tag k="ref" v="615"/>
   <tag k="route" v="bus"/>
-  <tag k="to" v="家纺城16号门"/>
+  <tag k="to" v="园区16号门"/>
   <tag k="type" v="route"/>
  </relation>
  <relation id="4648955" visible="true" version="48" changeset="162400882" timestamp="2025-02-11T17:39:44Z" user="Herman Lee" uid="6921384">
@@ -2433,9 +2433,9 @@
   <member type="way" ref="836698766" role=""/>
   <tag k="charge" v="2.00 CNY"/>
   <tag k="fee" v="yes"/>
-  <tag k="from" v="家纺城16号门"/>
-  <tag k="name" v="615路：家纺城16号门 -&gt; 五一路公交停车场"/>
-  <tag k="name:zh" v="615路：家纺城16号门 -&gt; 五一路公交停车场"/>
+  <tag k="from" v="园区16号门"/>
+  <tag k="name" v="615路：园区16号门 -&gt; 五一路公交停车场"/>
+  <tag k="name:zh" v="615路：园区16号门 -&gt; 五一路公交停车场"/>
   <tag k="opening_hours" v="Mo-Su 05:40-19:20"/>
   <tag k="public_transport:version" v="2"/>
   <tag k="ref" v="615"/>
@@ -2525,13 +2525,13 @@
   <tag k="charge" v="2.00 CNY"/>
   <tag k="fee" v="yes"/>
   <tag k="from" v="老文峰"/>
-  <tag k="name" v="海门108路：老文峰 -&gt; 家纺城16号门"/>
-  <tag k="name:zh" v="海门108路：老文峰 -&gt; 家纺城16号门"/>
+  <tag k="name" v="海门108路：老文峰 -&gt; 园区16号门"/>
+  <tag k="name:zh" v="海门108路：老文峰 -&gt; 园区16号门"/>
   <tag k="opening_hours" v="Mo-Su 05:45-18:20"/>
   <tag k="public_transport:version" v="2"/>
   <tag k="ref" v="海门108"/>
   <tag k="route" v="bus"/>
-  <tag k="to" v="家纺城16号门"/>
+  <tag k="to" v="园区16号门"/>
   <tag k="type" v="route"/>
  </relation>
  <relation id="11662186" visible="true" version="9" changeset="162423917" timestamp="2025-02-12T10:36:10Z" user="Herman Lee" uid="6921384">
@@ -2608,9 +2608,9 @@
   <member type="way" ref="850763115" role=""/>
   <tag k="charge" v="2.00 CNY"/>
   <tag k="fee" v="yes"/>
-  <tag k="from" v="家纺城16号门"/>
-  <tag k="name" v="海门108路：家纺城16号门 -&gt; 老文峰"/>
-  <tag k="name:zh" v="海门108路：家纺城16号门 -&gt; 老文峰"/>
+  <tag k="from" v="园区16号门"/>
+  <tag k="name" v="海门108路：园区16号门 -&gt; 老文峰"/>
+  <tag k="name:zh" v="海门108路：园区16号门 -&gt; 老文峰"/>
   <tag k="opening_hours" v="Mo-Su 06:00-18:30"/>
   <tag k="public_transport:version" v="2"/>
   <tag k="ref" v="海门108"/>
@@ -2665,8 +2665,8 @@
   <member type="node" ref="12556774623" role="platform"/>
   <member type="node" ref="12556774624" role="stop"/>
   <member type="node" ref="7934288467" role="platform"/>
-  <tag k="name" v="家纺城16号门"/>
-  <tag k="name:zh" v="家纺城16号门"/>
+  <tag k="name" v="园区16号门"/>
+  <tag k="name:zh" v="园区16号门"/>
   <tag k="public_transport" v="stop_area"/>
   <tag k="type" v="public_transport"/>
  </relation>
@@ -2773,13 +2773,13 @@
   <member type="way" ref="490463808" role=""/>
   <member type="way" ref="1356708779" role=""/>
   <tag k="from" v="证大客运站"/>
-  <tag k="name" v="海门18路：证大客运站 -&gt; 家纺城16号门"/>
-  <tag k="name:zh" v="海门18路：证大客运站 -&gt; 家纺城16号门"/>
+  <tag k="name" v="海门18路：证大客运站 -&gt; 园区16号门"/>
+  <tag k="name:zh" v="海门18路：证大客运站 -&gt; 园区16号门"/>
   <tag k="opening_hours" v="Mo-Su 06:30-17:30"/>
   <tag k="public_transport:version" v="2"/>
   <tag k="ref" v="海门18"/>
   <tag k="route" v="bus"/>
-  <tag k="to" v="家纺城16号门"/>
+  <tag k="to" v="园区16号门"/>
   <tag k="type" v="route"/>
  </relation>
  <relation id="18689815" visible="true" version="10" changeset="177710928" timestamp="2026-01-26T08:59:06Z" user="Herman Lee" uid="6921384">
@@ -2897,9 +2897,9 @@
   <member type="way" ref="1359026910" role=""/>
   <member type="way" ref="1357805084" role=""/>
   <member type="way" ref="1357805080" role=""/>
-  <tag k="from" v="家纺城16号门"/>
-  <tag k="name" v="海门18路：家纺城16号门 -&gt; 证大客运站"/>
-  <tag k="name:zh" v="海门18路：家纺城16号门 -&gt; 证大客运站"/>
+  <tag k="from" v="园区16号门"/>
+  <tag k="name" v="海门18路：园区16号门 -&gt; 证大客运站"/>
+  <tag k="name:zh" v="海门18路：园区16号门 -&gt; 证大客运站"/>
   <tag k="opening_hours" v="Mo-Su 06:30-17:30"/>
   <tag k="public_transport:version" v="2"/>
   <tag k="ref" v="海门18"/>
@@ -2961,13 +2961,13 @@
   <member type="way" ref="1356708780" role=""/>
   <member type="way" ref="1356708779" role=""/>
   <tag k="from" v="海门客运站"/>
-  <tag k="name" v="海门158路：海门客运站 -&gt; 家纺城16号门"/>
-  <tag k="name:zh" v="海门158路：海门客运站 -&gt; 家纺城16号门"/>
+  <tag k="name" v="海门158路：海门客运站 -&gt; 园区16号门"/>
+  <tag k="name:zh" v="海门158路：海门客运站 -&gt; 园区16号门"/>
   <tag k="opening_hours" v="Mo-Su 06:30-17:00"/>
   <tag k="public_transport:version" v="2"/>
   <tag k="ref" v="海门158"/>
   <tag k="route" v="bus"/>
-  <tag k="to" v="家纺城16号门"/>
+  <tag k="to" v="园区16号门"/>
   <tag k="type" v="route"/>
  </relation>
  <relation id="18695120" visible="true" version="2" changeset="172621994" timestamp="2025-09-29T16:31:46Z" user="yzuio" uid="23024986">
@@ -3022,9 +3022,9 @@
   <member type="way" ref="1358644896" role=""/>
   <member type="way" ref="1358644879" role=""/>
   <member type="way" ref="1357805169" role=""/>
-  <tag k="from" v="家纺城16号门"/>
-  <tag k="name" v="海门158路：家纺城16号门 -&gt; 海门客运站"/>
-  <tag k="name:zh" v="海门158路：家纺城16号门 -&gt; 海门客运站"/>
+  <tag k="from" v="园区16号门"/>
+  <tag k="name" v="海门158路：园区16号门 -&gt; 海门客运站"/>
+  <tag k="name:zh" v="海门158路：园区16号门 -&gt; 海门客运站"/>
   <tag k="opening_hours" v="Mo-Su 07:30-17:50"/>
   <tag k="public_transport:version" v="2"/>
   <tag k="ref" v="海门158"/>

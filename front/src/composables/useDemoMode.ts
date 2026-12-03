@@ -15,7 +15,7 @@ interface DemoRoute {
 /**
  * 演示单的取送货点从哪来 —— **只用路网落点（`GEO_POINT`）的坐标**。
  *
- * 为什么不再按编码前缀找 `ZJF-PICK-*` / `ZJF-DROP-*`：设施 v2（`zjf_facility_v2.sql:26-31`）把
+ * 为什么不再按编码前缀找 `PARK-PICK-*` / `PARK-DROP-*`：设施 v2（`park_facility_v2.sql:26-31`）把
  * 所有 `PICKUP/DROPOFF/GENERAL` 站点置了 INACTIVE，接口只返回 ACTIVE ⇒ 这条找法在当前数据下
  * **恒为空**，于是"开始演示"点了就报错、立刻自停（就是本人截图里那句"没有可用的演示取送货站点"）。
  * 而业务事实本来就是"没有可下单作业点、用户拿任意点下单"，所以演示单也应该走同一条真实链路：

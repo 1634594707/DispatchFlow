@@ -41,7 +41,7 @@ function Repair-FlywayV24Rename {
     $v24Script = docker exec fsd-mysql mysql -uroot -proot -N -e `
         "SELECT script FROM flyway_schema_history WHERE version='24' LIMIT 1;" fsd_core 2>$null
     if (-not $v24Script) { return }
-    $needsRepair = $v24Script -match 'zjf_mobile_demo_api_key'
+    $needsRepair = $v24Script -match 'park_mobile_demo_api_key'
     if (-not $needsRepair) {
         $checksum = docker exec fsd-mysql mysql -uroot -proot -N -e `
             "SELECT checksum FROM flyway_schema_history WHERE version='24' LIMIT 1;" fsd_core 2>$null

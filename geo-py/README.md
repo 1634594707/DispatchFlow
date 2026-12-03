@@ -33,7 +33,7 @@ docker compose up -d postgis                       # 5433，避开本机 5432 �
 docker exec -i fsd-geo-postgis psql -U postgres -d fsd_geo < sql/001_schema.sql
 uv venv .venv --python 3.12
 uv pip install --python .venv/Scripts/python.exe -e ".[dev]"
-GEO_PG_PASSWORD=*** python scripts/seed_from_migrations.py   # 从 Flyway 迁移灌真实 ZJF 数据
+GEO_PG_PASSWORD=*** python scripts/seed_from_migrations.py   # 从 Flyway 迁移灌真实 PARK 数据
 GEO_PG_PASSWORD=*** python -m pytest -p no:warnings -q        # 39 passed
 python -m uvicorn fsd_geo.app:app --port 8090
 ```

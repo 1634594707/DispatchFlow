@@ -100,7 +100,7 @@
           />
           <div class="map-legend">
             <span><i class="legend-dot vehicle"></i>车辆</span>
-            <span><i class="legend-dot base"></i>找家纺网基地</span>
+            <span><i class="legend-dot base"></i>调度基地</span>
             <span><i class="legend-dot station"></i>服务点</span>
             <span><i class="legend-line service-range"></i>实际运营范围</span>
             <span><i class="legend-line delivery"></i>配送主线</span>
@@ -331,7 +331,7 @@ const selectedMapMarkerId = ref<string | null>('operations-base')
 const parkMeta = useParkMetadata()
 /** 地图中心用 `t_park.anchor_lng/lat`（画布锚点，§13.30 fit_canvas 的产物） */
 const mapCenter = computed<[number, number]>(() => parkMeta.anchor())
-/** 基地点必须用 `ZJF-IDLE-01` 的坐标：画布锚点与它相差约 273 m，混用会让"在场"静默归零 */
+/** 基地点必须用 `PARK-IDLE-01` 的坐标：画布锚点与它相差约 273 m，混用会让"在场"静默归零 */
 const basePosition = computed(() => basePositionFromStations(parkStations.value))
 const sceneModes: Array<{ label: string; value: SceneMode }> = [
   { label: '全部', value: 'all' },

@@ -24,7 +24,7 @@
 --
 -- 设计原则：
 --   * 所有 ALTER 通过 information_schema 判重，可重复执行（幂等）。
---   * 不删除既有列；既有 ZJF 路段仅追加属性，不修改现有几何与方向。
+--   * 不删除既有列；既有 PARK 路段仅追加属性，不修改现有几何与方向。
 --   * 坐标系说明（沿用 V38）：coord_lng/coord_lat 为 GCJ-02 经纬度，coord_x/coord_y 为向后兼容
 --     的示意图坐标。所有新增几何字段（polyline_geojson）默认使用 GCJ-02。
 
@@ -399,8 +399,8 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 CREATE TABLE IF NOT EXISTS `t_map_data_version` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
   `park_id` BIGINT NOT NULL COMMENT '所属园区ID',
-  `version_code` VARCHAR(64) NOT NULL COMMENT '版本编码（如 ZJF-MAP-2026Q3-v1）',
-  `version_label` VARCHAR(128) DEFAULT NULL COMMENT '版本名称（如 叠石桥试点-2026Q3）',
+  `version_code` VARCHAR(64) NOT NULL COMMENT '版本编码（如 PARK-MAP-2026Q3-v1）',
+  `version_label` VARCHAR(128) DEFAULT NULL COMMENT '版本名称（如 园区试点-2026Q3）',
   `road_node_count` INT NOT NULL DEFAULT 0 COMMENT '路网节点数量',
   `road_segment_count` INT NOT NULL DEFAULT 0 COMMENT '路网路段数量',
   `station_count` INT NOT NULL DEFAULT 0 COMMENT '站点数量',
@@ -419,12 +419,12 @@ CREATE TABLE IF NOT EXISTS `t_map_data_version` (
   KEY `idx_park_active` (`park_id`, `is_active`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='地图数据版本表';
 
--- 8.1 写入初始版本记录（标记当前叠石桥路网为 2026Q3 v1）
+-- 8.1 写入初始版本记录（标记当前园区路网为 2026Q3 v1）
 INSERT INTO `t_map_data_version`
   (`id`, `park_id`, `version_code`, `version_label`, `road_node_count`, `road_segment_count`,
    `station_count`, `building_block_count`, `is_active`, `checksum`, `remark`)
 SELECT
-  1, 1, 'ZJF-MAP-2026Q3-v1', '叠石桥试点-2026Q3',
+  1, 1, 'PARK-MAP-2026Q3-v1', '园区试点-2026Q3',
   (SELECT COUNT(*) FROM `t_road_node` WHERE `park_id` = 1 AND `status` = 'ACTIVE' AND `deleted` = 0),
   (SELECT COUNT(*) FROM `t_road_segment` WHERE `park_id` = 1 AND `status` = 'ACTIVE' AND `deleted` = 0),
   (SELECT COUNT(*) FROM `t_station` WHERE `park_id` = 1 AND `deleted` = 0),
@@ -437,23 +437,23 @@ WHERE NOT EXISTS (
 );
 
 -- ============================================================
--- 9. ZJF 试点路网属性补齐（基于 V38 路段）
---    主干道（金洲大道/纺都大道/志远路/叠石桥路）：ARTERIAL，宽 6.0m
---    次干道（南排街/中排路/北排街/西排路/绣女路/东外环）：SECONDARY，宽 4.5m
+-- 9. PARK 试点路网属性补齐（基于 V38 路段）
+--    主干道（金洲大道/园区大道/志远路/园区路）：ARTERIAL，宽 6.0m
+--    次干道（南排街/中排路/北排街/西排路/商贸路/东外环）：SECONDARY，宽 4.5m
 --    枢纽对角转向连接：SERVICE_ROAD，宽 3.0m
 --    access_state 默认 DRIVABLE；南排街部分路段 NO_STOP（仅装卸可临时停靠）
 -- ============================================================
 UPDATE `t_road_segment` SET
   `width_meters` = 6.0, `road_class` = 'ARTERIAL'
 WHERE `park_id` = 1
-  AND `remark` IN ('金洲大道', '纺都大道', '志远路', '叠石桥路')
+  AND `remark` IN ('金洲大道', '园区大道', '志远路', '园区路')
   AND `width_meters` IS NULL
   AND `deleted` = 0;
 
 UPDATE `t_road_segment` SET
   `width_meters` = 4.5, `road_class` = 'SECONDARY'
 WHERE `park_id` = 1
-  AND `remark` IN ('南排街', '中排路', '北排街', '西排路', '绣女路', '东外环')
+  AND `remark` IN ('南排街', '中排路', '北排街', '西排路', '商贸路', '东外环')
   AND `width_meters` IS NULL
   AND `deleted` = 0;
 
@@ -474,7 +474,7 @@ WHERE `park_id` = 1
   AND `deleted` = 0;
 
 -- 9.2 充电站接入段：CHARGING_ACCESS
---     ZJF-CHG-* 站点周边路段标记为 CHARGING_ACCESS（允许进入充电服务区）
+--     PARK-CHG-* 站点周边路段标记为 CHARGING_ACCESS（允许进入充电服务区）
 UPDATE `t_road_segment` SET
   `access_state` = 'CHARGING_ACCESS'
 WHERE `park_id` = 1
@@ -486,35 +486,35 @@ WHERE `park_id` = 1
   );
 
 -- ============================================================
--- 10. ZJF 站点服务位锚点配置（P0-5）
+-- 10. PARK 站点服务位锚点配置（P0-5）
 --     将站点接入到最近的道路节点，避免使用建筑中心点。
 -- ============================================================
 UPDATE `t_station` SET `anchor_node_code` = 'RN07'
-WHERE `station_code` = 'ZJF-PICK-01' AND `anchor_node_code` IS NULL AND `deleted` = 0;
+WHERE `station_code` = 'PARK-PICK-01' AND `anchor_node_code` IS NULL AND `deleted` = 0;
 UPDATE `t_station` SET `anchor_node_code` = 'RN01'
-WHERE `station_code` = 'ZJF-PICK-02' AND `anchor_node_code` IS NULL AND `deleted` = 0;
+WHERE `station_code` = 'PARK-PICK-02' AND `anchor_node_code` IS NULL AND `deleted` = 0;
 UPDATE `t_station` SET `anchor_node_code` = 'RN18'
-WHERE `station_code` = 'ZJF-DROP-01' AND `anchor_node_code` IS NULL AND `deleted` = 0;
+WHERE `station_code` = 'PARK-DROP-01' AND `anchor_node_code` IS NULL AND `deleted` = 0;
 UPDATE `t_station` SET `anchor_node_code` = 'RN15'
-WHERE `station_code` = 'ZJF-DROP-02' AND `anchor_node_code` IS NULL AND `deleted` = 0;
+WHERE `station_code` = 'PARK-DROP-02' AND `anchor_node_code` IS NULL AND `deleted` = 0;
 UPDATE `t_station` SET `anchor_node_code` = 'RN16'
-WHERE `station_code` = 'ZJF-DROP-03' AND `anchor_node_code` IS NULL AND `deleted` = 0;
+WHERE `station_code` = 'PARK-DROP-03' AND `anchor_node_code` IS NULL AND `deleted` = 0;
 UPDATE `t_station` SET `anchor_node_code` = 'RN19'
-WHERE `station_code` = 'ZJF-DROP-04' AND `anchor_node_code` IS NULL AND `deleted` = 0;
+WHERE `station_code` = 'PARK-DROP-04' AND `anchor_node_code` IS NULL AND `deleted` = 0;
 UPDATE `t_station` SET `anchor_node_code` = 'RN21'
-WHERE `station_code` = 'ZJF-EXPRESS-01' AND `anchor_node_code` IS NULL AND `deleted` = 0;
+WHERE `station_code` = 'PARK-EXPRESS-01' AND `anchor_node_code` IS NULL AND `deleted` = 0;
 UPDATE `t_station` SET `anchor_node_code` = 'RN13'
-WHERE `station_code` = 'ZJF-IDLE-01' AND `anchor_node_code` IS NULL AND `deleted` = 0;
+WHERE `station_code` = 'PARK-IDLE-01' AND `anchor_node_code` IS NULL AND `deleted` = 0;
 UPDATE `t_station` SET `anchor_node_code` = 'RN13'
-WHERE `station_code` = 'ZJF-CHG-01' AND `anchor_node_code` IS NULL AND `deleted` = 0;
+WHERE `station_code` = 'PARK-CHG-01' AND `anchor_node_code` IS NULL AND `deleted` = 0;
 UPDATE `t_station` SET `anchor_node_code` = 'RN18'
-WHERE `station_code` = 'ZJF-CHG-02' AND `anchor_node_code` IS NULL AND `deleted` = 0;
+WHERE `station_code` = 'PARK-CHG-02' AND `anchor_node_code` IS NULL AND `deleted` = 0;
 UPDATE `t_station` SET `anchor_node_code` = 'RN16'
-WHERE `station_code` = 'ZJF-CHG-03' AND `anchor_node_code` IS NULL AND `deleted` = 0;
+WHERE `station_code` = 'PARK-CHG-03' AND `anchor_node_code` IS NULL AND `deleted` = 0;
 UPDATE `t_station` SET `anchor_node_code` = 'RN07'
-WHERE `station_code` = 'ZJF-CHG-04' AND `anchor_node_code` IS NULL AND `deleted` = 0;
+WHERE `station_code` = 'PARK-CHG-04' AND `anchor_node_code` IS NULL AND `deleted` = 0;
 UPDATE `t_station` SET `anchor_node_code` = 'RN19'
-WHERE `station_code` = 'ZJF-CHG-05' AND `anchor_node_code` IS NULL AND `deleted` = 0;
+WHERE `station_code` = 'PARK-CHG-05' AND `anchor_node_code` IS NULL AND `deleted` = 0;
 
 -- ============================================================
 -- 11. 为每个站点创建默认服务位（站内编码 DEFAULT）
@@ -535,7 +535,7 @@ WHERE s.`deleted` = 0
   );
 
 -- ============================================================
--- 12. ZJF 充电桩配置进出站节点与插枪类型（P1-6）
+-- 12. PARK 充电桩配置进出站节点与插枪类型（P1-6）
 -- ============================================================
 UPDATE `t_charging_pile` SET
   `entry_node_code` = 'RN13', `exit_node_code` = 'RN14',

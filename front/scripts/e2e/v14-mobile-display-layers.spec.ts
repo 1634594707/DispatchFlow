@@ -56,7 +56,7 @@ const BASE = { lng: 121.080681, lat: 31.960337 }
 const SERVICE_FENCE: ParkGeofence = {
   id: 11,
   parkId: 1,
-  fenceCode: 'ZJF-ZONE-SVC-01',
+  fenceCode: 'PARK-ZONE-SVC-01',
   fenceName: '可下单服务范围',
   fenceType: 'BOUNDARY',
   scopeCode: 'L1_CORE',
@@ -87,13 +87,13 @@ const DISPLAY_ENVELOPE: ParkGeofence = {
 }
 
 const DISABLED_ZONES: ParkGeofence[] = [
-  { ...SERVICE_FENCE, id: 13, fenceCode: 'ZJF-ZONE-L2', status: 'DISABLED' },
+  { ...SERVICE_FENCE, id: 13, fenceCode: 'PARK-ZONE-L2', status: 'DISABLED' },
 ]
 
 function vehicle(id: number, withPosition: boolean): ParkVehicleSnapshot {
   return {
     vehicleId: id,
-    vehicleCode: `ZJF-AV-${String(id).padStart(2, '0')}`,
+    vehicleCode: `PARK-AV-${String(id).padStart(2, '0')}`,
     vehicleName: `无人车 ${id}`,
     onlineStatus: 'ONLINE',
     dispatchStatus: id === 7 ? 'BUSY' : 'IDLE',
@@ -132,20 +132,20 @@ function station(
     stationType,
     coordLng: lng,
     coordLat: lat,
-    area: 'ZJF',
+    area: 'PARK',
     status: 'ACTIVE',
   } as unknown as ParkStation
 }
 
-const HUB = station(501, 'FSD-HUB-01', '找家纺网总仓库', 'HUB', BASE.lng, BASE.lat)
-const IDLE = station(502, 'ZJF-IDLE-01', '基地待命位', 'IDLE', BASE.lng, BASE.lat)
+const HUB = station(501, 'FSD-HUB-01', '园区调度平台总仓库', 'HUB', BASE.lng, BASE.lat)
+const IDLE = station(502, 'PARK-IDLE-01', '基地待命位', 'IDLE', BASE.lng, BASE.lat)
 const AUTO_ENDPOINT = station(900, 'GEO-OSM0017', '送货·路网节点 OSM0017', 'GEO_POINT', BASE.lng, BASE.lat)
 
 /** 本机设施形态（2026-09-25 补能网络收密后实测活库 `GET /admin/park/stations?parkId=1`）：
- *  = **12** 个 `FSD-SWAP-*` 柜（原 35 个，`zjf_retire_extra_swap_cabinets.sql` 退役 23 个）
+ *  = **12** 个 `FSD-SWAP-*` 柜（原 35 个，`park_retire_extra_swap_cabinets.sql` 退役 23 个）
  *  + **8** 个 `FSD-CHG-*` 充电站（母港 6 根与柜 01..06 **同坐标** ⇒ 合并成同一个徽标；
  *    另有 E1/E2 两个卫星补能点各占一个坐标）⇒ 补能图标共 20 行、14 个不同位置
- *  + 总仓库（MOTHERSHIP）+ V64 自动落点。桩的编码是 `FSD-CHG-` 而不是 `ZJF-CHG-` ——
+ *  + 总仓库（MOTHERSHIP）+ V64 自动落点。桩的编码是 `FSD-CHG-` 而不是 `PARK-CHG-` ——
  *  `isEnergyFacilityStation()` 的前缀白名单里没有它，全靠 stationType 兜住，所以这里照抄真数据。 */
 function localFacilityStations(): ParkStation[] {
   const stations: ParkStation[] = [HUB, IDLE]
@@ -186,7 +186,7 @@ test.describe('T2-a 车辆 marker builder（PC 全量 / 移动端只画本单车
 
   test('标签带车号与 SOC，状态由图标带出', () => {
     const tracked = buildVehicleGeoMarkers(fleet, { selectedId: 7 }).find((marker) => marker.id === '7')
-    expect(tracked?.label).toContain('ZJF-AV')
+    expect(tracked?.label).toContain('PARK-AV')
     expect(tracked?.label).toMatch(/·\s*7\d%/)
     expect(tracked?.markerType).toBe('vehicle')
     expect(tracked?.iconUrl).toContain('/icons/av-delivery-')
@@ -238,7 +238,7 @@ test.describe('T2-b 移动端只画受理围栏', () => {
   })
 
   test('移动端传前缀后只剩 1 条边界', () => {
-    expect(MOBILE_SERVICE_FENCE_PREFIX).toBe('ZJF-ZONE-')
+    expect(MOBILE_SERVICE_FENCE_PREFIX).toBe('PARK-ZONE-')
     const polygons = buildGeofencePolygons(fences, {
       fenceCodePrefix: MOBILE_SERVICE_FENCE_PREFIX,
     })
@@ -322,7 +322,7 @@ async function seedMobilePage(page: Page) {
   await page.route(/\.amap\.com|amap-jsapi|webapi\.amap/, (route) => route.abort())
   await page.route(api('/admin/parks'), (route) =>
     route.fulfill({
-      json: ok([{ parkId: 1, parkCode: 'ZJF', parkName: '叠石桥 L1', defaultPark: true }]),
+      json: ok([{ parkId: 1, parkCode: 'PARK', parkName: '园区 L1', defaultPark: true }]),
     }),
   )
   await page.route(api('/admin/park/stations**'), (route) =>
@@ -361,7 +361,7 @@ async function seedMobilePage(page: Page) {
             taskNo: 'T-9501',
             taskStatus: 'ASSIGNED',
             vehicleId: 7,
-            vehicleCode: 'ZJF-AV-07',
+            vehicleCode: 'PARK-AV-07',
             vehicleName: '无人车 07',
             runtimeStage: 'HEADING_TO_PICKUP',
             pickupStation: HUB,
@@ -380,7 +380,7 @@ async function seedMobilePage(page: Page) {
     taskNo: 'T-9501',
     taskStatus: 'ASSIGNED',
     vehicleId: 7,
-    vehicleCode: 'ZJF-AV-07',
+    vehicleCode: 'PARK-AV-07',
     vehicleName: '无人车 07',
     runtimeStage: 'HEADING_TO_PICKUP',
     pickupStation: HUB,

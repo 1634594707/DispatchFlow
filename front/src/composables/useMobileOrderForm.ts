@@ -50,7 +50,7 @@ export function useMobileOrderForm() {
 
   const lockedParkName = computed(() => {
     const park = parks.value.find(item => item.parkId === form.parkId)
-    return park?.parkName || '叠石桥 L1 试点'
+    return park?.parkName || '园区 L1 试点'
   })
 
   function resolveDefaultMobileApiKey(): string {

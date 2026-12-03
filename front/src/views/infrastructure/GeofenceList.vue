@@ -1,5 +1,5 @@
 <template>
-  <PageContainer title="地理围栏" subtitle="找家纺网送货区 · 管理 GCJ-02 试点边界与禁入区">
+  <PageContainer title="地理围栏" subtitle="园区调度平台送货区 · 管理 GCJ-02 试点边界与禁入区">
     <template #actions>
       <a-space>
         <a-select
@@ -106,7 +106,7 @@ import AmapGeoMap from '@/components/map/AmapGeoMap.vue'
 import { createGeofence, deleteGeofence, fetchGeofences, fetchParks, updateGeofence } from '@/api/infrastructure'
 import type { AdminGeofence } from '@/types/infrastructure'
 // 只剩地图中心兜底用得到试点锚点；围栏几何一律以接口为准（§6.4）
-import { ZJF_PILOT_GEO } from '@/maps/zjfPilotGeo'
+import { PARK_PILOT_GEO } from '@/maps/parkPilotGeo'
 import type { GeoMapPolygon } from '@/maps'
 
 const loading = ref(false)
@@ -197,7 +197,7 @@ function openEdit(record: AdminGeofence) {
 /**
  * 预填 = 从**本页已加载的围栏列表**（`fetchGeofences`，即库里的事实）取一条做模板。
  *
- * 原来这三枚按钮读的是 `maps/zjfPilotGeo.ts` 的前端副本：那份只有 5 片，库里已 8 片，
+ * 原来这三枚按钮读的是 `maps/parkPilotGeo.ts` 的前端副本：那份只有 5 片，库里已 8 片，
  * 且 `pilotPolygon` 是 V44 之前那个 17 km² 假包络时代的矩形 —— 用副本预填会把漂移继续繁殖。
  */
 function fillFromExistingFence(fenceCode: string) {
@@ -214,11 +214,11 @@ function fillFromExistingFence(fenceCode: string) {
 }
 
 function fillZoneSouth() {
-  fillFromExistingFence('ZJF-ZONE-CORE-SOUTH')
+  fillFromExistingFence('PARK-ZONE-CORE-SOUTH')
 }
 
 function fillZoneHub() {
-  fillFromExistingFence('ZJF-ZONE-HUB')
+  fillFromExistingFence('PARK-ZONE-HUB')
 }
 
 function fillDisplayEnvelope() {
@@ -246,13 +246,13 @@ const previewCenter = computed<[number, number]>(() => {
   try {
     const parsed = JSON.parse(form.polygonJson)
     if (!Array.isArray(parsed) || parsed.length === 0) {
-      return [ZJF_PILOT_GEO.anchorLng, ZJF_PILOT_GEO.anchorLat]
+      return [PARK_PILOT_GEO.anchorLng, PARK_PILOT_GEO.anchorLat]
     }
     const lng = parsed.reduce((sum: number, p: number[]) => sum + Number(p[0]), 0) / parsed.length
     const lat = parsed.reduce((sum: number, p: number[]) => sum + Number(p[1]), 0) / parsed.length
     return [lng, lat]
   } catch {
-    return [ZJF_PILOT_GEO.anchorLng, ZJF_PILOT_GEO.anchorLat]
+    return [PARK_PILOT_GEO.anchorLng, PARK_PILOT_GEO.anchorLat]
   }
 })
 

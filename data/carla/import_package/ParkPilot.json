@@ -1,0 +1,10 @@
+{
+  "maps": [
+    {
+      "name": "ParkPilot",
+      "xodr": "./ParkPilot/ParkPilot.xodr",
+      "use_carla_materials": true
+    }
+  ],
+  "props": []
+}

@@ -12,7 +12,7 @@ class PilotFleetSupportTest {
 
     @Test
     void onlyGeoPilotVehiclesAreAssignable() {
-        assertTrue(PilotFleetSupport.matchesOrderFleet(vehicle("ZJF-AV-01")));
+        assertTrue(PilotFleetSupport.matchesOrderFleet(vehicle("PARK-AV-01")));
         assertFalse(PilotFleetSupport.matchesOrderFleet(vehicle("PARK-01")));
         assertFalse(PilotFleetSupport.matchesOrderFleet(vehicle("FMS-REAL-01")));
         assertFalse(PilotFleetSupport.matchesOrderFleet(null));
@@ -21,13 +21,13 @@ class PilotFleetSupportTest {
     @Test
     void schematicPoolHelpersAreGone() {
         assertFalse(PilotFleetSupport.isPilotSimVehicleCode("PARK-01"));
-        assertTrue(PilotFleetSupport.isPilotSimVehicleCode("ZJF-AV-07"));
+        assertTrue(PilotFleetSupport.isPilotSimVehicleCode("PARK-AV-07"));
     }
 
     @Test
-    void zjfStationsAndFallbackAreasAreClassified() {
-        assertTrue(PilotFleetSupport.isGeoDeliveryStation(station("ZJF-PICK-01", null)));
-        assertTrue(PilotFleetSupport.isGeoDeliveryStation(station("ANYTHING", "ZJF")));
+    void parkStationsAndFallbackAreasAreClassified() {
+        assertTrue(PilotFleetSupport.isGeoDeliveryStation(station("PARK-PICK-01", null)));
+        assertTrue(PilotFleetSupport.isGeoDeliveryStation(station("ANYTHING", "PARK")));
         assertFalse(PilotFleetSupport.isGeoDeliveryStation(station("A1", "A")));
         assertFalse(PilotFleetSupport.isGeoDeliveryStation(null));
     }

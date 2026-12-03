@@ -36,7 +36,7 @@
     <aside class="overview-panel">
       <div class="panel-heading">
         <div>
-          <h1>找家纺试点总览</h1>
+          <h1>园区试点总览</h1>
           <p class="subtitle">{{ parkSubtitle }}</p>
         </div>
         <span class="live-indicator"><i />实时</span>
@@ -58,7 +58,7 @@
           <i style="display: inline-block; width: 14px; border-top: 2px dashed #13c2c2; margin-right: 6px" />
           展示范围 · 不参与派单
         </span>
-        <span>L0 产业带 20 km：仅统计口径，切到 L0 层级才绘制</span>
+        <span>L0 区域 20 km：仅统计口径，切到 L0 层级才绘制</span>
         <span><i class="legend-dot idle" />待命</span>
       </div>
       <section v-if="selectedStation" class="selection-card">
@@ -144,7 +144,7 @@ import {
   filterWorkbenchSituationStations,
   isAmapConfigured,
   pilotMapCenter,
-  ZJF_PILOT_GEO,
+  PARK_PILOT_GEO,
 } from '@/maps'
 import { routeAnomalyWarning } from '@/maps/routeValidation'
 import { filterGeoDeliverySimVehicles, workbenchStationRole } from '@/maps/stationLayers'
@@ -182,7 +182,7 @@ let unsubscribeRefresh: (() => void) | null = null
 
 /**
  * 全网车辆数：/admin 园区总览逐园 `vehicleCount` 之和。
- * 这里原本是 `zjfPilotGeo.ts` 里写死的 `fleetSize: 264`（§6.4 点名的硬编码之一，
+ * 这里原本是 `parkPilotGeo.ts` 里写死的 `fleetSize: 264`（§6.4 点名的硬编码之一，
  * 而仓库真实车队是 M 档 20 台）—— 显示一个查不到来源的数，比显示 0 更糟。
  */
 const networkFleetSize = computed(() =>
@@ -190,7 +190,7 @@ const networkFleetSize = computed(() =>
 )
 
 const mapCenter = computed((): [number, number] => {
-  // 阶段七 7.3：优先使用后端元数据锚点，其次园区列表 center，最后回退 ZJF_PILOT_GEO
+  // 阶段七 7.3：优先使用后端元数据锚点，其次园区列表 center，最后回退 PARK_PILOT_GEO
   const metaAnchor = parkAnchor()
   if (metaAnchor) return metaAnchor
   const first = overview.value.find((park) => park.centerLng != null && park.centerLat != null)
@@ -209,7 +209,7 @@ const parkSubtitle = computed(() => {
         : ''
     return `${m.parkName}${sizePart}`
   }
-  return `${ZJF_PILOT_GEO.label} · L1 ${ZJF_PILOT_GEO.parkWidthMeters}m×${ZJF_PILOT_GEO.parkHeightMeters}m`
+  return `${PARK_PILOT_GEO.label} · L1 ${PARK_PILOT_GEO.parkWidthMeters}m×${PARK_PILOT_GEO.parkHeightMeters}m`
 })
 
 const geoVehicles = computed(() => filterGeoDeliverySimVehicles(vehicles.value))
@@ -238,7 +238,7 @@ const coreGeofences = computed(() =>
   parkGeofences.value.filter(
     (fence) =>
       fence.scopeCode === 'L1_CORE' ||
-      (!fence.scopeCode && fence.fenceCode.startsWith('ZJF-ZONE-')) ||
+      (!fence.scopeCode && fence.fenceCode.startsWith('PARK-ZONE-')) ||
       fence.scopeCode === 'SAFETY_RESTRICTED',
   ),
 )

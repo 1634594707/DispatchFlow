@@ -18,7 +18,7 @@ DispatchFlow 是面向园区短驳配送场景的无人车调度平台。前端�
   </a>
 </p>
 
-> 📘 **`docs/` 下的活文档**：[演示与配置优化任务路线图](docs/DispatchFlow_演示与配置优化任务路线图_2026-09-25.md)（演示侧**还做什么**，每项带证据出处、改动点、可执行验收闸门）与 [面试就绪任务路线图](docs/DispatchFlow_面试就绪任务路线图_2026-09-27.md)（面试侧任务拆解：replay/A-B 闭环、引力策略、规模压测、只读助手，勾选纪律同前），配套[面试讲解图](docs/DispatchFlow_面试讲解图_2026-09-27.md)（决策解释图 + 可靠投递图）。
+> 📘 **`docs/` 下的活文档**：[演示与配置优化任务路线图](docs/DispatchFlow_演示与配置优化任务路线图_2026-09-25.md)（平台演示侧**还做什么**，每项带证据出处、改动点、可执行验收闸门）。
 > 早期的《项目全面总结》《运维手册》×2《坐标基准》《视觉规范》已在 2026-09-22 的文档收敛中删除；《调度算法与地理收敛任务路线图》《部署整改任务路线图》《已完成工作记录》三份已于 2026-09-25 一并退场，**其结论仍可在 git 历史里按文件路径查到**（`git log --diff-filter=D -- docs/`）。部署与运维口径以 `scripts/deploy.sh` 为准。引用上述已删文件的注释与脚本由守卫 `node scripts/check-doc-links.mjs` 兜住。实验与压测产物：`reports/experiments/dispatch-policy-2026-09.md`、`reports/scale/2026-09-28-k8s-single-node.md`。
 
 ## 目录
@@ -47,7 +47,7 @@ DispatchFlow 是面向园区短驳配送场景的无人车调度平台。前端�
 | 能源与异常 | 充电会话、换电会话、异常记录、异常处置、告警聚合 |
 | 运营分析 | 运营概览、充电报表、自定义报表、报表历史、调度助手 |
 | 系统管理 | 登录认证、用户管理、系统健康、集成配置、操作日志、通知设置 |
-| GIS 总览 | L0/L1/L2 三层地图（产业带 10km / 试点 14 / 站点 16）、数字孪生轨迹回放 |
+| GIS 总览 | L0/L1/L2 三层地图与数字孪生轨迹回放 |
 | Fleet 集成 | SIM / REAL 车辆链路、VDA5050 MQTT 配置与模拟脚本 |
 
 ## 技术栈
@@ -307,14 +307,14 @@ mvn -pl fsd-bootstrap -am test
 
 当前版本：**0.6.0**（2026-07-19）。
 
-本版本聚焦 ZJF 基地单一原点收敛、园区配置校正与端到端测试修复：
+**未发版变更（品牌中立化整改）**：原试点品牌与地名标识全部收敛为 `PARK-*` / 园区口径，仓库即为纯粹的无人车调度平台：
 
-- **V44–V47 Flyway 迁移**：扩展 ZJF 实际服务范围、清理历史演示数据、重置基地车辆坐标、修复零距离路线污染
-- **E2E 测试修复**：ant-design-vue 4.x Modal 选择器与 zhCN locale 适配，CI 全绿
-- **前端视觉规范**：车辆 8 状态与站点 5 类 SVG 图标资源补齐
-- **文档治理**：新增 11 份项目治理与运维文档，删除冗余 Python 部署脚本
+- **编码收敛**：站点/围栏/车辆编码 `ZJF-* → PARK-*`，站点区域 `ZJF → PARK`，场景码统一为 `PARK_PILOT`
+- **迁移更名**：V21–V44 中 12 份 Flyway 迁移与 13 份 seed 文件更名为中性名称；新增 `V66__brand_neutral_rename.sql` 对已部署库幂等改写存量编码与名称（已部署环境需先 `flyway repair` 再应用）
+- **文件更名**：前端 maps 模块（`parkPilotGeo.ts` / `parkStationAnchors.ts` / `parkGeo.ts`）、后端服务类、CARLA 导入包、根级脚本同步更名
+- **文档收敛**：删除品牌化与面试侧文档，README 与 docs 全部按通用园区调度口径重写
 
-完整变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+0.6.0 版本内容（V44–V47 迁移、E2E 修复、视觉规范、文档治理）与完整变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 文档与治理
 
@@ -322,9 +322,7 @@ mvn -pl fsd-bootstrap -am test
 | --- | --- |
 | [back/README.md](back/README.md) | 后端模块、启动、测试与 Docker 说明 |
 | [front/README.md](front/README.md) | 前端页面、开发、构建与环境说明 |
-| [docs/DispatchFlow_演示与配置优化任务路线图_2026-09-25.md](docs/DispatchFlow_演示与配置优化任务路线图_2026-09-25.md) | 演示侧活任务清单：每项带证据出处、改动点与可执行验收闸门 |
-| [docs/DispatchFlow_面试就绪任务路线图_2026-09-27.md](docs/DispatchFlow_面试就绪任务路线图_2026-09-27.md) | 面试侧任务路线图：replay/A-B 闭环、引力策略、规模压测、只读助手（勾选纪律同前） |
-| [docs/DispatchFlow_面试讲解图_2026-09-27.md](docs/DispatchFlow_面试讲解图_2026-09-27.md) | 决策解释图与可靠投递图（Mermaid）+ 三分钟讲法 |
+| [docs/DispatchFlow_演示与配置优化任务路线图_2026-09-25.md](docs/DispatchFlow_演示与配置优化任务路线图_2026-09-25.md) | 演示与配置优化活任务清单：每项带证据出处、改动点与可执行验收闸门 |
 | [CHANGELOG.md](CHANGELOG.md) | 版本变更记录 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献流程 |
 | [SECURITY.md](SECURITY.md) | 安全问题报告方式 |

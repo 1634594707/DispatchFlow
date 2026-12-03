@@ -74,7 +74,7 @@ class OrderEndpointResolverTest {
                 ParkStationResponse.builder()
                         .stationId(call.getArgument(0))
                         .parkId(PARK_ID)
-                        .stationCode("ZJF-TEST")
+                        .stationCode("PARK-TEST")
                         .x(BigDecimal.valueOf(500))
                         .y(BigDecimal.valueOf(500))
                         .coordLng(BigDecimal.valueOf(121.0805))
@@ -122,10 +122,10 @@ class OrderEndpointResolverTest {
         return entity;
     }
 
-    /** ACTIVE + ZJF-ZONE- 前缀才会被算进可派单并集（ParkGeofenceServiceImpl 同一判据）。 */
+    /** ACTIVE + PARK-ZONE- 前缀才会被算进可派单并集（ParkGeofenceServiceImpl 同一判据）。 */
     private static ParkGeofenceResponse serviceFence() {
         return ParkGeofenceResponse.builder()
-                .fenceCode("ZJF-ZONE-TEST")
+                .fenceCode("PARK-ZONE-TEST")
                 .status("ACTIVE")
                 .dispatchable(true)
                 .polygon(List.of(

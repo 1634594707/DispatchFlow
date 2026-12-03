@@ -39,17 +39,17 @@ class TaskAdminDetailServiceTest {
         order.setDropoffPointId(2L);
         when(orderMapper.selectById(100L)).thenReturn(order);
         when(parkStationService.requireStation(1L)).thenReturn(
-                ParkStationResponse.builder().stationCode("ZJF-PICK-01").stationName("门市 A").build()
+                ParkStationResponse.builder().stationCode("PARK-PICK-01").stationName("门市 A").build()
         );
         when(parkStationService.requireStation(2L)).thenReturn(
-                ParkStationResponse.builder().stationCode("ZJF-DROP-01").stationName("代发仓").build()
+                ParkStationResponse.builder().stationCode("PARK-DROP-01").stationName("代发仓").build()
         );
 
         DispatchTaskDetailResponse detail = taskAdminDetailService.getEnrichedDetail(10L);
 
-        assertEquals("ZJF-PICK-01", detail.getPickupStationCode());
+        assertEquals("PARK-PICK-01", detail.getPickupStationCode());
         assertEquals("门市 A", detail.getPickupPointName());
-        assertEquals("ZJF-DROP-01", detail.getDropoffStationCode());
+        assertEquals("PARK-DROP-01", detail.getDropoffStationCode());
         assertEquals("代发仓", detail.getDropoffPointName());
     }
 }

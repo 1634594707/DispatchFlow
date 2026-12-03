@@ -77,7 +77,7 @@ export function loadAlertHistory(): AlertHistoryItem[] {
     const cleaned = history.filter((item) => {
       const timestamp = Date.parse(item.createdAt)
       if (Number.isFinite(timestamp) && timestamp < cutoff) return false
-      const key = `${item.eventType}|${item.message.replace(/TSK[A-Z0-9_-]+/gi, '任务').replace(/ZJF-[A-Z0-9_-]+/gi, '车辆')}`
+      const key = `${item.eventType}|${item.message.replace(/TSK[A-Z0-9_-]+/gi, '任务').replace(/PARK-[A-Z0-9_-]+/gi, '车辆')}`
       if (seen.has(key)) return false
       seen.add(key)
       return true

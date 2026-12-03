@@ -82,15 +82,15 @@ class DecisionPolicyRouterTest {
     @Test
     void shadowWithZeroPressureAgreesAndRecordsRegretZero() {
         properties.setMode(DispatchPolicyProperties.Mode.SHADOW);
-        DecisionInput input = input(candidate(1L, "ZJF-AV-01", 100D, 0D),
-                candidate(2L, "ZJF-AV-02", 120D, 0D));
+        DecisionInput input = input(candidate(1L, "PARK-AV-01", 100D, 0D),
+                candidate(2L, "PARK-AV-02", 120D, 0D));
         DecisionOutcome incumbent = router.selectForOrder("order:7").decide(input);
         DecisionTrace trace = new DecisionTrace();
         router.shadowCompare(input, incumbent, trace);
 
         assertEquals(1L, incumbent.ranked().get(0).vehicleId());
         assertEquals("FORECAST", trace.getShadowPolicyId());
-        assertEquals("ZJF-AV-01", trace.getShadowWinnerCode());
+        assertEquals("PARK-AV-01", trace.getShadowWinnerCode());
         assertTrue(trace.getShadowAgreed());
         assertEquals(0D, trace.getShadowRegret());
         assertEquals(1D, meterRegistry.get("dispatchflow.dispatch.shadow.compare")
@@ -104,8 +104,8 @@ class DecisionPolicyRouterTest {
     @Test
     void shadowDisagreementIsRecordedWithoutChangingIncumbentOutcome() {
         properties.setMode(DispatchPolicyProperties.Mode.SHADOW);
-        DecisionInput input = input(candidate(1L, "ZJF-AV-01", 100D, 0D),
-                candidate(2L, "ZJF-AV-02", 60D, 1D));
+        DecisionInput input = input(candidate(1L, "PARK-AV-01", 100D, 0D),
+                candidate(2L, "PARK-AV-02", 60D, 1D));
         DecisionOutcome incumbent = new RulePolicy().decide(input);
         assertEquals(2L, incumbent.ranked().get(0).vehicleId(), "在位策略仍选距离更近的 B");
 
@@ -113,7 +113,7 @@ class DecisionPolicyRouterTest {
         router.shadowCompare(input, incumbent, trace);
 
         assertFalse(trace.getShadowAgreed());
-        assertEquals("ZJF-AV-01", trace.getShadowWinnerCode());
+        assertEquals("PARK-AV-01", trace.getShadowWinnerCode());
         // regret = 在位标尺下 A 的分 - B 的分 = 100 - 60
         assertEquals(40D, trace.getShadowRegret(), 1e-6);
         assertEquals(1D, meterRegistry.get("dispatchflow.dispatch.shadow.compare")
@@ -126,7 +126,7 @@ class DecisionPolicyRouterTest {
     void unregisteredChallengerStaysOnIncumbentAndRegisteredThrowerFallsBack() {
         properties.setMode(DispatchPolicyProperties.Mode.PRIMARY);
         properties.setChallenger("NOPE");
-        DecisionInput input = input(candidate(1L, "ZJF-AV-01", 100D, 0D));
+        DecisionInput input = input(candidate(1L, "PARK-AV-01", 100D, 0D));
         assertEquals("RULE", router.selectForOrder("order:9").id());
         assertEquals(1D, meterRegistry.get("dispatchflow.dispatch.policy.fallback")
                 .tag("policy", "NOPE").counter().count());
@@ -153,7 +153,7 @@ class DecisionPolicyRouterTest {
     void shadowFailureIsSwallowedWithoutHalfWrittenTrace() {
         properties.setMode(DispatchPolicyProperties.Mode.SHADOW);
         properties.setChallenger("THROWING");
-        DecisionInput input = input(candidate(1L, "ZJF-AV-01", 100D, 0D));
+        DecisionInput input = input(candidate(1L, "PARK-AV-01", 100D, 0D));
         DecisionTrace trace = new DecisionTrace();
         router.shadowCompare(input, new RulePolicy().decide(input), trace);
         assertNull(trace.getShadowPolicyId(), "影子抛错不得留下半成品记录");

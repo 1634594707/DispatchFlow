@@ -342,8 +342,8 @@
   <node id="1996144017" lat="31.9500630" lon="121.0891493"/>
   <node id="1996144026" lat="31.9530856" lon="121.0632052">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="家纺城小学"/>
-    <tag k="name:zh" v="家纺城小学"/>
+    <tag k="name" v="园区小学"/>
+    <tag k="name:zh" v="园区小学"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="1996144044" lat="31.9616315" lon="121.0628311"/>
@@ -739,8 +739,8 @@
   <node id="1999061182" lat="31.9282101" lon="121.0707991"/>
   <node id="1999061183" lat="31.9283284" lon="121.0601007">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="丽馨家纺"/>
-    <tag k="name:zh" v="丽馨家纺"/>
+    <tag k="name" v="丽馨园区"/>
+    <tag k="name:zh" v="丽馨园区"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="1999061184" lat="31.9282923" lon="121.0523321"/>
@@ -1909,8 +1909,8 @@
   <node id="3931458586" lat="31.9633863" lon="121.0595954"/>
   <node id="3931458588" lat="31.9640439" lon="121.0595618">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="家纺城客运站"/>
-    <tag k="name:zh" v="家纺城客运站"/>
+    <tag k="name" v="园区客运站"/>
+    <tag k="name:zh" v="园区客运站"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="3931458590" lat="31.9251342" lon="121.0650858">
@@ -2097,8 +2097,8 @@
   </node>
   <node id="10889736074" lat="31.9283107" lon="121.0598436">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="丽馨家纺"/>
-    <tag k="name:zh" v="丽馨家纺"/>
+    <tag k="name" v="丽馨园区"/>
+    <tag k="name:zh" v="丽馨园区"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="10889736075" lat="31.9281264" lon="121.0575932">
@@ -2127,14 +2127,14 @@
   </node>
   <node id="10889736079" lat="31.9280216" lon="121.0423663">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="宏伟织造"/>
-    <tag k="name:zh" v="宏伟织造"/>
+    <tag k="name" v="园区工厂"/>
+    <tag k="name:zh" v="园区工厂"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="10889736080" lat="31.9281036" lon="121.0427794">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="宏伟织造"/>
-    <tag k="name:zh" v="宏伟织造"/>
+    <tag k="name" v="园区工厂"/>
+    <tag k="name:zh" v="园区工厂"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="10889746641" lat="31.9272932" lon="121.0761018">
@@ -2361,26 +2361,26 @@
   </node>
   <node id="12518744985" lat="31.9649951" lon="121.0625816">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="家纺城客运站北"/>
-    <tag k="name:zh" v="家纺城客运站北"/>
+    <tag k="name" v="园区客运站北"/>
+    <tag k="name:zh" v="园区客运站北"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12518744986" lat="31.9647514" lon="121.0626692">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="家纺城客运站北"/>
-    <tag k="name:zh" v="家纺城客运站北"/>
+    <tag k="name" v="园区客运站北"/>
+    <tag k="name:zh" v="园区客运站北"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12518744987" lat="31.9622705" lon="121.0627976">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="家纺城客运站南"/>
-    <tag k="name:zh" v="家纺城客运站南"/>
+    <tag k="name" v="园区客运站南"/>
+    <tag k="name:zh" v="园区客运站南"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12518744988" lat="31.9626281" lon="121.0627043">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="家纺城客运站南"/>
-    <tag k="name:zh" v="家纺城客运站南"/>
+    <tag k="name" v="园区客运站南"/>
+    <tag k="name:zh" v="园区客运站南"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12518744989" lat="31.9563929" lon="121.0630712">
@@ -2397,8 +2397,8 @@
   </node>
   <node id="12518744991" lat="31.9534550" lon="121.0631964">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="家纺城小学"/>
-    <tag k="name:zh" v="家纺城小学"/>
+    <tag k="name" v="园区小学"/>
+    <tag k="name:zh" v="园区小学"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12518744992" lat="31.9452108" lon="121.0635570">
@@ -2451,8 +2451,8 @@
   </node>
   <node id="12544086598" lat="31.9636044" lon="121.0595843">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="家纺城客运站"/>
-    <tag k="name:zh" v="家纺城客运站"/>
+    <tag k="name" v="园区客运站"/>
+    <tag k="name:zh" v="园区客运站"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12544086599" lat="31.9253222" lon="121.0650424">
@@ -2631,14 +2631,14 @@
   </node>
   <node id="12556774622" lat="31.9647058" lon="121.0755908">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="家纺城16号门"/>
-    <tag k="name:zh" v="家纺城16号门"/>
+    <tag k="name" v="园区16号门"/>
+    <tag k="name:zh" v="园区16号门"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12556774624" lat="31.9645055" lon="121.0756177">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="家纺城16号门"/>
-    <tag k="name:zh" v="家纺城16号门"/>
+    <tag k="name" v="园区16号门"/>
+    <tag k="name:zh" v="园区16号门"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12556774625" lat="31.9648367" lon="121.0765770"/>
@@ -2791,20 +2791,20 @@
   </node>
   <node id="12579466189" lat="31.9672616" lon="121.0757634">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="家纺城1号门"/>
-    <tag k="name:zh" v="家纺城1号门"/>
+    <tag k="name" v="园区1号门"/>
+    <tag k="name:zh" v="园区1号门"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12579466190" lat="31.9673202" lon="121.0786228">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="家纺城3号门"/>
-    <tag k="name:zh" v="家纺城3号门"/>
+    <tag k="name" v="园区3号门"/>
+    <tag k="name:zh" v="园区3号门"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12579466191" lat="31.9673627" lon="121.0811769">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="家纺城6号门"/>
-    <tag k="name:zh" v="家纺城6号门"/>
+    <tag k="name" v="园区6号门"/>
+    <tag k="name:zh" v="园区6号门"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12579466192" lat="31.9671758" lon="121.0848754">
@@ -2815,14 +2815,14 @@
   </node>
   <node id="12579466193" lat="31.9659846" lon="121.0871085">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="叠石桥客运中心"/>
-    <tag k="name:zh" v="叠石桥客运中心"/>
+    <tag k="name" v="园区客运中心"/>
+    <tag k="name:zh" v="园区客运中心"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12579466194" lat="31.9642643" lon="121.0873406">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="叠石桥客运中心"/>
-    <tag k="name:zh" v="叠石桥客运中心"/>
+    <tag k="name" v="园区客运中心"/>
+    <tag k="name:zh" v="园区客运中心"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12579466195" lat="31.9624689" lon="121.0892880">
@@ -2839,14 +2839,14 @@
   </node>
   <node id="12579466197" lat="31.9624058" lon="121.0924953">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="丰迪家纺"/>
-    <tag k="name:zh" v="丰迪家纺"/>
+    <tag k="name" v="丰迪园区"/>
+    <tag k="name:zh" v="丰迪园区"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12579466198" lat="31.9624982" lon="121.0919585">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="丰迪家纺"/>
-    <tag k="name:zh" v="丰迪家纺"/>
+    <tag k="name" v="丰迪园区"/>
+    <tag k="name:zh" v="丰迪园区"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12579466199" lat="31.9622897" lon="121.0956190">
@@ -2899,14 +2899,14 @@
   </node>
   <node id="12579469607" lat="31.9553548" lon="121.1131954">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="纺都大道"/>
-    <tag k="name:zh" v="纺都大道"/>
+    <tag k="name" v="园区大道"/>
+    <tag k="name:zh" v="园区大道"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12579469608" lat="31.9541262" lon="121.1131004">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="纺都大道"/>
-    <tag k="name:zh" v="纺都大道"/>
+    <tag k="name" v="园区大道"/>
+    <tag k="name:zh" v="园区大道"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12579469609" lat="31.9509879" lon="121.1131841">
@@ -3001,14 +3001,14 @@
   </node>
   <node id="12579469624" lat="31.9090250" lon="121.1152844">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="苏佳家纺"/>
-    <tag k="name:zh" v="苏佳家纺"/>
+    <tag k="name" v="苏佳园区"/>
+    <tag k="name:zh" v="苏佳园区"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12579469625" lat="31.9099700" lon="121.1151808">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="苏佳家纺"/>
-    <tag k="name:zh" v="苏佳家纺"/>
+    <tag k="name" v="苏佳园区"/>
+    <tag k="name:zh" v="苏佳园区"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12579469626" lat="31.9024587" lon="121.1155920">
@@ -3065,26 +3065,26 @@
   <node id="12581847242" lat="31.9267876" lon="121.0895387"/>
   <node id="12581847243" lat="31.9254686" lon="121.0901037">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="凯盛家纺"/>
-    <tag k="name:zh" v="凯盛家纺"/>
+    <tag k="name" v="凯盛园区"/>
+    <tag k="name:zh" v="凯盛园区"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12581847244" lat="31.9256947" lon="121.0900046">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="凯盛家纺"/>
-    <tag k="name:zh" v="凯盛家纺"/>
+    <tag k="name" v="凯盛园区"/>
+    <tag k="name:zh" v="凯盛园区"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12581847249" lat="31.9536493" lon="121.0887085">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="纺都大道"/>
-    <tag k="name:zh" v="纺都大道"/>
+    <tag k="name" v="园区大道"/>
+    <tag k="name:zh" v="园区大道"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="12581847250" lat="31.9532338" lon="121.0886474">
     <tag k="bus" v="yes"/>
-    <tag k="name" v="纺都大道"/>
-    <tag k="name:zh" v="纺都大道"/>
+    <tag k="name" v="园区大道"/>
+    <tag k="name:zh" v="园区大道"/>
     <tag k="public_transport" v="stop_position"/>
   </node>
   <node id="13041113661" lat="31.9589401" lon="121.0877740"/>

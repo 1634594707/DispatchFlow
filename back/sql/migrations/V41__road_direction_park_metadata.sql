@@ -10,7 +10,7 @@
 --     ParkRoadGraph.fromDatabase() 可据此在跨园区路段上建立跨园区邻接边。
 --
 -- 7.3 园区元数据标准化：t_park 增加 anchor_lng/anchor_lat/park_width_meters/park_height_meters/scenario_code
---     将前端硬编码 ZJF_PILOT_GEO 的锚点/尺寸/场景标识迁入数据库，
+--     将前端硬编码 PARK_PILOT_GEO 的锚点/尺寸/场景标识迁入数据库，
 --     实现多园区可配置。向后兼容：列允许 NULL，前端缺失时回退到硬编码。
 --
 -- 幂等性：所有 ALTER 均通过 information_schema 判断列是否存在。
@@ -96,7 +96,7 @@ SET @sql := IF(
   (SELECT COUNT(*) FROM information_schema.COLUMNS
    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 't_park'
      AND COLUMN_NAME = 'scenario_code') = 0,
-  'ALTER TABLE `t_park` ADD COLUMN `scenario_code` VARCHAR(64) DEFAULT NULL COMMENT ''场景编码（如 ZJF_DIESHIQIAO_PILOT）'' AFTER `park_height_meters`',
+  'ALTER TABLE `t_park` ADD COLUMN `scenario_code` VARCHAR(64) DEFAULT NULL COMMENT ''场景编码（如 PARK_PILOT）'' AFTER `park_height_meters`',
   'SELECT 1'
 );
 PREPARE stmt FROM @sql;
@@ -104,14 +104,14 @@ EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
 
 -- ============================================================
--- 7.3 初始化 ZJF 试点园区元数据（叠石桥试点）
+-- 7.3 初始化 PARK 试点园区元数据（园区试点）
 -- ============================================================
 UPDATE `t_park` SET
   `anchor_lng` = 121.080354,
   `anchor_lat` = 31.961977,
   `park_width_meters` = 1570.00,
   `park_height_meters` = 470.00,
-  `scenario_code` = 'ZJF_DIESHIQIAO_PILOT'
-WHERE `park_code` = 'ZJF'
+  `scenario_code` = 'PARK_PILOT'
+WHERE `park_code` = 'PARK'
   AND `anchor_lng` IS NULL
   AND `deleted` = 0;

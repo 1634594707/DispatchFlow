@@ -98,7 +98,7 @@ public class DigitalTwinAdminServiceImpl implements DigitalTwinAdminService {
         String scenario = request.getScenario() == null
                 ? "DISPATCH_PEAK"
                 : request.getScenario().trim().toUpperCase(Locale.ROOT);
-        if ("TEXTILE_PEAK".equals(scenario)) {
+        if ("PARK_PEAK".equals(scenario)) {
             scenario = "DISPATCH_PEAK";
         }
 

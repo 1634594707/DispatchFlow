@@ -49,9 +49,9 @@ class DispatchBatchAssignServiceImplTest {
         OrderEntity first = order(1L);
         OrderEntity second = order(2L);
         when(assignService.rankCandidatesForBatch(first)).thenAnswer(invocation -> List.of(
-                candidate(10L, "ZJF-AV-01", 100D), candidate(11L, "ZJF-AV-02", 110D)));
+                candidate(10L, "PARK-AV-01", 100D), candidate(11L, "PARK-AV-02", 110D)));
         when(assignService.rankCandidatesForBatch(second)).thenAnswer(invocation -> List.of(
-                candidate(10L, "ZJF-AV-01", 105D), candidate(11L, "ZJF-AV-02", 400D)));
+                candidate(10L, "PARK-AV-01", 105D), candidate(11L, "PARK-AV-02", 400D)));
 
         DispatchBatchAssignService.BatchAssignOutcome outcome =
                 batchService.assignOrders(List.of(first, second));
@@ -65,14 +65,14 @@ class DispatchBatchAssignServiceImplTest {
         assertEquals(285D, outcome.savings(), 1e-6);
         // 提交顺序按分数升序：最划算的 (2→V1) 排在前面
         assertEquals(List.of(2L, 1L), List.copyOf(outcome.planInOrder().keySet()));
-        assertEquals("ZJF-AV-01", outcome.planInOrder().get(2L));
+        assertEquals("PARK-AV-01", outcome.planInOrder().get(2L));
     }
 
     @Test
     void greedyAlgorithmSettingSkipsSolverButUsesSameMatrix() {
         properties.setBatchAlgorithm("GREEDY");
         when(assignService.rankCandidatesForBatch(any())).thenAnswer(invocation -> List.of(
-                candidate(10L, "ZJF-AV-01", 100D), candidate(11L, "ZJF-AV-02", 110D)));
+                candidate(10L, "PARK-AV-01", 100D), candidate(11L, "PARK-AV-02", 110D)));
         DispatchBatchAssignService.BatchAssignOutcome outcome =
                 batchService.assignOrders(List.of(order(1L), order(2L)));
         assertEquals("GREEDY", outcome.algorithm());
@@ -85,13 +85,13 @@ class DispatchBatchAssignServiceImplTest {
     @Test
     void unmatchedOrdersStayEmptyWhenVehiclesAreScarcer() {
         when(assignService.rankCandidatesForBatch(any())).thenAnswer(invocation -> List.of(
-                candidate(10L, "ZJF-AV-01", 100D)));
+                candidate(10L, "PARK-AV-01", 100D)));
         DispatchBatchAssignService.BatchAssignOutcome outcome =
                 batchService.assignOrders(List.of(order(1L), order(2L), order(3L)));
         assertEquals(3, outcome.orders());
         assertEquals(1, outcome.matched());
         assertEquals(1, outcome.greedyMatched());
-        assertEquals("ZJF-AV-01", outcome.planInOrder().values().iterator().next());
+        assertEquals("PARK-AV-01", outcome.planInOrder().values().iterator().next());
     }
 
     @Test
@@ -106,7 +106,7 @@ class DispatchBatchAssignServiceImplTest {
     void poolIsCappedByConfig() {
         properties.setBatchMaxPoolSize(2);
         when(assignService.rankCandidatesForBatch(any())).thenAnswer(invocation -> List.of(
-                candidate(10L, "ZJF-AV-01", 100D), candidate(11L, "ZJF-AV-02", 200D)));
+                candidate(10L, "PARK-AV-01", 100D), candidate(11L, "PARK-AV-02", 200D)));
         DispatchBatchAssignService.BatchAssignOutcome outcome =
                 batchService.assignOrders(List.of(order(1L), order(2L), order(3L)));
         assertEquals(2, outcome.orders());

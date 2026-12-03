@@ -61,8 +61,8 @@ INSERT INTO `t_building_block`
    `source`, `map_version_id`, `is_hard_forbidden`, `default_expansion_buffer_meters`, `status`, `remark`)
 SELECT
   1,
-  CONCAT('ZJF-BLD-', LPAD(seq, 3, '0')),
-  CONCAT('ZJF 试点建筑块 ', seq),
+  CONCAT('PARK-BLD-', LPAD(seq, 3, '0')),
+  CONCAT('PARK 试点建筑块 ', seq),
   'BUILDING',
   -- 7 个建筑块的近似 Polygon（沿用 V37 五分区硬编码，待现场核验替换为真实几何）
   CASE seq
@@ -157,7 +157,7 @@ SET @sql := IF(
 );
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
--- 3.1 既有 ZJF 站点默认置为 C 级（合成点），需现场核验后升级
+-- 3.1 既有 PARK 站点默认置为 C 级（合成点），需现场核验后升级
 UPDATE `t_station` SET `station_confidence` = 'C'
 WHERE `station_confidence` = 'C' AND `deleted` = 0 AND `park_id` = 1;
 

@@ -15,11 +15,11 @@ public class StationCoordinateValidator {
 
     private static final Logger log = LoggerFactory.getLogger(StationCoordinateValidator.class);
 
-    /** 叠石桥 L1 试点围栏 bbox（GCJ-02 · 与 V27 / zjfPilotGeo.ts 一致） */
-    private static final double ZJF_MIN_LNG = 121.072051;
-    private static final double ZJF_MAX_LNG = 121.088674;
-    private static final double ZJF_MIN_LAT = 31.959885;
-    private static final double ZJF_MAX_LAT = 31.964101;
+    /** 园区 L1 试点围栏 bbox（GCJ-02 · 与 V27 / parkPilotGeo.ts 一致） */
+    private static final double PARK_MIN_LNG = 121.072051;
+    private static final double PARK_MAX_LNG = 121.088674;
+    private static final double PARK_MIN_LAT = 31.959885;
+    private static final double PARK_MAX_LAT = 31.964101;
 
     /** V4-S2：站点须贴近 OSM 道路，过宽阈值会导致路径规划失败。 */
     public static final double ROAD_SNAP_DISTANCE_METERS = 30D;
@@ -62,8 +62,8 @@ public class StationCoordinateValidator {
     }
 
     public boolean withinBounds(double lng, double lat) {
-        return lng >= ZJF_MIN_LNG && lng <= ZJF_MAX_LNG
-                && lat >= ZJF_MIN_LAT && lat <= ZJF_MAX_LAT;
+        return lng >= PARK_MIN_LNG && lng <= PARK_MAX_LNG
+                && lat >= PARK_MIN_LAT && lat <= PARK_MAX_LAT;
     }
 
     private boolean withinBounds(GeoPoint point) {

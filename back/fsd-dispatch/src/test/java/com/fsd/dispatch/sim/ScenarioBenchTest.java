@@ -197,7 +197,7 @@ class ScenarioBenchTest {
                         "`chargeTiming=OPPORTUNISTIC`（现状）", sensitivity)
                 + "\n---\n\n"
                 + ScenarioBench.compareReport(peakOnAtPile, peakOffAtPile,
-                        "⑤ 同一个真·错峰对照，但**补能要开车过去**（现役布局：6 桩挂在 ZJF-CHG-01）"
+                        "⑤ 同一个真·错峰对照，但**补能要开车过去**（现役布局：6 桩挂在 PARK-CHG-01）"
                                 + " —— §13.14③ 的修正数，替代那张表里的 completion_rate/接驾距离",
                         "`DEFER_IN_PEAK` + 开去充电", "`OPPORTUNISTIC` + 开去充电", inPeakWithLeg)
                 + "\n---\n\n"
@@ -465,8 +465,8 @@ class ScenarioBenchTest {
 
         StringBuilder report = new StringBuilder();
         report.append("# 补能选址与桩位布局（M 档 · 站点场景 · skew=0.9 · 12 次重复）\n\n")
-                .append("坐标来自 `t_station`（id 510/511/512/515/516，GCJ 按 `ZJF_STATIONS` 同一映射换米）。\n")
-                .append("**库里实测：6 根桩 CP1..CP6 全挂在 ZJF-CHG-01 上，六个车位坐标逐字相同** —— 所以\n")
+                .append("坐标来自 `t_station`（id 510/511/512/515/516，GCJ 按 `PARK_STATIONS` 同一映射换米）。\n")
+                .append("**库里实测：6 根桩 CP1..CP6 全挂在 PARK-CHG-01 上，六个车位坐标逐字相同** —— 所以\n")
                 .append("`singlePointSixPiles` 是现状，`spreadSixOverFiveStations` 是 §1.8 的情景假设。\n\n")
                 .append(ScenarioBench.compareReport(atPile, teleport,
                         "① 把\"开去充电\"这一腿加进模型的代价（现役布局 vs 历史 teleport）",

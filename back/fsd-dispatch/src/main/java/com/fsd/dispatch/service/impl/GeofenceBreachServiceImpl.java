@@ -71,7 +71,7 @@ public class GeofenceBreachServiceImpl implements GeofenceBreachService {
                         .eq(ParkGeofenceEntity::getStatus, "ACTIVE")
                         .eq(ParkGeofenceEntity::getDeleted, 0));
         for (ParkGeofenceEntity fence : fences) {
-            // 只监控"真判据围栏"：可派单服务区（ZJF-ZONE-*）与管制区（RESTRICTED）。
+            // 只监控"真判据围栏"：可派单服务区（PARK-ZONE-*）与管制区（RESTRICTED）。
             // DEFAULT-BOUNDARY 那层展示包络必须排除 —— 它只有 4.74 km²，而受理范围 47.18 km²，
             // 拿它判"驶出"会把合法运营的车源源不断写成 GEOFENCE_EXIT 异常（生产 09-25 仍在产生）。
             if (!monitoredForBreach(fence)) {

@@ -100,7 +100,7 @@ class DispatchFlowIntegrationTest {
     @Test
     void shouldCompleteMainFlowFromOrderToTaskSuccess() {
         // 车辆停放在 A1 取货站（GPS 与 schematic 双坐标对齐，确保 Phase 4 haversine 距离计算有效）
-        insertVehicle("ZJF-AV-01", "Vehicle 1", "ONLINE", "IDLE", 121.0744, 31.9604);
+        insertVehicle("PARK-AV-01", "Vehicle 1", "ONLINE", "IDLE", 121.0744, 31.9604);
 
         OrderCreateRequest orderRequest = new OrderCreateRequest();
         orderRequest.setExternalOrderNo("EXT-001");
@@ -132,7 +132,7 @@ class DispatchFlowIntegrationTest {
         String snapshotWinner = jdbcTemplate.queryForObject(
                 "SELECT winner_vehicle_code FROM t_dispatch_decision_snapshot WHERE order_id = ?",
                 String.class, orderResponse.getOrderId());
-        assertEquals("ZJF-AV-01", snapshotWinner);
+        assertEquals("PARK-AV-01", snapshotWinner);
         BigDecimal snapshotGap = jdbcTemplate.queryForObject(
                 "SELECT score_gap FROM t_dispatch_decision_snapshot WHERE order_id = ?",
                 BigDecimal.class, orderResponse.getOrderId());
@@ -142,10 +142,10 @@ class DispatchFlowIntegrationTest {
                 String.class, orderResponse.getOrderId());
         assertNotNull(snapshotPolicy, "必须能回溯到当时命中的决策策略与版本");
 
-        VehicleReportRequest startRequest = buildReport("ZJF-AV-01", assignResponse.getTaskId(), orderResponse.getOrderId(), "START_EXECUTE");
+        VehicleReportRequest startRequest = buildReport("PARK-AV-01", assignResponse.getTaskId(), orderResponse.getOrderId(), "START_EXECUTE");
         vehicleReportService.handleReport(startRequest);
 
-        VehicleReportRequest successRequest = buildReport("ZJF-AV-01", assignResponse.getTaskId(), orderResponse.getOrderId(), "TASK_SUCCESS");
+        VehicleReportRequest successRequest = buildReport("PARK-AV-01", assignResponse.getTaskId(), orderResponse.getOrderId(), "TASK_SUCCESS");
         vehicleReportService.handleReport(successRequest);
 
         assertEquals("COMPLETED", orderMapper.selectById(orderResponse.getOrderId()).getStatus());

@@ -44,7 +44,7 @@ public class ParkEntity {
     /** 阶段七 7.3：园区真实高度（米）。 */
     private BigDecimal parkHeightMeters;
 
-    /** 阶段七 7.3：场景编码（如 ZJF_DIESHIQIAO_PILOT）。 */
+    /** 阶段七 7.3：场景编码（如 PARK_PILOT）。 */
     private String scenarioCode;
 
     private String mapProvider;

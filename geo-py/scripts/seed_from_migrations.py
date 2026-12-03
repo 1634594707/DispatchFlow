@@ -30,7 +30,7 @@ MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "back" / "sql" / "migrati
 # 的 INSERT 都没有），当前真相在 back/sql/seed/。只扫迁移会静默灌进 V42 之前的陈旧坐标。
 SEED_DIR = Path(__file__).resolve().parents[2] / "back" / "sql" / "seed"
 
-# 充电类站点编码特征（V26/V28 用 ZJF-CHG-*，V04 用 CHARGE 类型）
+# 充电类站点编码特征（V26/V28 用 PARK-CHG-*，V04 用 CHARGE 类型）
 CHARGING_CODE_RE = re.compile(r"CHG|CHARGE", re.IGNORECASE)
 CHARGING_TYPE_RE = re.compile(r"CHARG", re.IGNORECASE)
 
@@ -210,7 +210,7 @@ def _rows_from_values(tail: str) -> list[list[str]]:
 def _select_list(tail: str) -> str | None:
     """取最外层 `SELECT ... FROM` 之间的列表文本。
 
-    seed 的行形如 `SELECT (select id from t_park where park_code='DEFAULT'), 'ZJF-PICK-01', ... FROM DUAL` ——
+    seed 的行形如 `SELECT (select id from t_park where park_code='DEFAULT'), 'PARK-PICK-01', ... FROM DUAL` ——
     子查询里也有一个 `from`，用非贪婪正则会在那里就截断，于是整行被当成列数不齐跳过
     （实测 6 围栏 / 17 站点全部静默丢失，只剩"看起来跑成功"）。所以按括号深度找边界。
     """

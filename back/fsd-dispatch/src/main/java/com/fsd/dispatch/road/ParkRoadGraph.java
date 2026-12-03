@@ -236,7 +236,7 @@ public final class ParkRoadGraph {
      * 解析 {@code t_road_segment.polyline_geojson}。库里存的是<b>裸</b>坐标数组
      * {@code [[lng,lat],...]}（{@code scripts/geo/osm_to_road_graph.py} 的 emit_sql 就是这么写的），
      * 不是带 {@code "type":"LineString"} 的完整 GeoJSON 对象 —— 两种都吃，因为
-     * {@code zjf_amap_terminal_links.sql} 那批边将来补几何时会按标准 GeoJSON 灌。
+     * {@code park_amap_terminal_links.sql} 那批边将来补几何时会按标准 GeoJSON 灌。
      *
      * <p>坐标系是 GCJ-02。解不出来就返回空表，让调用方退回"只有节点"的折线 ——
      * 宁可得一条粗线，也不要因为一行脏数据就把整张图建不起来。

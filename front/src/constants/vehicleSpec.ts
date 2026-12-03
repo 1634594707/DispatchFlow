@@ -11,8 +11,8 @@
  * `fsd.fleet.energy.charge-rate-per-tick`（现役 4%/tick）≈ 12.5 s，因为演示要在几分钟内看到
  * 电量回来。两个数不是一回事，别拿仿真时间去质疑 2 h，也别拿 2 h 去校准仿真。
  *
- * <p>"35 台 / 母港 + 2 个补能点"对应活库设施规模（`zjf_standby_slots.sql` 35 个母港位、
- * `zjf_energy_sites.sql` 2 个卫星点 16 位、加基地 6 位共 22 个充电位）。
+ * <p>"35 台 / 母港 + 2 个补能点"对应活库设施规模（`park_standby_slots.sql` 35 个母港位、
+ * `park_energy_sites.sql` 2 个卫星点 16 位、加基地 6 位共 22 个充电位）。
  * 旧文案里的"35 柜"已删：地图上那 35 个 `FSD-SWAP-*` 只是**柜的位置**，
  * 真正建模的换电柜是 `t_battery_swap_cabinet`（现役 2 台，其中卫星点 E1 那台 8 位）——
  * 拿"35 柜"当容量说，等于把一个还没落地的数字讲成事实。

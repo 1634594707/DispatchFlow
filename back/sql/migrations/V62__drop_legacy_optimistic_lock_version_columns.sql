@@ -11,7 +11,7 @@
 --     影响 0 行即抛冲突"（§13.41）。**不接** `@Version`：那会变成第三套真相，
 --     且漏带版本号时从"报错"退化成"静默丢更新"。
 --
--- 为什么现在才敢删（V61 的注释里挂了这条前置）：`back/sql/seed/zjf_geo.sql` 是由
+-- 为什么现在才敢删（V61 的注释里挂了这条前置）：`back/sql/seed/park_geo.sql` 是由
 -- `scripts/dev/export-geo-seed.sh` 从活库反生成的，列清单里有 481 处 `version`。
 -- 初始化顺序是 V01-V20 裸跑 -> Flyway V21..N -> 应用 seed（见 `back/sql/init/00-run-migrations.sh`），
 -- 所以 V62 之后的 seed 必须不再引用该列，否则"本地全绿、新库初始化才炸"。

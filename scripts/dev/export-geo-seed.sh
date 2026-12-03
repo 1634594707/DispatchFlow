@@ -1,6 +1,6 @@
 #!/bin/bash
 # =====================================================================
-# 导出园区地理当前态种子  back/sql/seed/zjf_geo.sql   （§7.5）
+# 导出园区地理当前态种子  back/sql/seed/park_geo.sql   （§7.5）
 #
 #   bash scripts/dev/export-geo-seed.sh [输出路径]
 #
@@ -18,7 +18,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-OUT="${1:-$REPO_ROOT/back/sql/seed/zjf_geo.sql}"
+OUT="${1:-$REPO_ROOT/back/sql/seed/park_geo.sql}"
 CONTAINER="${GEO_SEED_CONTAINER:-fsd-mysql}"
 SCHEMA="${GEO_SEED_SCHEMA:-fsd_core}"
 
@@ -135,7 +135,7 @@ if [ "${busy:-0}" -gt 0 ]; then
 fi
 
 # 先写临时文件、校验通过再落位：中途失败不能把原有 seed 覆盖成半成品
-TMP="$(mktemp "${TMPDIR:-/tmp}/zjf_geo.XXXXXX.sql")"
+TMP="$(mktemp "${TMPDIR:-/tmp}/park_geo.XXXXXX.sql")"
 cleanup() { [ -n "${TMP:-}" ] && rm -f "$TMP"; }
 trap cleanup EXIT
 

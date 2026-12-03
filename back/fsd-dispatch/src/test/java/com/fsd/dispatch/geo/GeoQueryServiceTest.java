@@ -35,7 +35,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class GeoQueryServiceTest {
 
-    /** 真实数据：V37 ZJF-ZONE-CORE-SOUTH 的十顶点多边形。 */
+    /** 真实数据：V37 PARK-ZONE-CORE-SOUTH 的十顶点多边形。 */
     private static final String SOUTH_CORE_POLYGON =
             "[[121.071812,31.960126],[121.073405,31.959762],[121.075820,31.959683],"
             + "[121.077914,31.959821],[121.079352,31.960235],[121.079588,31.961045],"
@@ -87,7 +87,7 @@ class GeoQueryServiceTest {
     @Test
     void 服务可用时直接采用远端结果且不查库() {
         when(client.fenceContains(any(), any(), any()))
-                .thenReturn(java.util.Optional.of(List.of("ZJF-ZONE-CORE-SOUTH")));
+                .thenReturn(java.util.Optional.of(List.of("PARK-ZONE-CORE-SOUTH")));
 
         assertTrue(service.containsInAnyFence(1L, INSIDE_LNG, INSIDE_LAT));
         verify(geofenceMapper, never()).selectList(any(Wrapper.class));
@@ -106,9 +106,9 @@ class GeoQueryServiceTest {
                 org.mockito.ArgumentMatchers.anyInt(), any(Double.TYPE), org.mockito.ArgumentMatchers.anyBoolean()))
                 .thenReturn(java.util.Optional.empty());
         when(stationMapper.selectList(any(Wrapper.class))).thenReturn(List.of(
-                station("ZJF-CHG-04", "待命区充电4", new BigDecimal("121.076200"), new BigDecimal("31.960800")),
-                station("ZJF-CHG-02", "代发仓充电2", new BigDecimal("121.077500"), new BigDecimal("31.961500")),
-                station("ZJF-PICK-01", "取货点1", new BigDecimal("121.076300"), new BigDecimal("31.960900"))));
+                station("PARK-CHG-04", "待命区充电4", new BigDecimal("121.076200"), new BigDecimal("31.960800")),
+                station("PARK-CHG-02", "代发仓充电2", new BigDecimal("121.077500"), new BigDecimal("31.961500")),
+                station("PARK-PICK-01", "取货点1", new BigDecimal("121.076300"), new BigDecimal("31.960900"))));
 
         List<GeoServiceClient.StationHit> hits =
                 service.nearestStations(1L, INSIDE_LNG.doubleValue(), INSIDE_LAT.doubleValue(), 5, true);
@@ -116,17 +116,17 @@ class GeoQueryServiceTest {
         assertEquals(2, hits.size(), "三个站点里只有两个是充电桩");
         assertTrue(hits.stream().allMatch(GeoServiceClient.StationHit::charging));
         assertTrue(hits.get(0).distanceMeters() <= hits.get(1).distanceMeters(), "必须按距离升序");
-        assertEquals("ZJF-CHG-04", hits.get(0).stationCode());
+        assertEquals("PARK-CHG-04", hits.get(0).stationCode());
     }
 
     @Test
     void 超出默认半径的站点即使存在也不被召回() {
-        // ZJF-CHG-01 真实坐标距查询点约 5.4km，超过 GeoServiceProperties.defaultRadiusM=5000
+        // PARK-CHG-01 真实坐标距查询点约 5.4km，超过 GeoServiceProperties.defaultRadiusM=5000
         when(client.nearbyStations(any(), any(Double.TYPE), any(Double.TYPE),
                 org.mockito.ArgumentMatchers.anyInt(), any(Double.TYPE), org.mockito.ArgumentMatchers.anyBoolean()))
                 .thenReturn(java.util.Optional.empty());
         when(stationMapper.selectList(any(Wrapper.class))).thenReturn(List.of(
-                station("ZJF-CHG-01", "待命区充电站", new BigDecimal("121.061800"), new BigDecimal("31.912200"))));
+                station("PARK-CHG-01", "待命区充电站", new BigDecimal("121.061800"), new BigDecimal("31.912200"))));
 
         assertTrue(service.nearestStations(1L, INSIDE_LNG.doubleValue(), INSIDE_LAT.doubleValue(), 5, true).isEmpty(),
                 "半径裁剪必须生效，否则返充会择优到几公里外的桩");
@@ -139,13 +139,13 @@ class GeoQueryServiceTest {
                 .thenReturn(java.util.Optional.empty());
         when(stationMapper.selectList(any(Wrapper.class))).thenReturn(List.of(
                 station("V04-NO-GEO", "仅有平面坐标的旧站点", null, null),
-                station("ZJF-CHG-04", "有经纬度", new BigDecimal("121.076200"), new BigDecimal("31.960800"))));
+                station("PARK-CHG-04", "有经纬度", new BigDecimal("121.076200"), new BigDecimal("31.960800"))));
 
         List<GeoServiceClient.StationHit> hits =
                 service.nearestStations(1L, INSIDE_LNG.doubleValue(), INSIDE_LAT.doubleValue(), 5, false);
 
         assertEquals(1, hits.size());
-        assertEquals("ZJF-CHG-04", hits.get(0).stationCode());
+        assertEquals("PARK-CHG-04", hits.get(0).stationCode());
     }
 
     @Test
@@ -167,7 +167,7 @@ class GeoQueryServiceTest {
     private void stubFence(String polygonJson) {
         ParkGeofenceEntity fence = new ParkGeofenceEntity();
         fence.setParkId(1L);
-        fence.setFenceCode("ZJF-ZONE-CORE-SOUTH");
+        fence.setFenceCode("PARK-ZONE-CORE-SOUTH");
         fence.setStatus("ACTIVE");
         fence.setPolygonJson(polygonJson);
         when(geofenceMapper.selectList(any(Wrapper.class))).thenReturn(List.of(fence));

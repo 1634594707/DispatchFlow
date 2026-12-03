@@ -1,5 +1,5 @@
 import type { MapProviderId } from './types'
-import { defaultMapCenter } from './textileParkGeo'
+import { defaultMapCenter } from './parkGeo'
 
 function parseCenter(raw?: string): [number, number] {
   if (!raw) return defaultMapCenter()

@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * P2-1：只读调度助手端点。
  *
- * <p>只有 GET——派车/重派/阈值修改是确定性操作，助手层永远不提供（面试路线图 P2-1 第 4 条）。
+ * <p>只有 GET——派车/重派/阈值修改是确定性操作，助手层永远不提供（任务路线图 P2-1 第 4 条）。
  * 数据口径与运营分析同源（见 {@link DispatchAssistantService}）。
  */
 @RestController

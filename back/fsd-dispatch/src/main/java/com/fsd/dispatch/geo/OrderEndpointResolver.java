@@ -50,7 +50,7 @@ public class OrderEndpointResolver {
     /** 每端最多试几个候选节点。超出即认为吸附不到，宁可拒单也不猜。 */
     private static final int CANDIDATE_LIMIT = 6;
 
-    /** 自动落点的编码前缀：与人工登记的 ZJF-* 站点一眼可分。 */
+    /** 自动落点的编码前缀：与人工登记的 PARK-* 站点一眼可分。 */
     private static final String GEO_CODE_PREFIX = "GEO-";
 
     private final ParkRoutePlannerService routePlannerService;
@@ -192,10 +192,10 @@ public class OrderEndpointResolver {
         station.setCoordY(anchor.y());
         station.setCoordLng(rawLng);
         station.setCoordLat(rawLat);
-        // area 必须是 ZJF：`isGeoDeliveryStation`（ParkStationServiceImpl:260 / PilotFleetSupport:31）
-        // 用 `area=="ZJF" || code 以 ZJF- 开头` 判"这是地理派单点"，GEO-* 两个条件都不满足，
+        // area 必须是 PARK：`isGeoDeliveryStation`（ParkStationServiceImpl:260 / PilotFleetSupport:31）
+        // 用 `area=="PARK" || code 以 PARK- 开头` 判"这是地理派单点"，GEO-* 两个条件都不满足，
         // 不设 area 会让自动落点被当成非地理点，配送区判定整条跳过。
-        station.setArea("ZJF");
+        station.setArea("PARK");
         station.setAnchorNodeCode(anchor.nodeCode());
         station.setStatus("ACTIVE");
         // 自动落点没有人工目视过进出口，可信度上限就是 C（与 §13.31 那批新点同一口径）。

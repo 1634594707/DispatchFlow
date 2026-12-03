@@ -2403,7 +2403,7 @@ export interface paths {
         };
         /**
          * Get park geo metadata
-         * @description 阶段七 7.3：返回园区锚点/尺寸/场景标识等元数据，供前端替代硬编码 ZJF_PILOT_GEO
+         * @description 阶段七 7.3：返回园区锚点/尺寸/场景标识等元数据，供前端替代硬编码 PARK_PILOT_GEO
          */
         get: operations["getParkMetadata"];
         put?: never;

@@ -1,32 +1,32 @@
 -- V45: one-site production cleanup and deterministic base fleet reset.
--- The user-facing service keeps only the ZJF short-haul fleet and real operating stations.
+-- The user-facing service keeps only the PARK short-haul fleet and real operating stations.
 
 USE `fsd_core`;
 SET NAMES utf8mb4;
 
--- Repair all authoritative ZJF display names instead of attempting a second encoding conversion.
+-- Repair all authoritative PARK display names instead of attempting a second encoding conversion.
 UPDATE `t_station`
 SET `station_name` = CASE `station_code`
-  WHEN 'ZJF-PICK-01' THEN '南通家纺城门市'
-  WHEN 'ZJF-PICK-02' THEN '成品展示中心门市'
-  WHEN 'ZJF-DROP-01' THEN '找家纺代发仓'
-  WHEN 'ZJF-DROP-02' THEN '找家纺代拿仓'
-  WHEN 'ZJF-DROP-03' THEN '西排北仓'
-  WHEN 'ZJF-DROP-04' THEN '东排集散仓'
-  WHEN 'ZJF-EXPRESS-01' THEN '快递接驳点'
-  WHEN 'ZJF-IDLE-01' THEN '找家纺网基地 · 发货调度原点'
-  WHEN 'ZJF-CHG-01' THEN '找家纺网基地 · 充电点'
-  WHEN 'ZJF-CHG-02' THEN '代发仓充电站'
-  WHEN 'ZJF-CHG-03' THEN '快递接驳充电站'
-  WHEN 'ZJF-CHG-04' THEN '南排取货充电站'
-  WHEN 'ZJF-CHG-05' THEN '东排快充站'
+  WHEN 'PARK-PICK-01' THEN '园区门市'
+  WHEN 'PARK-PICK-02' THEN '成品展示中心门市'
+  WHEN 'PARK-DROP-01' THEN '代发仓'
+  WHEN 'PARK-DROP-02' THEN '代拿仓'
+  WHEN 'PARK-DROP-03' THEN '西排北仓'
+  WHEN 'PARK-DROP-04' THEN '东排集散仓'
+  WHEN 'PARK-EXPRESS-01' THEN '快递接驳点'
+  WHEN 'PARK-IDLE-01' THEN '调度基地 · 发货调度原点'
+  WHEN 'PARK-CHG-01' THEN '调度基地 · 充电点'
+  WHEN 'PARK-CHG-02' THEN '代发仓充电站'
+  WHEN 'PARK-CHG-03' THEN '快递接驳充电站'
+  WHEN 'PARK-CHG-04' THEN '南排取货充电站'
+  WHEN 'PARK-CHG-05' THEN '东排快充站'
   ELSE `station_name`
 END,
 `updated_at` = NOW()
-WHERE `station_code` LIKE 'ZJF-%' AND `deleted` = 0;
+WHERE `station_code` LIKE 'PARK-%' AND `deleted` = 0;
 
 UPDATE `t_park`
-SET `remark` = '找家纺网本地履约：实际运营展示范围约 5.5 × 6.2 km；自动派单仅限五个 L1 核心分区',
+SET `remark` = '园区本地履约：实际运营展示范围约 5.5 × 6.2 km；自动派单仅限五个 L1 核心分区',
     `updated_at` = NOW()
 WHERE `park_code` = 'DEFAULT' AND `deleted` = 0;
 
@@ -75,7 +75,7 @@ SET `is_paused` = 0,
     `resumed_at` = NOW(),
     `updated_at` = NOW();
 
--- Keep only the real ZJF operating surface; legacy demo entities remain soft-deleted for auditability.
+-- Keep only the real PARK operating surface; legacy demo entities remain soft-deleted for auditability.
 UPDATE `t_vehicle`
 SET `online_status` = 'OFFLINE',
     `dispatch_status` = 'UNAVAILABLE',
@@ -83,14 +83,14 @@ SET `online_status` = 'OFFLINE',
     `current_order_id` = NULL,
     `deleted` = 1,
     `updated_at` = NOW()
-WHERE `vehicle_code` NOT LIKE 'ZJF-AV-%' AND `deleted` = 0;
+WHERE `vehicle_code` NOT LIKE 'PARK-AV-%' AND `deleted` = 0;
 
 DELETE c FROM `t_vehicle_credential` c
 JOIN `t_vehicle` v ON v.`id` = c.`vehicle_id`
 WHERE v.`deleted` = 1;
 
 UPDATE `t_vehicle`
-SET `vehicle_name` = CONCAT('找家纺短驳车 ', CAST(SUBSTRING_INDEX(`vehicle_code`, '-', -1) AS UNSIGNED)),
+SET `vehicle_name` = CONCAT('无人配送车 ', CAST(SUBSTRING_INDEX(`vehicle_code`, '-', -1) AS UNSIGNED)),
     `link_mode` = 'SIM',
     `online_status` = 'ONLINE',
     `dispatch_status` = 'IDLE',
@@ -106,10 +106,10 @@ SET `vehicle_name` = CONCAT('找家纺短驳车 ', CAST(SUBSTRING_INDEX(`vehicle
     `current_heading` = 74,
     `manual_override` = 0,
     `emergency_mode` = 0,
-    `remark` = '找家纺网基地统一待命；从 RN27 现实出口出车',
+    `remark` = '调度基地统一待命；从 RN27 现实出口出车',
     `deleted` = 0,
     `updated_at` = NOW()
-WHERE `vehicle_code` LIKE 'ZJF-AV-%';
+WHERE `vehicle_code` LIKE 'PARK-AV-%';
 
 UPDATE `t_park`
 SET `status` = 'INACTIVE', `deleted` = 1, `updated_at` = NOW()
@@ -117,7 +117,7 @@ WHERE `park_code` <> 'DEFAULT' AND `deleted` = 0;
 
 UPDATE `t_station`
 SET `status` = 'INACTIVE', `deleted` = 1, `updated_at` = NOW()
-WHERE (`park_id` <> 1 OR `station_code` NOT LIKE 'ZJF-%') AND `deleted` = 0;
+WHERE (`park_id` <> 1 OR `station_code` NOT LIKE 'PARK-%') AND `deleted` = 0;
 
 UPDATE `t_parking_slot` SET `deleted` = 1, `updated_at` = NOW()
 WHERE `park_id` <> 1 AND `deleted` = 0;

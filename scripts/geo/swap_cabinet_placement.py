@@ -40,7 +40,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts" / "geo"))
 import service_area_from_snapping as SAS  # noqa: E402
 
-BASE_NODE = "OSM0017"       # 叠石桥基地，与 trip_mileage_sampler 同一个起点
+BASE_NODE = "OSM0017"       # 园区基地，与 trip_mileage_sampler 同一个起点
 N_CABINETS = 35
 PREFIX = "FSD-SWAP"
 
@@ -88,7 +88,7 @@ SQL_TEMPLATE = (
     "`service_direction`, `allowed_vehicle_types`, `unreachable_reason`, `unreachable_until`, "
     "`station_confidence`, `remark`, `deleted`) SELECT (select id from t_park where park_code='DEFAULT'), "
     "'{code}', '{label} {i:02d}（{node}）', '{type}', '{x}', '{y}', '{lng}', '{lat}', "
-    "'ZJF', 'ACTIVE', '{i}', '{cap}', '00:00-24:00', '{svc}', '{node}', 'BIDIRECTIONAL', NULL, NULL, NULL, "
+    "'PARK', 'ACTIVE', '{i}', '{cap}', '00:00-24:00', '{svc}', '{node}', 'BIDIRECTIONAL', NULL, NULL, NULL, "
     "'C', 'W4-a 演示夹具：由 scripts/geo/swap_cabinet_placement.py 在 {scope} 图上推导，非真实部署清单', 0 "
     "FROM DUAL ON DUPLICATE KEY UPDATE `station_name`=VALUES(`station_name`), "
     "`station_type`=VALUES(`station_type`), `coord_x`=VALUES(`coord_x`), `coord_y`=VALUES(`coord_y`), "

@@ -13,7 +13,7 @@ import {
   shouldAggregateMarkers,
   splitVehiclesByBasePresence,
 } from '../../src/maps/parkGeoMapLayers'
-import { ZJF_L0_COVERAGE } from '../../src/maps/zjfPilotGeo'
+import { PARK_L0_COVERAGE } from '../../src/maps/parkPilotGeo'
 import type { GeoMapMarker } from '../../src/maps/types'
 import type { ParkStation, ParkVehicleSnapshot } from '../../src/types/park'
 
@@ -23,7 +23,7 @@ function marker(id: string, lng: number, lat: number, extra: Partial<GeoMapMarke
 
 test.describe('map layer registry (§6.3 / §6.5)', () => {
   test('collapses markers sharing a coordinate into one counted badge', () => {
-    // 基地真实重叠：ZJF-CHG-01 与 ZJF-IDLE-01 在数据层就是同一个点（节点 OSM0009）。
+    // 基地真实重叠：PARK-CHG-01 与 PARK-IDLE-01 在数据层就是同一个点（节点 OSM0009）。
     const out = aggregateMarkersByPosition([
       marker('base-chg', 121.080681, 31.960337),
       marker('base-idle', 121.080681, 31.960337),
@@ -69,9 +69,9 @@ test.describe('map layer registry (§6.3 / §6.5)', () => {
 
   test('station layer collapses only the base overlap, not the whole set', () => {
     const stations = [
-      { stationId: 1, stationCode: 'ZJF-PICK-01', stationName: '门市', coordLng: 121.074453, coordLat: 31.960396 },
-      { stationId: 2, stationCode: 'ZJF-IDLE-01', stationName: '基地', coordLng: 121.080681, coordLat: 31.960337 },
-      { stationId: 3, stationCode: 'ZJF-CHG-01', stationName: '充电', coordLng: 121.080681, coordLat: 31.960337 },
+      { stationId: 1, stationCode: 'PARK-PICK-01', stationName: '门市', coordLng: 121.074453, coordLat: 31.960396 },
+      { stationId: 2, stationCode: 'PARK-IDLE-01', stationName: '基地', coordLng: 121.080681, coordLat: 31.960337 },
+      { stationId: 3, stationCode: 'PARK-CHG-01', stationName: '充电', coordLng: 121.080681, coordLat: 31.960337 },
     ] as unknown as ParkStation[]
     const out = buildOperationalStationMarkers(stations)
     expect(out).toHaveLength(2)
@@ -88,8 +88,8 @@ test.describe('map layer registry (§6.3 / §6.5)', () => {
     // 75 m 半径内一台车都不算"在场"，而且不会报错——只是数字永远是 0。这条断言把两个列的语义钉死。
     const CANVAS_ANCHOR: [number, number] = [121.093236, 31.937344]
     const stations = [
-      { stationId: 1, stationCode: 'ZJF-IDLE-01', stationName: '基地', coordLng: 121.080681, coordLat: 31.960337 },
-      { stationId: 2, stationCode: 'ZJF-PICK-01', stationName: '门市', coordLng: 121.074453, coordLat: 31.960396 },
+      { stationId: 1, stationCode: 'PARK-IDLE-01', stationName: '基地', coordLng: 121.080681, coordLat: 31.960337 },
+      { stationId: 2, stationCode: 'PARK-PICK-01', stationName: '门市', coordLng: 121.074453, coordLat: 31.960396 },
     ] as unknown as ParkStation[]
     const base = basePositionFromStations(stations)
     expect(base).toEqual([121.080681, 31.960337])
@@ -106,8 +106,8 @@ test.describe('map layer registry (§6.3 / §6.5)', () => {
 
   test('L0 coverage circles have a single source', () => {
     expect(L0_COVERAGE_CIRCLES).toHaveLength(2)
-    expect(L0_COVERAGE_CIRCLES[0].center).toEqual(ZJF_L0_COVERAGE.chuanjiang.center)
-    expect(L0_COVERAGE_CIRCLES[1].center).toEqual(ZJF_L0_COVERAGE.dieshiqiao.center)
+    expect(L0_COVERAGE_CIRCLES[0].center).toEqual(PARK_L0_COVERAGE.south.center)
+    expect(L0_COVERAGE_CIRCLES[1].center).toEqual(PARK_L0_COVERAGE.north.center)
     for (const circle of L0_COVERAGE_CIRCLES) {
       expect(circle.radiusMeters).toBe(20_000)
     }

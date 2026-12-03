@@ -71,7 +71,7 @@
                   <span class="live-pulse"></span>
                   {{ streamConnected ? 'STREAM' : backendOnline ? 'LIVE' : 'OFFLINE' }}
                 </span>
-                <h1 class="header-title">找家纺短驳监控</h1>
+                <h1 class="header-title">无人车监控</h1>
               </div>
               <div class="header-actions">
                 <router-link class="mobile-entry" to="/mobile/order" title="移动下单"
@@ -95,7 +95,7 @@
             </p>
             <div class="header-controls">
               <p class="map-scope-hint geo">
-                <span class="pilot-badge">当前：找家纺本地运营范围</span>
+                <span class="pilot-badge">当前：园区运营范围</span>
                 实际服务边界 · L1 自动派单分区 · 贴路轨迹
               </p>
               <!-- §7.6/§7.2②：没有真实经纬度的车不再用园区像素换算成假坐标画在图上，而是明说数量 -->
@@ -591,8 +591,8 @@ import {
   vehicleGeoPosition,
   shortVehicleCode,
   L0_COVERAGE_CIRCLES,
-  ZJF_BASE_STATION_CODE,
-  ZJF_BASE_CHARGE_STATION_CODE,
+  PARK_BASE_STATION_CODE,
+  PARK_BASE_CHARGE_STATION_CODE,
 } from '@/maps'
 import {
   filterGeoDeliveryOrders,
@@ -647,7 +647,7 @@ function getVehicleTrend(vehicleId: number) {
 }
 
 // 「园区调度」场景已整条删除（示意底图 park-map.svg、A/B 工位、PARK-* 仿真池都不在了）：
-// 这台监控页只剩叠石桥短驳地理一个场景，因此不再有场景开关与 `fsd_tracking_scene` 持久化。
+// 这台监控页只剩园区短驳地理一个场景，因此不再有场景开关与 `fsd_tracking_scene` 持久化。
 const geoMapAvailable = isAmapConfigured()
 const geoMapZoom = 15
 
@@ -660,7 +660,7 @@ const demoErrorMessage = computed(() => demo.lastError.value)
 
 const geoVehiclesOnMap = computed(() => filterGeoDeliverySimVehicles(filteredVehicles.value))
 /**
- * 基地点从接口站点里取（`ZJF-IDLE-01` 的坐标）。§6.4 之前它写死在 `zjfStationAnchors.ts`，
+ * 基地点从接口站点里取（`PARK-IDLE-01` 的坐标）。§6.4 之前它写死在 `parkStationAnchors.ts`，
  * 而 `t_park.anchor_lng/lat` 是**画布锚点**（相差约 273 m），不能拿来当基地用。
  */
 const geoBasePosition = computed(() =>
@@ -720,12 +720,12 @@ let fallbackPollTimer: ReturnType<typeof setInterval> | null = null
 
 const effectiveParkId = computed(() => parkScope.resolveLayoutParkId())
 
-/** 单一场景：这页监控的就是叠石桥试点，园区名不再随场景变化（原 'park' 场景已删）。 */
-const activeParkName = '叠石桥短驳试点'
+/** 单一场景：这页监控的就是园区试点，园区名不再随场景变化（原 'park' 场景已删）。 */
+const activeParkName = '园区短驳试点'
 
 const peakModeLabel = computed(() =>
   peakEnabled.value
-    ? `高峰 · ${peakTemplateCode.value === 'TEXTILE_PROMO' ? '家纺大促' : peakTemplateCode.value}`
+    ? `高峰 · ${peakTemplateCode.value === 'PARK_PROMO' ? '园区大促' : peakTemplateCode.value}`
     : '日常生产',
 )
 
@@ -843,25 +843,25 @@ const geoMapCenter = computed((): [number, number] => {
 const geoMarkers = computed((): GeoMapMarker[] => {
   // 画"可服务的点"：按启停状态筛，不再按站点编码前缀筛（§6.4）。
   // 实测等价：库里 CHG-02…05 全是 INACTIVE，所以 `status !== 'INACTIVE'` 与旧的
-  // `!startsWith('ZJF-CHG-') || code === 'ZJF-CHG-01'` 给出同一批 12 个点；
+  // `!startsWith('PARK-CHG-') || code === 'PARK-CHG-01'` 给出同一批 12 个点；
   // 用 `!== 'INACTIVE'` 而不是 `=== 'ACTIVE'` 是为了容忍不带 status 的旧后端/mock（缺字段就照旧画出来，
   // 而不是把整层点悄悄藏掉）。基地那一侧由下面 CHG-01 的"N 辆车在场"徽标代表，IDLE-01 不重复画。
   const visibleStations = (parkLayout.value?.stations ?? []).filter(
     (station) =>
       isGeoDeliveryStation(station) &&
       station.status !== 'INACTIVE' &&
-      station.stationCode !== ZJF_BASE_STATION_CODE,
+      station.stationCode !== PARK_BASE_STATION_CODE,
   )
   const stationMarkers = buildOperationalStationMarkers(visibleStations, {
     selectedId: selectedGeoMarkerId.value,
   }).map((marker) => {
     const baseStation = visibleStations.find(
-      (station) => station.stationCode === ZJF_BASE_CHARGE_STATION_CODE,
+      (station) => station.stationCode === PARK_BASE_CHARGE_STATION_CODE,
     )
     if (!baseStation || marker.id !== `station-${baseStation.stationId}`) return marker
     return {
       ...marker,
-      label: `找家纺网基地 · ${geoVehiclesAtBase.value.length} 辆车在场`,
+      label: `调度基地 · ${geoVehiclesAtBase.value.length} 辆车在场`,
       labelDirection: 'right' as const,
       labelOffset: [10, 0] as [number, number],
     }
@@ -912,14 +912,14 @@ const geoFitViewPoints = computed((): [number, number][] => {
     focusVehicleId: selectedId.value,
   })
   if (routePoints.length >= 2) return routePoints
-  // §6.3 视野策略：无在途路径可跟时，初始视野按**可派单围栏（ZJF-ZONE-*）并集**，
+  // §6.3 视野策略：无在途路径可跟时，初始视野按**可派单围栏（PARK-ZONE-*）并集**，
   // 不再按 `DEFAULT-BOUNDARY` —— 那是 §13.34 重画后的 4.74 km² 展示包络，按它定视野
   // 等于用"看得见的范围"决定"看得清的范围"，车仍会被压到一小撮。
   const dispatchablePoints = parkGeofences.value
     .filter(
       (fence) =>
         fence.status === 'ACTIVE' &&
-        fence.fenceCode?.startsWith('ZJF-ZONE-') &&
+        fence.fenceCode?.startsWith('PARK-ZONE-') &&
         (fence.polygon?.length ?? 0) >= 3,
     )
     .flatMap((fence) =>
@@ -1021,7 +1021,7 @@ function telemetryAgeLabel(vehicle: ParkVehicleSnapshot) {
 function linkModeLabel(mode?: string, vehicleCode?: string) {
   if (mode === 'REAL') return 'REAL'
   if (mode === 'VDA5050') return 'VDA5050'
-  if (vehicleCode?.startsWith('ZJF-AV-')) return '短驳仿真'
+  if (vehicleCode?.startsWith('PARK-AV-')) return '短驳仿真'
   return '园区仿真'
 }
 

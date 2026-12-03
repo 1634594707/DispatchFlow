@@ -71,13 +71,13 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('mobile order initializes with mobile key and stale tracking hint', async ({ page }) => {
-  await page.route(api('/admin/parks'), route => route.fulfill({ json: ok([{ parkId: 1, parkName: '叠石桥 L1', defaultPark: true }]) }))
+  await page.route(api('/admin/parks'), route => route.fulfill({ json: ok([{ parkId: 1, parkName: '园区 L1', defaultPark: true }]) }))
   await page.route(api('/admin/park/layout**'), route => route.fulfill({ json: ok({ parkId: 1, width: 1000, height: 600, centerLng: 121.1, centerLat: 31.9 }) }))
   await page.route(api('/admin/park/geofences**'), route => route.fulfill({ json: ok([]) }))
   await page.route(api('/admin/park/layout**'), route => route.fulfill({ json: ok({ parkingSpots: [] }) }))
   await page.route(api('/admin/park/stations**'), route => route.fulfill({ json: ok([
-    { stationId: 1, stationCode: 'ZJF-PICK-01', stationName: '取货点', x: 100, y: 100, coordLng: 121.1, coordLat: 31.9, orderable: true },
-    { stationId: 2, stationCode: 'ZJF-DROP-01', stationName: '送货点', x: 800, y: 450, coordLng: 121.11, coordLat: 31.91, orderable: true },
+    { stationId: 1, stationCode: 'PARK-PICK-01', stationName: '取货点', x: 100, y: 100, coordLng: 121.1, coordLat: 31.9, orderable: true },
+    { stationId: 2, stationCode: 'PARK-DROP-01', stationName: '送货点', x: 800, y: 450, coordLng: 121.11, coordLat: 31.91, orderable: true },
   ]) }))
   await page.route(api('/admin/park/orders**'), route => route.fulfill({ json: ok({
     truncated: false,
@@ -88,8 +88,8 @@ test('mobile order initializes with mobile key and stale tracking hint', async (
       vehicleId: 1,
       vehicleCode: 'AV-01',
       runtimeStage: 'HEADING_TO_PICKUP',
-      pickupStation: { stationId: 1, stationCode: 'ZJF-PICK-01', stationName: '取货点', x: 100, y: 100, coordLng: 121.1, coordLat: 31.9 },
-      dropoffStation: { stationId: 2, stationCode: 'ZJF-DROP-01', stationName: '送货点', x: 800, y: 450, coordLng: 121.11, coordLat: 31.91 },
+      pickupStation: { stationId: 1, stationCode: 'PARK-PICK-01', stationName: '取货点', x: 100, y: 100, coordLng: 121.1, coordLat: 31.9 },
+      dropoffStation: { stationId: 2, stationCode: 'PARK-DROP-01', stationName: '送货点', x: 800, y: 450, coordLng: 121.11, coordLat: 31.91 },
     },
     ],
   }) }))
@@ -229,9 +229,9 @@ test('exception reassignment submits a live available vehicle from drawer', asyn
     { id: 401, taskId: 101, orderId: 201, vehicleId: 99, exceptionType: 'VEHICLE_FAULT', exceptionMsg: '车辆故障', exceptionStatus: 'OPEN', resolverId: null, occurTime: '2026-06-09T08:00:00Z', aggCount: 1 },
   ])) }))
   await page.route(api('/admin/vehicles'), route => route.fulfill({ json: ok([
-    { vehicleId: 6, vehicleCode: 'ZJF-AV-01', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE' },
-    { vehicleId: 7, vehicleCode: 'ZJF-AV-02', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE' },
-    { vehicleId: 8, vehicleCode: 'ZJF-AV-03', onlineStatus: 'ONLINE', dispatchStatus: 'BUSY' },
+    { vehicleId: 6, vehicleCode: 'PARK-AV-01', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE' },
+    { vehicleId: 7, vehicleCode: 'PARK-AV-02', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE' },
+    { vehicleId: 8, vehicleCode: 'PARK-AV-03', onlineStatus: 'ONLINE', dispatchStatus: 'BUSY' },
   ]) }))
   await page.route(api('/admin/exceptions/401/resolve'), async route => {
     calls.push(route.request().postDataJSON())
@@ -242,7 +242,7 @@ test('exception reassignment submits a live available vehicle from drawer', asyn
   await page.getByRole('row', { name: /车辆故障/ }).getByRole('button', { name: '处理' }).click()
   await page.locator('.ant-radio-wrapper', { hasText: '重新派单' }).click()
   await page.locator('.ant-drawer-body .ant-select-selector').click()
-  await page.locator('.ant-select-item-option', { hasText: 'ZJF-AV-02' }).click()
+  await page.locator('.ant-select-item-option', { hasText: 'PARK-AV-02' }).click()
   await page.getByPlaceholder('请描述处理方案（至少10个字符）').fill('重新派单到空闲车辆处理')
   await Promise.all([
     page.waitForRequest(request => new URL(request.url()).pathname === '/api/admin/exceptions/401/resolve'),
@@ -284,7 +284,7 @@ test('tracking demo orders by road-node coordinates, not by station IDs', async 
     }
   })
   await page.route(api('/admin/parks'), route => route.fulfill({ json: ok([
-    { parkId: 1, parkCode: 'ZJF', parkName: '叠石桥 L1', defaultPark: true },
+    { parkId: 1, parkCode: 'PARK', parkName: '园区 L1', defaultPark: true },
   ]) }))
   await page.route(api('/admin/park/layout**'), route => route.fulfill({ json: ok({
     parkId: 1,
@@ -301,15 +301,15 @@ test('tracking demo orders by road-node coordinates, not by station IDs', async 
     roadSegments: [],
   }) }))
   await page.route(api('/admin/park/vehicles**'), route => route.fulfill({ json: ok([
-    { vehicleId: 6, vehicleCode: 'ZJF-AV-01', vehicleName: '演示车', linkMode: 'SIM', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE', batteryLevel: 82 },
+    { vehicleId: 6, vehicleCode: 'PARK-AV-01', vehicleName: '演示车', linkMode: 'SIM', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE', batteryLevel: 82 },
   ]) }))
   await page.route(api('/admin/park/geofences**'), route => route.fulfill({ json: ok([]) }))
   await page.route(api('/admin/park/layout**'), route => route.fulfill({ json: ok({ parkingSpots: [] }) }))
   // 演示单的起终点 = 后端自己发布的路网落点（`GEO_POINT`）。设施 v2 之后 ACTIVE 站点里
   // 已经没有任何 PICKUP/DROPOFF，所以演示链路必须吃坐标，不能再吃 stationId。
   await page.route(api('/admin/park/stations**'), route => route.fulfill({ json: ok([
-    { parkId: 1, stationId: 900, stationCode: 'GEO-OSM0017', stationName: '落点 A', stationType: 'GEO_POINT', area: 'ZJF', x: 10, y: 10, coordLng: 121.0801, coordLat: 31.9601 },
-    { parkId: 1, stationId: 901, stationCode: 'GEO-OSM0018', stationName: '落点 B', stationType: 'GEO_POINT', area: 'ZJF', x: 90, y: 90, coordLng: 121.0902, coordLat: 31.9702 },
+    { parkId: 1, stationId: 900, stationCode: 'GEO-OSM0017', stationName: '落点 A', stationType: 'GEO_POINT', area: 'PARK', x: 10, y: 10, coordLng: 121.0801, coordLat: 31.9601 },
+    { parkId: 1, stationId: 901, stationCode: 'GEO-OSM0018', stationName: '落点 B', stationType: 'GEO_POINT', area: 'PARK', x: 90, y: 90, coordLng: 121.0902, coordLat: 31.9702 },
   ]) }))
   await page.route(api('/admin/park/orders'), async route => {
     if (route.request().method() !== 'POST') {
@@ -350,7 +350,7 @@ test('demo mode states why it cannot start instead of silently stopping (设施 
     }
   })
   await page.route(api('/admin/parks'), route => route.fulfill({ json: ok([
-    { parkId: 1, parkCode: 'ZJF', parkName: '叠石桥 L1', defaultPark: true },
+    { parkId: 1, parkCode: 'PARK', parkName: '园区 L1', defaultPark: true },
   ]) }))
   await page.route(api('/admin/park/layout**'), route => route.fulfill({ json: ok({
     parkId: 1,
@@ -367,14 +367,14 @@ test('demo mode states why it cannot start instead of silently stopping (设施 
     roadSegments: [],
   }) }))
   await page.route(api('/admin/park/vehicles**'), route => route.fulfill({ json: ok([
-    { vehicleId: 6, vehicleCode: 'ZJF-AV-01', vehicleName: '演示车', linkMode: 'SIM', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE', batteryLevel: 82 },
+    { vehicleId: 6, vehicleCode: 'PARK-AV-01', vehicleName: '演示车', linkMode: 'SIM', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE', batteryLevel: 82 },
   ]) }))
   await page.route(api('/admin/park/geofences**'), route => route.fulfill({ json: ok([]) }))
   await page.route(api('/admin/park/layout**'), route => route.fulfill({ json: ok({ parkingSpots: [] }) }))
   // 那批站点在设施 v2 里已全部 INACTIVE、接口不再返回 ⇒ 旧版"按前缀找取送货站点"恒为空，
   // 点了"开始演示"只是静默自停。现网真实形态 = 只有总仓库、没有任何 GEO_POINT 落点。
   await page.route(api('/admin/park/stations**'), route => route.fulfill({ json: ok([
-    { parkId: 1, stationId: 501, stationCode: 'FSD-HUB-01', stationName: '总仓库', stationType: 'MOTHERSHIP', area: 'ZJF', x: 10, y: 10, coordLng: 121.08, coordLat: 31.96 },
+    { parkId: 1, stationId: 501, stationCode: 'FSD-HUB-01', stationName: '总仓库', stationType: 'MOTHERSHIP', area: 'PARK', x: 10, y: 10, coordLng: 121.08, coordLat: 31.96 },
   ]) }))
   await page.route(api('/admin/park/orders'), async route => {
     if (route.request().method() !== 'POST') {

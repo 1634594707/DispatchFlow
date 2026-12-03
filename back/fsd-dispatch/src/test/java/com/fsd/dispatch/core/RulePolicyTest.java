@@ -45,7 +45,7 @@ class RulePolicyTest {
     @Test
     void plainOrderScoresDistancePlusSocPenalty() {
         RankedCandidate scored = only(policy.decide(input(null, false, 1.0D,
-                candidate(1L, "ZJF-AV-01", 80, 1200D, false, 0L))));
+                candidate(1L, "PARK-AV-01", 80, 1200D, false, 0L))));
 
         assertEquals(1200D, scored.distanceScore(), EPS);
         assertEquals(3D, scored.socScore(), EPS);
@@ -131,17 +131,17 @@ class RulePolicyTest {
     void tiesAreBrokenByVehicleCodeNotByInputOrder() {
         // 同 SOC、同距离、同空闲 ⇒ 分数逐位相同（M 档实测的 tie_count=2 / score_gap=0.0000 就是这个形状）
         DecisionInput tied = input(null, false, 1.0D,
-                candidate(9L, "ZJF-AV-09", 80, 1200D, false, 0L),
-                candidate(2L, "ZJF-AV-02", 80, 1200D, false, 0L));
+                candidate(9L, "PARK-AV-09", 80, 1200D, false, 0L),
+                candidate(2L, "PARK-AV-02", 80, 1200D, false, 0L));
 
         DecisionOutcome forward = policy.decide(tied);
         DecisionOutcome reversed = policy.decide(input(null, false, 1.0D,
-                candidate(2L, "ZJF-AV-02", 80, 1200D, false, 0L),
-                candidate(9L, "ZJF-AV-09", 80, 1200D, false, 0L)));
+                candidate(2L, "PARK-AV-02", 80, 1200D, false, 0L),
+                candidate(9L, "PARK-AV-09", 80, 1200D, false, 0L)));
 
         assertEquals(forward.ranked().get(0).identity().vehicleCode(),
                 reversed.ranked().get(0).identity().vehicleCode(), "并列赢家不能随候选数组顺序变");
-        assertEquals("ZJF-AV-02", forward.ranked().get(0).identity().vehicleCode(),
+        assertEquals("PARK-AV-02", forward.ranked().get(0).identity().vehicleCode(),
                 "并列时必须取车号字典序最小那个（显式规则，不是碰巧）");
         assertEquals(0D, forward.ranked().get(0).totalScore() - forward.ranked().get(1).totalScore(), 1e-12,
                 "这两条本应是真并列");
@@ -151,10 +151,10 @@ class RulePolicyTest {
     void secondaryKeyMustNotOverrideAScoreGap() {
         // 车号更小的那台分数更差 ⇒ 仍必须输给车号更大但分数更好的，次级键不能篡位
         DecisionOutcome outcome = policy.decide(input(null, false, 1.0D,
-                candidate(1L, "ZJF-AV-01", 80, 1200D, false, 0L),
-                candidate(2L, "ZJF-AV-99", 80, 300D, false, 0L)));
+                candidate(1L, "PARK-AV-01", 80, 1200D, false, 0L),
+                candidate(2L, "PARK-AV-99", 80, 300D, false, 0L)));
 
-        assertEquals("ZJF-AV-99", outcome.ranked().get(0).identity().vehicleCode());
+        assertEquals("PARK-AV-99", outcome.ranked().get(0).identity().vehicleCode());
         assertTrue(outcome.ranked().get(0).totalScore() < outcome.ranked().get(1).totalScore());
     }
 
@@ -163,10 +163,10 @@ class RulePolicyTest {
         DecisionOutcome outcome = policy.decide(input(null, false, 1.0D,
                 candidate(7L, null, 80, 1200D, false, 0L),
                 candidate(3L, null, 80, 1200D, false, 0L),
-                candidate(5L, "ZJF-AV-05", 80, 1200D, false, 0L)));
+                candidate(5L, "PARK-AV-05", 80, 1200D, false, 0L)));
 
         // 无代码的两台按 id 升序排，且空代码排在有代码之后（脏数据不该抢赢正常车）
-        assertEquals("ZJF-AV-05", outcome.ranked().get(0).identity().vehicleCode());
+        assertEquals("PARK-AV-05", outcome.ranked().get(0).identity().vehicleCode());
         assertEquals(3L, outcome.ranked().get(1).identity().vehicleId());
         assertEquals(7L, outcome.ranked().get(2).identity().vehicleId());
     }
@@ -181,9 +181,9 @@ class RulePolicyTest {
     @Test
     void explanationTextKeepsTheResponseContractVerbatim() {
         RankedCandidate best = only(policy.decide(input(null, false, 1.0D,
-                candidate(1L, "ZJF-AV-07", 80, 1200D, false, 0L))));
+                candidate(1L, "PARK-AV-07", 80, 1200D, false, 0L))));
 
-        assertEquals("Selected ZJF-AV-07: distance=1200.0, socPenalty=3.0, pluggedBonus=0.0, "
+        assertEquals("Selected PARK-AV-07: distance=1200.0, socPenalty=3.0, pluggedBonus=0.0, "
                         + "idleBonus=0.0, priorityFactor=1.00, total=1203.0",
                 RulePolicy.explain(best, false, false));
         assertEquals(", geoBlend=on, mapf=on",

@@ -4,7 +4,7 @@ public enum StationType {
     PICKUP,
     DROPOFF,
     GENERAL,
-    /** L1 试点充电站（ZJF-CHG-*） */
+    /** L1 试点充电站（PARK-CHG-*） */
     CHARGING_STATION,
     /**
      * 换电柜（FSD-SWAP-*，W4-a）。刻意不复用 {@link #CHARGING_STATION}：

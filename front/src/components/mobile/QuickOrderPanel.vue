@@ -7,7 +7,7 @@
       <div class="header-titles">
         <span class="order-kicker">同城即时送</span>
         <h2 class="order-title">送货下单</h2>
-        <p class="order-subtitle">叠石桥家纺城短驳配送</p>
+        <p class="order-subtitle">园区短驳配送</p>
       </div>
       <span v-if="parkLocked" class="park-tag">{{ parkName }}</span>
     </header>

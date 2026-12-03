@@ -1,7 +1,7 @@
 import type { ParkOrderSnapshot, ParkOrderTrackRow, ParkStation, ParkVehicleSnapshot } from '@/types/park'
 
-/** 找家纺 L1 短驳站点：地理图层与移动下单的口径基准。 */
-export const GEO_DELIVERY_AREA = 'ZJF'
+/** 园区 L1 短驳站点：地理图层与移动下单的口径基准。 */
+export const GEO_DELIVERY_AREA = 'PARK'
 
 /**
  * "是不是真实地图那一档站点"的唯一判据。字段可空：`/admin/park/track` 的精简行里站点只是
@@ -12,7 +12,7 @@ export function isGeoDeliveryStationCode(station: {
   stationCode?: string | null
 }): boolean {
   if (station.area === GEO_DELIVERY_AREA) return true
-  return (station.stationCode ?? '').startsWith('ZJF-')
+  return (station.stationCode ?? '').startsWith('PARK-')
 }
 
 export function isGeoDeliveryStation(station: Pick<ParkStation, 'area' | 'stationCode'>): boolean {
@@ -23,9 +23,9 @@ export function isGeoDeliveryOrder(order: Pick<ParkOrderSnapshot, 'pickupStation
   return isGeoDeliveryStation(order.pickupStation) || isGeoDeliveryStation(order.dropoffStation)
 }
 
-/** 叠石桥真实地图仿真车（ZJF-AV-*）。 */
+/** 园区真实地图仿真车（PARK-AV-*）。 */
 export function isGeoDeliverySimVehicle(vehicle: Pick<ParkVehicleSnapshot, 'linkMode' | 'vehicleCode'>): boolean {
-  return (vehicle.linkMode || 'SIM') === 'SIM' && (vehicle.vehicleCode ?? '').startsWith('ZJF-AV-')
+  return (vehicle.linkMode || 'SIM') === 'SIM' && (vehicle.vehicleCode ?? '').startsWith('PARK-AV-')
 }
 
 export function filterGeoDeliverySimVehicles(vehicles: ParkVehicleSnapshot[]): ParkVehicleSnapshot[] {
@@ -58,9 +58,9 @@ export function isGeoDeliveryTrackRow(
 }
 
 /** 仅调度/回充 · 不可移动下单 · 默认不在工作台态势图层 */
-export function isZjfDispatchOnlyStation(station: Pick<ParkStation, 'stationCode'>): boolean {
+export function isParkDispatchOnlyStation(station: Pick<ParkStation, 'stationCode'>): boolean {
   const code = station.stationCode ?? ''
-  return code === 'ZJF-IDLE-01' || code.startsWith('ZJF-CHG-')
+  return code === 'PARK-IDLE-01' || code.startsWith('PARK-CHG-')
 }
 
 /** 任意点下单自动落点（V64 `GEO-<节点>`）：不是人工作业点，不该出现在下单站点下拉里。 */
@@ -78,16 +78,16 @@ export function isEnergyFacilityStation(
 ): boolean {
   return station.stationType === 'SWAP_CABINET'
     || station.stationType === 'CHARGING_STATION'
-    || (station.stationCode ?? '').startsWith('ZJF-CHG-')
+    || (station.stationCode ?? '').startsWith('PARK-CHG-')
     || (station.stationCode ?? '').startsWith('FSD-SWAP-')
 }
 
-/** 移动下单 / 典型线路：地图上能作为**货的起终点**的 ZJF 站（排除补能/待命、自动落点）。
+/** 移动下单 / 典型线路：地图上能作为**货的起终点**的 PARK 站（排除补能/待命、自动落点）。
  *  ⚠ 数量取决于库里当前启停了哪些站 ⇒ 要个数就现算 `.length`，别在别处写常数。 */
 export function filterMobileOrderStations(stations: ParkStation[]): ParkStation[] {
   return filterGeoDeliveryStations(stations).filter(
     (station) =>
-      !isZjfDispatchOnlyStation(station)
+      !isParkDispatchOnlyStation(station)
       && !isAutoGeoEndpointStation(station)
       && !isEnergyFacilityStation(station),
   )
@@ -101,7 +101,7 @@ export interface WorkbenchSituationFilterOptions {
 }
 
 /** 工作台园区态势：可下单作业站 + 按需叠加的设施（待命点 / 充电桩 / 换电柜）。
- *  ⚠ 设施按 **stationType** 选，不再写死 `ZJF-CHG-01` —— 写死一个码意味着"库里新增多少
+ *  ⚠ 设施按 **stationType** 选，不再写死 `PARK-CHG-01` —— 写死一个码意味着"库里新增多少
  *     充电桩和换电柜都不会出现在图上"，而 `FSD-SWAP-*` 那 35 个正是这样被吞掉的。 */
 export function filterWorkbenchSituationStations(
   stations: ParkStation[],
@@ -111,7 +111,7 @@ export function filterWorkbenchSituationStations(
   const geo = filterGeoDeliveryStations(stations)
   const extras: ParkStation[] = []
   if (options.showIdle) {
-    extras.push(...geo.filter((station) => station.stationCode === 'ZJF-IDLE-01'))
+    extras.push(...geo.filter((station) => station.stationCode === 'PARK-IDLE-01'))
   }
   if (options.showCharging) {
     extras.push(...geo.filter((station) => station.stationType === 'CHARGING_STATION'))
@@ -141,11 +141,11 @@ export function workbenchStationRole(
     default: break
   }
   const code = station.stationCode ?? ''
-  if (code.startsWith('ZJF-PICK-')) return 'pickup'
-  if (code.startsWith('ZJF-DROP-')) return 'dropoff'
-  if (code.startsWith('ZJF-EXPRESS-')) return 'express'
-  if (code.startsWith('ZJF-CHG-')) return 'charging'
-  if (code === 'ZJF-IDLE-01') return 'idle'
+  if (code.startsWith('PARK-PICK-')) return 'pickup'
+  if (code.startsWith('PARK-DROP-')) return 'dropoff'
+  if (code.startsWith('PARK-EXPRESS-')) return 'express'
+  if (code.startsWith('PARK-CHG-')) return 'charging'
+  if (code === 'PARK-IDLE-01') return 'idle'
   // 判不出角色的站（无类型 + 无前缀）默认按送货点画：与删除前对"非 A 前缀"的处理一致，
   // 不新造语义；要区分就得给站点补 `station_type`，而不是在前端猜。
   return 'dropoff'
@@ -180,8 +180,8 @@ const MOBILE_ORDER_GROUP_ORDER: MobileOrderStationGroup[] = ['pickup', 'dropoff'
 
 export function mobileOrderStationGroup(station: Pick<ParkStation, 'stationCode'>): MobileOrderStationGroup {
   const code = station.stationCode ?? ''
-  if (code.startsWith('ZJF-PICK-')) return 'pickup'
-  if (code.startsWith('ZJF-DROP-')) return 'dropoff'
+  if (code.startsWith('PARK-PICK-')) return 'pickup'
+  if (code.startsWith('PARK-DROP-')) return 'dropoff'
   return 'express'
 }
 
@@ -243,13 +243,13 @@ export function syncDefaultOrderStations(
 
   if (!pickup) {
     pickup =
-      orderable.find(station => station.stationCode?.startsWith('ZJF-PICK-')) ?? orderable[0]
+      orderable.find(station => station.stationCode?.startsWith('PARK-PICK-')) ?? orderable[0]
     repaired = true
   }
   if (!dropoff || dropoff.stationId === pickup?.stationId) {
     const previousDropoffValid = dropoff != null && dropoff.stationId !== pickup?.stationId
     dropoff =
-      orderable.find(station => station.stationCode === 'ZJF-DROP-01' && station.stationId !== pickup?.stationId) ??
+      orderable.find(station => station.stationCode === 'PARK-DROP-01' && station.stationId !== pickup?.stationId) ??
       orderable.find(station => station.stationId !== pickup?.stationId)
     repaired = repaired || !previousDropoffValid
   }

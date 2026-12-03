@@ -158,7 +158,7 @@ test('emergency pause requires a reason and then shows who paused it', async ({ 
     await route.fulfill({ json: ok({ parkId: null, globalPaused: false, parkPaused: false }) })
   })
   await page.route(api('/admin/dispatch/strategy/profiles**'), route => route.fulfill({ json: ok([]) }))
-  await page.route(api('/admin/parks'), route => route.fulfill({ json: ok([{ parkId: 1, parkCode: 'ZJF', parkName: '叠石桥 L1', defaultPark: true }]) }))
+  await page.route(api('/admin/parks'), route => route.fulfill({ json: ok([{ parkId: 1, parkCode: 'PARK', parkName: '园区 L1', defaultPark: true }]) }))
 
   await page.goto('/system/dispatch-strategy')
   await expect(page.getByText('紧急暂停派单')).toBeVisible()
@@ -197,7 +197,7 @@ test('pause status read failure never renders as healthy', async ({ page }) => {
  */
 test('vehicles without real coordinates are counted as unknown instead of drawn at a fake position', async ({ page }) => {
   await page.route(api('/admin/parks'), route => route.fulfill({ json: ok([
-    { parkId: 1, parkCode: 'ZJF', parkName: '叠石桥 L1', defaultPark: true },
+    { parkId: 1, parkCode: 'PARK', parkName: '园区 L1', defaultPark: true },
   ]) }))
   await page.route(api('/admin/park/layout**'), route => route.fulfill({ json: ok({
     parkId: 1, width: 1000, height: 600, minZoom: 0.5, maxZoom: 3,
@@ -210,9 +210,9 @@ test('vehicles without real coordinates are counted as unknown instead of drawn 
   await page.route(api('/admin/park/orders**'), route => route.fulfill({ json: ok([]) }))
   await page.route(api('/admin/sse-ticket'), route => route.fulfill({ json: ok({ ticket: 'test-ticket' }) }))
   await page.route(api('/admin/park/vehicles**'), route => route.fulfill({ json: ok([
-    // 地理桶 = SIM 且 ZJF-AV-*；非 ZJF-AV-* 的车（历史 PARK-* 池）不属于这一层，不该被算进计数
-    { vehicleId: 1, vehicleCode: 'ZJF-AV-01', vehicleName: '有定位', linkMode: 'SIM', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE', batteryLevel: 80, longitude: 121.0806, latitude: 31.9602 },
-    { vehicleId: 2, vehicleCode: 'ZJF-AV-02', vehicleName: '缺定位', linkMode: 'SIM', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE', batteryLevel: 70 },
+    // 地理桶 = SIM 且 PARK-AV-*；非 PARK-AV-* 的车（历史 PARK-* 池）不属于这一层，不该被算进计数
+    { vehicleId: 1, vehicleCode: 'PARK-AV-01', vehicleName: '有定位', linkMode: 'SIM', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE', batteryLevel: 80, longitude: 121.0806, latitude: 31.9602 },
+    { vehicleId: 2, vehicleCode: 'PARK-AV-02', vehicleName: '缺定位', linkMode: 'SIM', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE', batteryLevel: 70 },
     { vehicleId: 3, vehicleCode: 'PARK-01', vehicleName: '非短驳车', linkMode: 'SIM', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE', batteryLevel: 60 },
   ]) }))
 
@@ -227,10 +227,10 @@ test('vehicles without real coordinates are counted as unknown instead of drawn 
 async function mockParkOverviewEndpoints(page: Page, options?: { fail?: boolean }) {
   const payload: Record<string, unknown> = {
     '/admin/park/overview': [
-      { parkId: 1, parkName: '叠石桥 L1', vehicleCount: 2, onlineCount: 2, busyCount: 0 },
+      { parkId: 1, parkName: '园区 L1', vehicleCount: 2, onlineCount: 2, busyCount: 0 },
     ],
     '/admin/park/vehicles': [
-      { vehicleId: 1, vehicleCode: 'ZJF-AV-01', linkMode: 'SIM', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE', batteryLevel: 80, longitude: 121.0806, latitude: 31.9602 },
+      { vehicleId: 1, vehicleCode: 'PARK-AV-01', linkMode: 'SIM', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE', batteryLevel: 80, longitude: 121.0806, latitude: 31.9602 },
     ],
     '/admin/park/orders': [],
     '/admin/park/geofences': [],
@@ -244,7 +244,7 @@ async function mockParkOverviewEndpoints(page: Page, options?: { fail?: boolean 
       : route.fulfill({ json: ok(data) })))
   }
   await page.route(api('/admin/parks'), route => route.fulfill({ json: ok([
-    { parkId: 1, parkCode: 'ZJF', parkName: '叠石桥 L1', defaultPark: true },
+    { parkId: 1, parkCode: 'PARK', parkName: '园区 L1', defaultPark: true },
   ]) }))
 }
 

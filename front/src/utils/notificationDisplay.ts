@@ -25,7 +25,7 @@ function normalizeMessage(value: string): string {
   return value
     .replace(/TSK[A-Z0-9_-]+/gi, '任务')
     .replace(/ORD[A-Z0-9_-]+/gi, '订单')
-    .replace(/ZJF-[A-Z0-9_-]+/gi, '车辆')
+    .replace(/PARK-[A-Z0-9_-]+/gi, '车辆')
     .replace(/\b\d{6,}\b/g, '#')
     .replace(/\s+/g, ' ')
     .trim()

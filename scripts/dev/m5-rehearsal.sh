@@ -17,7 +17,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 OUT="tmp/m5"; mkdir -p "$OUT"
 BASE="${M5_BASE_URL:-http://127.0.0.1:8080/api}"
-KEY="${M5_MOBILE_KEY:-ZJF-MOBILE-DEMO-2026}"
+KEY="${M5_MOBILE_KEY:-PARK-MOBILE-DEMO-2026}"
 LOG="${M5_BACKEND_LOG:-tmp/m0/backend-demo.log}"
 T_REPORT="$OUT/rehearsal-$(date +%Y%m%d-%H%M%S).txt"
 
@@ -28,8 +28,8 @@ say "# M5 彩排记录  $(date '+%F %T')"
 say "后端日志：$LOG"
 
 # ---------- 步骤 0：起服务前把 20 台车电量拉高 ----------
-mq "UPDATE t_vehicle SET battery_level=95 WHERE vehicle_code LIKE 'ZJF-AV-%' AND deleted=0;"
-MINB=$(mq "SELECT MIN(battery_level) FROM t_vehicle WHERE vehicle_code LIKE 'ZJF-AV-%' AND deleted=0;")
+mq "UPDATE t_vehicle SET battery_level=95 WHERE vehicle_code LIKE 'PARK-AV-%' AND deleted=0;"
+MINB=$(mq "SELECT MIN(battery_level) FROM t_vehicle WHERE vehicle_code LIKE 'PARK-AV-%' AND deleted=0;")
 say "[步骤0] 车队最低电量 MIN(battery_level)=$MINB  →  闸门(≥90)：$([ "$MINB" -ge 90 ] && echo PASS || echo FAIL)"
 say "        注意 ensurePilotFleet() 只在**首次创建**时随机 80-100，重启不会补满 ⇒ 这步必须显式做"
 
@@ -55,7 +55,7 @@ else
 fi
 
 # ---------- 步骤 3：把一台 IDLE 车压到 29%，看它是否回补 ----------
-VICTIM=$(mq "SELECT vehicle_code FROM t_vehicle WHERE vehicle_code LIKE 'ZJF-AV-%' AND deleted=0 AND dispatch_status='IDLE' ORDER BY id LIMIT 1;")
+VICTIM=$(mq "SELECT vehicle_code FROM t_vehicle WHERE vehicle_code LIKE 'PARK-AV-%' AND deleted=0 AND dispatch_status='IDLE' ORDER BY id LIMIT 1;")
 mq "UPDATE t_vehicle SET battery_level=29, current_task_id=NULL, current_order_id=NULL, dispatch_status='IDLE' WHERE vehicle_code='$VICTIM';"
 T2=$(date +%s%3N)
 say "[步骤3] 受害者=$VICTIM 起始电量=29%（阈值 30 以下 ⇒ 新口径必须回补；旧值 20 则不会动）"

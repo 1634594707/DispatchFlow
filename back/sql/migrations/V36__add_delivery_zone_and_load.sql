@@ -9,7 +9,7 @@ ALTER TABLE `t_order` ADD COLUMN `weight` DECIMAL(10,2) DEFAULT NULL COMMENT '�
 ALTER TABLE `t_station` ADD COLUMN `delivery_zone` VARCHAR(32) DEFAULT 'GENERAL' COMMENT '配送区域: GEO_DELIVERY/SCHEMATIC/GENERAL';
 
 -- 数据初始化：按编码前缀批量更新
-UPDATE `t_vehicle` SET `delivery_zone` = 'GEO_DELIVERY' WHERE `vehicle_code` LIKE 'ZJF-AV-%';
+UPDATE `t_vehicle` SET `delivery_zone` = 'GEO_DELIVERY' WHERE `vehicle_code` LIKE 'PARK-AV-%';
 UPDATE `t_vehicle` SET `delivery_zone` = 'SCHEMATIC' WHERE `vehicle_code` LIKE 'PARK-%';
-UPDATE `t_station` SET `delivery_zone` = 'GEO_DELIVERY' WHERE `station_code` LIKE 'ZJF-%';
-UPDATE `t_station` SET `delivery_zone` = 'SCHEMATIC' WHERE `station_code` NOT LIKE 'ZJF-%' AND `station_code` IS NOT NULL;
+UPDATE `t_station` SET `delivery_zone` = 'GEO_DELIVERY' WHERE `station_code` LIKE 'PARK-%';
+UPDATE `t_station` SET `delivery_zone` = 'SCHEMATIC' WHERE `station_code` NOT LIKE 'PARK-%' AND `station_code` IS NOT NULL;

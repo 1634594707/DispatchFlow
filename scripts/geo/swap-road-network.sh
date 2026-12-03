@@ -25,7 +25,7 @@ MODE="apply"
 CONTAINER="${BENCH_CONTAINER:-fsd-mysql}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 STAMP_DIR="$REPO_ROOT/data/backup"
-NETWORK_SQL="$REPO_ROOT/back/sql/seed/zjf_road_network.sql"
+NETWORK_SQL="$REPO_ROOT/back/sql/seed/park_road_network.sql"
 GRID_BACKUP="$STAMP_DIR/road_network_v44_grid.sql"
 
 if [ -n "${MYSQL_HOST:-}" ] && [ "${MYSQL_HOST}" != "127.0.0.1" ] && [ "${MYSQL_HOST}" != "localhost" ]; then
@@ -55,9 +55,9 @@ counts() {
 if [ "$MODE" = "restore" ]; then
   [ -f "$GRID_BACKUP" ] || { echo "[ERROR] 没有备份 $GRID_BACKUP" >&2; exit 1; }
   echo "=== 回退到 RN* 网格：$GRID_BACKUP ==="
-  # 扩范围图整行删掉而不是留着 DISABLED：back/sql/seed/zjf_geo.sql 里没有 OSM* 行，
+  # 扩范围图整行删掉而不是留着 DISABLED：back/sql/seed/park_geo.sql 里没有 OSM* 行，
   # 留着会让"本地库"与"全新初始化 + seed"不等价，scripts/dev/verify-geo-init-paths.sh 的指纹对不上。
-  # 删了不丢东西 —— 它们能由 back/sql/seed/zjf_road_network.sql 完整重建。
+  # 删了不丢东西 —— 它们能由 back/sql/seed/park_road_network.sql 完整重建。
   db_sql "DELETE FROM t_road_node WHERE node_code LIKE 'OSM%';
           DELETE FROM t_road_segment WHERE from_node_code LIKE 'OSM%' OR to_node_code LIKE 'OSM%';
           DELETE FROM t_road_node_component WHERE node_code LIKE 'OSM%';"

@@ -16,7 +16,7 @@
 | 最长续航 | 200 km | 不引用 |
 | X3 满载续航 | ≈180 km | **对外用 180** |
 | 一次充电 | ≈2 h | 物理口径；演示节奏见 §0.3 |
-| 防爆换电柜 | 35 个 | 已落库（`zjf_swap_cabinets.sql`，§0.2） |
+| 防爆换电柜 | 35 个 | 已落库（`park_swap_cabinets.sql`，§0.2） |
 | 快速换电 | 30 s | 对外口径（车端自动完成，无人力） |
 | RMS 补能策略 | **<30% 自动回母港补能** | 本路线图配置对齐的锚 |
 
@@ -24,11 +24,11 @@
 
 | 量 | 现值 |
 | --- | --- |
-| 可下单面积（受理判据下） | **47.18 km²**，围栏 **1 片** `ZJF-ZONE-SVC-01`（60 顶点），13 片旧 `ZJF-ZONE-*` DISABLED |
+| 可下单面积（受理判据下） | **47.18 km²**，围栏 **1 片** `PARK-ZONE-SVC-01`（60 顶点），13 片旧 `PARK-ZONE-*` DISABLED |
 | 展示包络 | `DEFAULT-BOUNDARY`，名字已改"展示包络（不参与受理判据）"，**不参与受理** |
 | 围栏内吸附成功率 | **85.1%**（闸门 ≥95% **未达**，缺口 ≈28–29 个洞、7.33 km²） |
-| ACTIVE 设施 | 1 总仓库（`ZJF-IDLE-01`＝基地点 121.080681,31.960337）+ 35 换电柜 + 6 充电桩；35 柜覆盖：中位 572 m / P90 855 m / 最远 1,210 m，100% ≤1.5 km |
-| 车队 | **20 台** `ZJF-AV-01..20`，`vehicle_type='L4_DELIVERY'`，启动时 `ensurePilotFleet()` 补建（`ParkPilotSimulationServiceImpl.java:161-193`），初始电量 80–100 **只在首次创建时随机** |
+| ACTIVE 设施 | 1 总仓库（`PARK-IDLE-01`＝基地点 121.080681,31.960337）+ 35 换电柜 + 6 充电桩；35 柜覆盖：中位 572 m / P90 855 m / 最远 1,210 m，100% ≤1.5 km |
+| 车队 | **20 台** `PARK-AV-01..20`，`vehicle_type='L4_DELIVERY'`，启动时 `ensurePilotFleet()` 补建（`ParkPilotSimulationServiceImpl.java:161-193`），初始电量 80–100 **只在首次创建时随机** |
 | 生产 | 设施 v2 + 匿名下单（密钥两开关只在服务器 .env）；域名 aplicity.online（admin. 返回 410） |
 
 ### 0.3 仿真/能量常数现值 [库]（本路线图改动前的实测）
@@ -107,8 +107,8 @@ M3 ──┘   M4 独立，可插队
 - **闸门**：配置生效后跑一单压低某车 SOC 至 29%，观察其被调度回补且日志带阈值判定原因；`grep` 确认无第二份 20 残留。
 
 ### T1-c 钉死"演示节奏 vs 物理口径"注释（等 Q5）
-- 证据：运行时充电 17.5 s、换电 5 s vs 物理 2 h、30 s；7,200 s 只在离线 `ScenarioBench.java:185`；seed `avg_service_seconds='30'` 运行时零消费（`zjf_swap_cabinets.sql`，且 `zjf_retire_nearfield_piles.sql:5` 注释自认 1800/3600 口径混写）。
-- 改动点：不改任何仿真值。在 `FleetEnergyProperties.java` 类注释 + `zjf_swap_cabinets.sql` 头注释写明："**30 s / 2 h 是对外物理口径；运行时仿真用 swapDurationTicks / chargeRatePerTick 的演示节奏，二者不一致是有意设计**"。
+- 证据：运行时充电 17.5 s、换电 5 s vs 物理 2 h、30 s；7,200 s 只在离线 `ScenarioBench.java:185`；seed `avg_service_seconds='30'` 运行时零消费（`park_swap_cabinets.sql`，且 `park_retire_nearfield_piles.sql:5` 注释自认 1800/3600 口径混写）。
+- 改动点：不改任何仿真值。在 `FleetEnergyProperties.java` 类注释 + `park_swap_cabinets.sql` 头注释写明："**30 s / 2 h 是对外物理口径；运行时仿真用 swapDurationTicks / chargeRatePerTick 的演示节奏，二者不一致是有意设计**"。
 - **闸门**：下次任何人（含 AI）审到这两组数不一致时，注释即终审依据；`grep -rn "avg_service_seconds" back/` 输出里消费方仍为零，符合预期。
 - 范围外：不改回物理值（演示全程车会卡在充电）。
 
@@ -139,15 +139,15 @@ M3 ──┘   M4 独立，可插队
 - **闸门**：`npm run test:e2e`（或 visual-smoke）新增/扩展一条 spec：下单后追踪页可见 marker 数 ≥ 在场车辆数（mock `getParkVehicles` 返回 N 台断言渲染 N 个）；截图人工核一次。
 
 ### T2-b 围栏只画受理围栏（P1，等 Q4）
-- 证据：移动端把所有 ACTIVE 围栏都画（`ParkOrder.vue:472-479` → `maps/parkGeoMapLayers.ts:303-337`）⇒ 实线 `ZJF-ZONE-SVC-01` 与青色虚线 `DEFAULT-BOUNDARY` 同屏两条线；`DEFAULT-BOUNDARY` 不参与受理，PC 工作台仍消费它（`OperationsCockpit.vue:376-378`）。
-- 改动点（Q4 推荐=移动端隐藏）：移动端渲染处过滤（按 fenceCode 前缀 `ZJF-ZONE-`），**不改共用函数 `buildGeofencePolygons` 的默认行为**，加可选参数由移动端传入。
+- 证据：移动端把所有 ACTIVE 围栏都画（`ParkOrder.vue:472-479` → `maps/parkGeoMapLayers.ts:303-337`）⇒ 实线 `PARK-ZONE-SVC-01` 与青色虚线 `DEFAULT-BOUNDARY` 同屏两条线；`DEFAULT-BOUNDARY` 不参与受理，PC 工作台仍消费它（`OperationsCockpit.vue:376-378`）。
+- 改动点（Q4 推荐=移动端隐藏）：移动端渲染处过滤（按 fenceCode 前缀 `PARK-ZONE-`），**不改共用函数 `buildGeofencePolygons` 的默认行为**，加可选参数由移动端传入。
 - **闸门**：移动端地图只有 1 条服务边界；PC 工作台包络仍在（跑一次工作台截图对比）。
 
 ### T2-c 换电柜/充电桩图层上移动端（P2）
 - 证据：柜图层只在 `front/src/maps/stationLayers.ts:106-128`（showSwap 默认 true）；移动端完全没有 SWAP_CABINET。
 - 改动点：移动端地图复用 station 图层（35 柜 + 6 桩），只在追踪地图画，**不进下单点下拉**（既有不变量：`isEnergyFacilityStation()` / `isAutoGeoEndpointStation()` 排除，改动不得绕过）。
 - 讲故事：配合 T1-b，演示"电量到 30% → 车自己去柜子换电（30 s 口径）"。
-- **闸门**：地图上柜子 marker 数 = 接口返回 `SWAP_CABINET` 数（本机应为 35）；`e2e` 下单页站点下拉里断言零个 `SWAP_CABINET/ZJF-CHG-/GEO-`（防回归）。
+- **闸门**：地图上柜子 marker 数 = 接口返回 `SWAP_CABINET` 数（本机应为 35）；`e2e` 下单页站点下拉里断言零个 `SWAP_CABINET/PARK-CHG-/GEO-`（防回归）。
 
 ### T2-d 车辆规格文案卡（P2）
 - 证据：`t_vehicle` 无续航/容量列（`V01__init_schema.sql:61-83`），加列要走迁移+seed+部署，性价比低。
@@ -171,7 +171,7 @@ M3 ──┘   M4 独立，可插队
 ### T3-a 洞的处置（等 Q3；推荐**不补**）
 - 证据：吸附成功率 85.1%<95%，缺口 7.33 km² ≈ 28–29 个洞；描洞可做到 ~100% 但地图重新出现 28 块飞地。
 - 若裁"不补"：本任务只改**说法**——对外仍是 47.18 km²，围栏是"可服务性判据"不是"承诺全覆盖"；下单吸附失败即拒单给原因（已实现），不静默兜底。
-- 若裁"补"：改动在 `back/sql/seed/zjf_service_area.sql` 几何 + `verify-geo-init-paths.sh` 八份 seed 顺序复跑，**部署走服务器侧流程且灌 seed 前必须停后端**——工作量和风险都另立子任务，不进本路线图默认路径。
+- 若裁"补"：改动在 `back/sql/seed/park_service_area.sql` 几何 + `verify-geo-init-paths.sh` 八份 seed 顺序复跑，**部署走服务器侧流程且灌 seed 前必须停后端**——工作量和风险都另立子任务，不进本路线图默认路径。
 - **闸门（不补路径）**：全文档/前端文案 grep 无"覆盖 100%"/"55 km²"字样。
 
 ### T3-b 数字纪律巡检
@@ -201,7 +201,7 @@ M3 ──┘   M4 独立，可插队
 | Q2 | **实测后定**，250 ms 优先 | T0-a 先跑 1000/500/250 三档，数字见 §9.1；定档后写进 compose 与演示启动清单 |
 | Q3 | 不补洞（= 未裁默认） | T3-a 只改说法 |
 | Q4 | 移动端隐藏（= 未裁默认） | T2-b 移动端渲染处过滤 |
-| Q5 | 钉（= 未裁默认） | T1-c 注释落 `FleetEnergyProperties` 类注释 + `zjf_swap_cabinets.sql` 头 |
+| Q5 | 钉（= 未裁默认） | T1-c 注释落 `FleetEnergyProperties` 类注释 + `park_swap_cabinets.sql` 头 |
 
 > 附带一条与 Q1 同源的现值修正：`lowSocThreshold`（yml:393）也由 20→30。理由是"别留中间值"——
 > 回补线 30 而展示线 20 会让"地图上看着正常、其实已经在回桩"的车出现；前端
@@ -235,7 +235,7 @@ M3 ──┘   M4 独立，可插队
 
 | 步骤 | 动作 | 通过判据 |
 | --- | --- | --- |
-| 0 | 起服务前把 20 台车电量拉高：`UPDATE t_vehicle SET battery_level=95 WHERE vehicle_code LIKE 'ZJF-AV-%';`（**注意：`ensurePilotFleet` 只在首次创建时随机 80–100，重启不满电**——更正上午方案里该说法） | `SELECT MIN(battery_level) ...` ≥90 |
+| 0 | 起服务前把 20 台车电量拉高：`UPDATE t_vehicle SET battery_level=95 WHERE vehicle_code LIKE 'PARK-AV-%';`（**注意：`ensurePilotFleet` 只在首次创建时随机 80–100，重启不满电**——更正上午方案里该说法） | `SELECT MIN(battery_level) ...` ≥90 |
 | 1 | 移动端在服务区中心点下单（预存常用点） | 30 s 内接单，无拒单块 |
 | 2 | 追踪页：看全部车 + 指派车高亮 + 围栏单线 | 截图目视 ⇒ 已落档 [`docs/assets/demo-tracking-map-500ms.png`](assets/demo-tracking-map-500ms.png)（430×1080，tick=500 演示档；同屏计数器 `车队 20 台 / 补能点 35 处`，规格行 `新石器 L4 · X3 满载续航 180 km · 30 s 快速换电 · 35 柜` 也在画面里）。芯片文字与 L0/L1/L2 均可读——深色字压深色底那处缺陷已按方案①修掉并二次补齐，见 §12.2 |
 | 3 | 挑一台车跑到 <30%（等 T1-b 生效的车或手动 UPDATE 压低） | 该车回补、换电、回场全程 ≤90 s 墙钟 |
@@ -270,8 +270,8 @@ M3 ──┘   M4 独立，可插队
 | §9 步骤 | 实测 | 判定 |
 | --- | --- | --- |
 | 0 电量拉高 | `UPDATE ... battery_level=95` 后 `MIN(battery_level)=95` | **PASS**（≥90）；顺带证实"重启不满电"那句更正是对的 |
-| 1 中心点下单 | orderId=1096，**1.555 s** 派给 ZJF-AV-11，`status=DISPATCHED`，无拒单块 | **PASS**（闸门 30 s） |
-| 3 压低一台到 29% | ZJF-AV-01 起始 29%，**2.1 s** 后电量开始上升（29→33），`t_charging_session` 新增一行 | 见下方"这条证明了什么" |
+| 1 中心点下单 | orderId=1096，**1.555 s** 派给 PARK-AV-11，`status=DISPATCHED`，无拒单块 | **PASS**（闸门 30 s） |
+| 3 压低一台到 29% | PARK-AV-01 起始 29%，**2.1 s** 后电量开始上升（29→33），`t_charging_session` 新增一行 | 见下方"这条证明了什么" |
 | 4 翻车预案 | 手输经纬度兜底路径下单成功（步骤 1 就是纯坐标单）；吸附失败改点常用点＝前端交互，随 M2 一起验 | 部分（坐标兜底已跑通） |
 | 5 计时回填 | 本表 + §9.1 | **PASS** |
 
@@ -290,10 +290,10 @@ M3 ──┘   M4 独立，可插队
 | T0-b | ✅ | 2026-09-25 | **定档 500 ms**（非推荐的 250）。固化在两处：`docker-compose.prod.yml` 后端 environment 与 `scripts/dev/run-demo-local.sh`；`grep -n TICK_INTERVAL docker-compose.prod.yml scripts/dev/run-demo-local.sh` 均命中，不留口头设置。车速保持 8 未动 |
 | T1-a | ✅（降级） | 2026-09-25 | yml:379 默认 25→30。**取证后降级为"仅统一数值防误读"**：该键全仓无读取方（§3.1）。生效门槛的真实证据是边界实验：20 台车全压 29% ⇒ 48 s `NONE-ASSIGNED`（§9.2） |
 | T1-b | ✅ | 2026-09-25 | Q1 裁"对齐 RMS"。yml:394 与 `FleetEnergyProperties.returnToChargeThreshold` 20→30，`lowSocThreshold` 同步 20→30；`grep FSD_FLEET_ENERGY application.yml` 三条能量线现值 30/30/30，无第二份 20 残留。该字段不进 DB 档案 ⇒ yml 改动确实生效（§3.1） |
-| T1-c | ✅ | 2026-09-25 | 注释钉死在两处：`FleetEnergyProperties` 类 javadoc（"口径纪律：对外物理值 ≠ 运行时仿真值"）+ `zjf_swap_cabinets.sql` 头【T1-c 口径终审】。`grep -rn avg_service_seconds back/` 消费方仍为 0（ScenarioBench:1000 是报告文本、IntegrationTestSchema:83 是建表列，均非消费） |
+| T1-c | ✅ | 2026-09-25 | 注释钉死在两处：`FleetEnergyProperties` 类 javadoc（"口径纪律：对外物理值 ≠ 运行时仿真值"）+ `park_swap_cabinets.sql` 头【T1-c 口径终审】。`grep -rn avg_service_seconds back/` 消费方仍为 0（ScenarioBench:1000 是报告文本、IntegrationTestSchema:83 是建表列，均非消费） |
 | T1-d | ✅ | 2026-09-25 | 结论进 §3.1：仿真侧两个电量键是死键；能量侧 `minAssignableSoc` 受 Redis + DB 档案双层覆盖（生产档案=30 且 EXPERIMENT 已停用；本机 EXPERIMENT 仍 active=1/35，本机≠生产）；Redis 无 `fsd:config:energy:*` 键（本机与生产各核一次） |
 | T2-a | ✅ | 2026-09-25 | 渲染层缺口补上（数据一直在拉）：`buildVehicleGeoMarkers(modeVehicles, {selectedId})` + 被追单 OD 连线（`includeOrderLines` 由 false 翻过来）。**浏览器实测真后端真数据：`vehicleMarkers=20`、`positionUnknown=0`**、selected 恰 1 台、只有被追那台显示标签。坐标只消费 `vehicleGeoPosition()` 现成返回值，无像素↔GCJ 换算（§7.5） |
-| T2-b | ✅ | 2026-09-25 | Q4 裁"移动端隐藏"。`buildGeofencePolygons` 加可选参数 + `MOBILE_SERVICE_FENCE_PREFIX='ZJF-ZONE-'`，**默认行为不动**（e2e 有"PC 工作台包络照旧画、DISABLED 照旧不画"断言）；移动端只剩 1 条边界，青色虚线包络不再同屏 |
+| T2-b | ✅ | 2026-09-25 | Q4 裁"移动端隐藏"。`buildGeofencePolygons` 加可选参数 + `MOBILE_SERVICE_FENCE_PREFIX='PARK-ZONE-'`，**默认行为不动**（e2e 有"PC 工作台包络照旧画、DISABLED 照旧不画"断言）；移动端只剩 1 条边界，青色虚线包络不再同屏 |
 | T2-c | ✅ | 2026-09-25 | 新 `mobileEnergyFacilityStations()` 只喂追踪地图。**实测 `swapMarkers=35`**（= 接口 `SWAP_CABINET` 数）、`chargingMarkers=0` 是**设计如此**：6 根基地桩与柜同坐标，收进柜徽标以免叠成墨点（e2e 专测这条）。不变量有零泄漏断言：下单下拉里柜/桩/`GEO-` 自动落点全为 0；整页 57 marker 仍在 `MARKER_BUDGET` 内 |
 | T2-d | ✅ | 2026-09-25 | `constants/vehicleSpec.ts` 单一文案源，页面 `[data-testid=vehicle-spec]` 实测渲染 `新石器 L4 · X3 满载续航 180 km · 30 s 快速换电 · 35 柜`；闸门：文案里不出现标称最长续航那档数字，`git diff` 不含新增库列 |
 | T2-e | ✅ | 2026-09-25 | 基准间隔具名 `TRACKING_POLL_BASE_MS = 1500`，退避封顶 30 s 未动（e2e 断言两点）。代价按 §4 原文记账：匿名路径不过限流、QPS×2，仅演示时长内可接受 |
@@ -409,16 +409,16 @@ CI 在 `93e0b6b` 三项全 success。本轮**无迁移、无 seed、无围栏几
 改成按 seed 先后**重放**；② 退化碎片守卫用 `len(ring) >= 4` 数顶点，而环是闭合存储的
 （首点在末尾重复一次）⇒ 3 顶点细条被当成 4 点放过，实测漏出一块 0.055 km² 的三角；
 改为按**去重后顶点数**判 + 最小片面积 `--min-piece-km2`（默认 0.25），并把"发布 N 片 / 丢弃 M 片"
-写进 seed 抬头。另外给 emit 补了一条 `DELETE ... ZJF-ZONE-SVC-% NOT IN (发布清单)`——
+写进 seed 抬头。另外给 emit 补了一条 `DELETE ... PARK-ZONE-SVC-% NOT IN (发布清单)`——
 只 upsert 不会收掉上一版发布过的片，那条三角在库里是 ACTIVE、会继续参与受理。
 
 ### 15.2 35 台车 + 母港 35 位 + 2 个卫星补能点
 
 | 项 | 内容 | 实测 |
 | --- | --- | --- |
-| 车队 | `geo-vehicle-count` 20 → **35** | 本机 35 台 `ZJF-AV-*` ONLINE/IDLE |
-| 母港停车位 | `zjf_standby_slots.sql` P1..P20 → **P1..P35**（一车一位，像素与经纬度成对取自同一节点） | 35 个 STANDBY 位、35 个不同坐标、**全部在服务围栏内** |
-| 卫星补能点 | 新增 `zjf_energy_sites.sql`：**E1 西南 AMCJ11（离基地 5,585 m）、E2 东北 OSM0301（3,613 m）**，每点 8 个"车位+桩"，E1 配 30 s 换电柜（`slot_count=8`） | 站点 2 · 车位 16（CHARGING_ONLY）· 桩 16 · 柜 1 ⇒ 全库桩位 22、柜 2 |
+| 车队 | `geo-vehicle-count` 20 → **35** | 本机 35 台 `PARK-AV-*` ONLINE/IDLE |
+| 母港停车位 | `park_standby_slots.sql` P1..P20 → **P1..P35**（一车一位，像素与经纬度成对取自同一节点） | 35 个 STANDBY 位、35 个不同坐标、**全部在服务围栏内** |
+| 卫星补能点 | 新增 `park_energy_sites.sql`：**E1 西南 AMCJ11（离基地 5,585 m）、E2 东北 OSM0301（3,613 m）**，每点 8 个"车位+桩"，E1 配 30 s 换电柜（`slot_count=8`） | 站点 2 · 车位 16（CHARGING_ONLY）· 桩 16 · 柜 1 ⇒ 全库桩位 22、柜 2 |
 | 容量语义 | 按**点位**计容量：`findSwapCabinet` 从"取第一条 ACTIVE 柜"改成"先用 `countActiveAtCabinet < slot_count` 筛掉满柜、再取最近"；满员时退回最近满柜**开过去排队**，不再原地不动 | 空闲车不再叠在同一个坐标 |
 | 对外文案 | `PILOT_VEHICLE_SPEC` 去掉"35 柜"（那 35 个 `FSD-SWAP-*` 只是柜的**位置**，真柜在 `t_battery_swap_cabinet`），改为 `新石器 L4 · X3 满载续航 180 km · 约 2 h 充满 · 30 s 快速换电 · 35 台 · 母港 + 2 个补能点` | v14 的规格断言同步；闸门仍禁止出现 200 km 那档 |
 
@@ -477,7 +477,7 @@ CI 在 `93e0b6b` 三项全 success。本轮**无迁移、无 seed、无围栏几
 ### 15.6 补能网络收密：柜 35 → 12（本人 2026-09-25 23:5x 裁"充电桩有些太多了"）
 
 上一轮铺完卫星点后，大屏一屏有 **43 个补能图标**（35 柜 + 8 充电站），把"车在哪"压掉了。
-按裁定收到 **12 柜 + 2 个卫星点**：新增 `zjf_retire_extra_swap_cabinets.sql`，把 23 个柜置 `INACTIVE`
+按裁定收到 **12 柜 + 2 个卫星点**：新增 `park_retire_extra_swap_cabinets.sql`，把 23 个柜置 `INACTIVE`
 （不删行 —— 与设施 v2 同一套做法，留着才能回退，历史会话外键也不悬空）。
 
 **保留哪 12 个不是我手挑**：`scripts/geo/swap_cabinet_placement.py` 的布点本身就是
@@ -609,7 +609,7 @@ PC 深色页同样只用它们做次要标注，移动端与 PC 表现一致，�
 | `32.2` | `scripts/geo/{swap_cabinet_placement,osm_to_road_graph,trip_mileage_sampler,service_area_from_snapping}.py` | 历史（各自都带日期或"拆边前"上下文；`service_area_from_snapping.py:21` 那张自校验表是 **W2-c 前图**标定，今天复现不了） |
 | `32.2` | `VehicleDetailEnrichmentServiceTest.java:98`（纬度 32.200000）、`repositioning-m-tier.md:65`（`220232.2994`） | 无关（数字撞脸） |
 | `66` | `ParkPilotProperties.java:125`、`V64:13`、`reports/amap-scope-probe.json:13` 的 `66.27` | 现行(正确)——量纲是 **OSM 提取框**不是可下单面积；`66` 裸字必须带"图框/box"限定词判别，否则 `13.66/1066/66%` 全是假阳性 |
-| `66` | `data/backup/zjf_road_network.pre-*.sql` 头部统计 | 历史备份（禁改区） |
+| `66` | `data/backup/park_road_network.pre-*.sql` 头部统计 | 历史备份（禁改区） |
 | `5.31` | `m-tier-bench.md:15` 的 std 列、`data/carla/*` 顶点、`tmp/m0/*.json` | 无关（不是 5.31 km²/单） |
 | `12,267` | `trip_mileage_sampler.py:133,137,153` | 历史（三处都明写"已被 12,998 m 实测取代"） |
 | `17.84` | `reports/scenario-bench/*.md` 共 23 处 | 历史（每份自带 `roadGraphVersion=osm-expanded-2026-09-21`，旧图 seed 头部确为 17.84，与自身 Config 自洽）；`tmp/reports_n1800_baseline_20260924/*` 同批快照不计 |
@@ -663,15 +663,15 @@ PC 深色页同样只用它们做次要标注，移动端与 PC 表现一致，�
 
 ### 13.4 验证与**未验证**
 
-- 已验：`GeofenceBreachServiceImplTest` 9/9（含新增两条回归：包络必须零异常；`RESTRICTED` 即使编码不带 `ZJF-ZONE-` 前缀也仍告警）；
+- 已验：`GeofenceBreachServiceImplTest` 9/9（含新增两条回归：包络必须零异常；`RESTRICTED` 即使编码不带 `PARK-ZONE-` 前缀也仍告警）；
   后端全量 **541 tests** 全绿；`mvn -o -fae compile spotbugs:check` 七模块 SUCCESS；`vue-tsc` 干净、build 成功、e2e **63 passed**；
   CI 在 `872f820` 三项全绿；**上线后复查**：13:00 之后生产再无新异常行，后端日志唯一一条越界是
-  `GEOFENCE_EXIT suppressed … fence=ZJF-ZONE-SVC-01`（真服务围栏、IDLE 无任务被正确抑制），
+  `GEOFENCE_EXIT suppressed … fence=PARK-ZONE-SVC-01`（真服务围栏、IDLE 无任务被正确抑制），
   `DEFAULT-BOUNDARY` 不再出现 ⇒ 修复确实生效，而不是"没触发"。
 - **未验**：异常页渲染后的中文标签**没在浏览器里看到**。本机 `/api/admin/auth/login` 返 **HTTP 500**
   （独立于本次改动的本地环境问题，未追），生产管理员口令我没有。
   静态层面已确认新标签进了构建产物（`statusMap-*.js`）、映射覆盖全部 8 类；**页面实际渲染请你登录后扫一眼**。
-- 夹具纠正：`GeofenceBreachServiceImplTest` 原用 `fenceCode="TEST-FENCE"`，而按既有 `resolveScopeCode` 推导它本来就被归成展示包络 ⇒ 改为 `ZJF-ZONE-TEST`。
+- 夹具纠正：`GeofenceBreachServiceImplTest` 原用 `fenceCode="TEST-FENCE"`，而按既有 `resolveScopeCode` 推导它本来就被归成展示包络 ⇒ 改为 `PARK-ZONE-TEST`。
 
 
 ## §14 第二批：演示可用性（本人 2026-09-25 16:00 追加四条指令）
@@ -683,10 +683,10 @@ PC 深色页同样只用它们做次要标注，移动端与 PC 表现一致，�
 
 | 指令 | 取证 | 定性 |
 | --- | --- | --- |
-| ② 桩在外面 | 服务围栏 `ZJF-ZONE-SVC-01`（60 顶点、东界 121.128887）与 41 个 ACTIVE 设施做包含判定，**MySQL `ST_Contains` 与独立射线法两套实现同结论**：35 柜里 30 在内 5 在外、6 桩里 4 在内 2 在外，7 个全挤在东界外 300–400 m 一条窄带（`FSD-SWAP-02/04/12/14/35`、`FSD-CHG-02/04`）。生产与本机逐字一致 | **真数据**，不是渲染 bug。且这 7 个的锚点节点（OSM0397/0342/0203/0399/OSMS0263）实测**都在最大强连通分量（685 节点）里** ⇒ 那片地方"250 m 内吸得到、能派单"，是围栏画小了 |
+| ② 桩在外面 | 服务围栏 `PARK-ZONE-SVC-01`（60 顶点、东界 121.128887）与 41 个 ACTIVE 设施做包含判定，**MySQL `ST_Contains` 与独立射线法两套实现同结论**：35 柜里 30 在内 5 在外、6 桩里 4 在内 2 在外，7 个全挤在东界外 300–400 m 一条窄带（`FSD-SWAP-02/04/12/14/35`、`FSD-CHG-02/04`）。生产与本机逐字一致 | **真数据**，不是渲染 bug。且这 7 个的锚点节点（OSM0397/0342/0203/0399/OSMS0263）实测**都在最大强连通分量（685 节点）里** ⇒ 那片地方"250 m 内吸得到、能派单"，是围栏画小了 |
 | ② 附带发现 | 从浏览器读**真正传给地图图层**的 props 再算：38 个标签、`swap IN 30 / swap OUT 5`、`vehicle IN 17 / vehicle OUT 3`，而 3 台越界车**叠在同一个坐标** [121.05533, 31.947486] | 与③同源，见 14.3 |
-| ③ 演示点不动 | `useDemoMode.ts` 按**编码前缀** `ZJF-PICK-/ZJF-DROP-` 分组，而 `zjf_facility_v2.sql:26-31` 把所有 `PICKUP/DROPOFF/GENERAL` 置了 INACTIVE、接口只返 ACTIVE ⇒ `pickups.length===0` → `resolveDemoRoute` 返回 null → 报错并立刻 `stopDemo()`。后端**没有**任何 demo 专用端点（`back/**/*.java` grep `demo/startDemo/DemoStation` 零命中） | 与③的另一半同源 |
-| ③ 车乱停 | `getGeoStandbySpot()` 先找 `ZJF-IDLE-01`（**它也是 GENERAL 站点，被同一条 UPDATE 顺手置灰**）→ 找不到就回退 `application.yml:146-164` 的 `parking-spots P1..P6`，那是**老示意图像素坐标**（x=80..200 / y=700..740，对现役 1600×1854 画布无意义）。`t_parking_slot` 里真车位只有 6 个 STANDBY，且**六个坐标完全相同** | 有实现但数据源被打掉；`repositioning` 那套 M 档只活在离线 `ScenarioBench`，热路径零引用 |
+| ③ 演示点不动 | `useDemoMode.ts` 按**编码前缀** `PARK-PICK-/PARK-DROP-` 分组，而 `park_facility_v2.sql:26-31` 把所有 `PICKUP/DROPOFF/GENERAL` 置了 INACTIVE、接口只返 ACTIVE ⇒ `pickups.length===0` → `resolveDemoRoute` 返回 null → 报错并立刻 `stopDemo()`。后端**没有**任何 demo 专用端点（`back/**/*.java` grep `demo/startDemo/DemoStation` 零命中） | 与③的另一半同源 |
+| ③ 车乱停 | `getGeoStandbySpot()` 先找 `PARK-IDLE-01`（**它也是 GENERAL 站点，被同一条 UPDATE 顺手置灰**）→ 找不到就回退 `application.yml:146-164` 的 `parking-spots P1..P6`，那是**老示意图像素坐标**（x=80..200 / y=700..740，对现役 1600×1854 画布无意义）。`t_parking_slot` 里真车位只有 6 个 STANDBY，且**六个坐标完全相同** | 有实现但数据源被打掉；`repositioning` 那套 M 档只活在离线 `ScenarioBench`，热路径零引用 |
 
 > 仪表在这一步错过两次，都记下来：① 拿 `t_vehicle.current_longitude` 去比经纬度围栏 ⇒ 报"24/24 台越界"，
 > 而 SIM 行那一列存的是**像素**（逐行契约 §7.5），这个数毫无意义，车辆越界只能以浏览器实测为准；
@@ -709,13 +709,13 @@ PC 深色页同样只用它们做次要标注，移动端与 PC 表现一致，�
 
 ### 14.3 ③ 空闲车回真车位 + 演示单改坐标下单
 
-- **车位 seed 扩到 20 个真位**：新增 `back/sql/seed/zjf_standby_slots.sql`（P1..P20）。选点规则写在文件头：
+- **车位 seed 扩到 20 个真位**：新增 `back/sql/seed/park_standby_slots.sql`（P1..P20）。选点规则写在文件头：
   以 `OSM0017`（现役基地锚点）为圆心，取**在最大强连通分量里**的 ACTIVE 路网节点按距离升序前 20 个，
   像素与经纬度**成对取自同一个节点**（不在脚本里重算 GCJ↔像素互转，那份实现只该有 `ParkGeoTransformService` 一处）。
   实测：20 个车位、20 个互不相同的坐标、**20/20 全部在服务围栏内**（越界 0）。
   已登记进 `verify-geo-init-paths.sh` 的 `GEO_SEEDS`（现 9 份）与 `pack-deploy-tree.sh` 的 seed 反证清单。
 - **仿真器待命点三级顺序**改为：① `ParkingFacilityService.reserveStandbySlot()` 原子占 `STANDBY` 位
-  （幂等：已经占着就续用，否则空闲态每 tick 问一次会让车在车位之间来回跳）→ ② `ZJF-IDLE-01`（若仍 ACTIVE）
+  （幂等：已经占着就续用，否则空闲态每 tick 问一次会让车在车位之间来回跳）→ ② `PARK-IDLE-01`（若仍 ACTIVE）
   → ③ yml 那组假坐标降为最后兜底。车行还不存在的首次铺队（`ensurePilotFleet`）走 `listStandbySlots()` 按序号轮转。
   释放沿用既有生命周期（`releaseByVehicle/releaseReservation`，派单时已经会调）。
 - **演示单改走 V64 坐标入口**：`useDemoMode.ts` 的取送货点改成后端自己发布的路网落点 `GEO_POINT` 的坐标
@@ -740,11 +740,11 @@ PC 深色页同样只用它们做次要标注，移动端与 PC 表现一致，�
 
 ### 14.5 ② 的处置：扩围栏东界（本人 2026-09-25 17:5x 裁"范围扩大把设施包含进来"，已落库）
 
-`zjf_service_area.sql` 抬头明写"由 `service_area_from_snapping.py` 生成…不要手改"，所以"扩东界"只能走重跑。
+`park_service_area.sql` 抬头明写"由 `service_area_from_snapping.py` 生成…不要手改"，所以"扩东界"只能走重跑。
 重跑又撞上一个工具缺陷：`load_fences()` 把所有 `UPDATE … status='DISABLED'` **全局**套用，
-于是任何排在 `zjf_service_area.sql` 之后的输入片都会被自己那条 UPDATE 误杀 ⇒ 已把它改成
+于是任何排在 `park_service_area.sql` 之后的输入片都会被自己那条 UPDATE 误杀 ⇒ 已把它改成
 **按 seed 先后顺序重放**（=MySQL 的执行语义），回归干净：默认两份 seed 仍是 1 片 / 47.16 km²。
-新增输入 `back/sql/seed/zjf_zone_east_input.sql`（东侧 121.128887–121.1345 的窄带，运行时被 UPDATE 停用、
+新增输入 `back/sql/seed/park_zone_east_input.sql`（东侧 121.128887–121.1345 的窄带，运行时被 UPDATE 停用、
 只参与生成）后实测：
 
 | 口径 | 现值 | 扩东界后 |
@@ -766,7 +766,7 @@ PC 深色页同样只用它们做次要标注，移动端与 PC 表现一致，�
 
 | # | 缺陷 | 证据 |
 | --- | --- | --- |
-| ① | `listZjfChargingSpots()` 按 `stationCode.startsWith("ZJF-CHG")` 过滤，而设施 v2 之后基地充电桩编码是 `FSD-CHG-*` ⇒ **恒返回空**，`getChargingSpot` 一路回退到 yml 那组假像素坐标 | 活库 ACTIVE 充电站编码逐条是 `FSD-CHG-01..06`；`ZJF-CHG` 前缀 0 命中 |
+| ① | `listParkChargingSpots()` 按 `stationCode.startsWith("PARK-CHG")` 过滤，而设施 v2 之后基地充电桩编码是 `FSD-CHG-*` ⇒ **恒返回空**，`getChargingSpot` 一路回退到 yml 那组假像素坐标 | 活库 ACTIVE 充电站编码逐条是 `FSD-CHG-01..06`；`PARK-CHG` 前缀 0 命中 |
 | ② | `routeToCharging()` **无条件** `releaseByVehicle` 之后才去抢桩；抢不到就置 `WAIT_CHARGING` 原地返回，而 `WAIT_CHARGING` 每 tick 只是重试抢桩、不会移动 ⇒ 车停在"决定去充电那一刻"的位置上 | `idleChargeWhenNoDemand` 开着时**全部**空闲车先进这条路径，而桩位只有 6 个（`t_charging_pile` 挂在 P1..P6 上）⇒ 一次实测 13–16 台是这个形态 |
 
 **改法**：① 改按 `stationType='CHARGING_STATION'` 判，旧前缀只留历史兜底；② 释放挪到"真抢到桩"之后，
@@ -791,7 +791,7 @@ PC 深色页同样只用它们做次要标注，移动端与 PC 表现一致，�
 | 度量 | 改前 | 改后 |
 | --- | --- | --- |
 | 本机：占到位的车 | 7/20（13 台无位） | **20/20，20 个不同坐标** |
-| 本机：停在假坐标区间的车队车 | 16 | **0**（剩下的 3 台是 `PARK-01..03`，`UNAVAILABLE/OFFLINE` 的历史夹具行，不在 ZJF 车队里） |
+| 本机：停在假坐标区间的车队车 | 16 | **0**（剩下的 3 台是 `PARK-01..03`，`UNAVAILABLE/OFFLINE` 的历史夹具行，不在 PARK 车队里） |
 | 生产（第 9 轮上线后约 3 分钟） | 6/20 | **20/20 占位、20 个不同坐标**（6 OCCUPIED + 14 RESERVED），后端 ERROR 0 行；20 台 IDLE 落在 17 个不同坐标（3 台仍在开过去的路上） |
 
 回归钉两条：抢位失败时 `t_parking_slot` 只被更新一次且充电桩一行不动；成功时才释放其它位。
@@ -807,7 +807,7 @@ PC 深色页同样只用它们做次要标注，移动端与 PC 表现一致，�
 
 **上线后在生产页复量移动端**（全新浏览器上下文，绕开 §11.2 那条 SW 尾巴）：
 `data-vehicle-markers=1`、`data-swap-markers=0`、`data-charging-markers=0`、`data-facility-points=0`，
-L0/L1/L2 与图层面板均不在 DOM 里，图上只剩三个标签：`取 FSD-HUB-01` / `送 GEO-OSM0130` / `ZJF-AV · 89%`。
+L0/L1/L2 与图层面板均不在 DOM 里，图上只剩三个标签：`取 FSD-HUB-01` / `送 GEO-OSM0130` / `PARK-AV · 89%`。
 > ⚠ 第一次量仍拿到旧壳（`swap=35`、面板在）—— 就是 §11.2 记的那条：`sw.ts` 的 `NavigationRoute`
 > 把 HTML 也放进了 precache，**老访客固定慢一次导航**。演示前务必刷两次。
 
@@ -984,7 +984,7 @@ vehicleService.occupyVehicle(...)   // @Transactional：抢不到车 ⇒ throw V
    `initializeVehiclesIfNeeded()` 并对每台车 `publishTelemetry` —— **一个被 1.5 s 轮一次的只读接口
    不该每次重铺车队并写遥测**。这里走 `buildSnapshots(List.of(vehicle))`，只构建一辆。
 
-**一条刻意的口径变宽**：整园读法只给 `ZJF-AV-*` 的 SIM 车，聚合读按 `isMonitorVehicle`
+**一条刻意的口径变宽**：整园读法只给 `PARK-AV-*` 的 SIM 车，聚合读按 `isMonitorVehicle`
 （含 `REAL-*` / `VDA5050-*`）。理由：乘客关心"派给我这单的那台车"，若哪天派的是真车，
 旧口径会让这一单永远显示"没有车"。
 
@@ -1129,7 +1129,7 @@ STANDBY 泊位坐标上**（逐台算最近泊位距离，35/35 = 0.00 px），�
 | 后端日志 | — | `11:16:45 SLOT-RECON: released 16 orphan energy slot(s)…`（与试跑预测的 16 一致） |
 | 补能位绑定 | 22 全 `OCCUPIED` | `RESERVED=16 + OCCUPIED=6`（6 个是"车上有人"的母港桩，判据②故意留下） |
 | 车队阶段 | 35/35 `WAIT_CHARGING` | **16 台 `TO_CHARGING`、6 台 `STANDBY`（插在桩上）、13 台 `WAIT_CHARGING`** |
-| 电量 | 全 ≤30%，最低 8% | 平均 37.2%，ZJF-AV-01 已从 30% 充到 **87%** |
+| 电量 | 全 ≤30%，最低 8% | 平均 37.2%，PARK-AV-01 已从 30% 充到 **87%** |
 
 剩下那 13 台 `WAIT_CHARGING` **是容量，不是缺陷**：35 台车抢 22 个桩位，多出的 13 台在待命位排队
 （`idleChargeWhenNoDemand=true` 的既有口径）。别把它当回归去"修"。
@@ -1190,7 +1190,7 @@ STANDBY 泊位坐标上**（逐台算最近泊位距离，35/35 = 0.00 px），�
 **路网节点**按距离升序前 35 个" —— 取的是"离基地最近的路"，不是"站场"。车位层画出来只是让位置可解释，
 并没有让它看起来像车场。
 
-**改法**（`back/sql/seed/zjf_standby_slots.sql`，分两段）：
+**改法**（`back/sql/seed/park_standby_slots.sql`，分两段）：
 
 - **P1..P6 一个坐标都不动**：`t_charging_pile.parking_slot_id` 指着这 6 行（母港桩 CP1..CP6），
   动一位等于搬一根桩。

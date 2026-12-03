@@ -15,10 +15,10 @@ function ok(data: unknown) {
 
 const BASE = { lng: 121.080681, lat: 31.960337 }
 const stations = [
-  { parkId: 1, stationId: 501, stationCode: 'ZJF-IDLE-01', stationName: '找家纺网基地', x: 668, y: 624, coordLng: BASE.lng, coordLat: BASE.lat, area: 'ZJF', deliveryZone: 'GEO_DELIVERY', status: 'ACTIVE' },
-  { parkId: 1, stationId: 502, stationCode: 'ZJF-CHG-01', stationName: '基地充电点', x: 668, y: 624, coordLng: BASE.lng, coordLat: BASE.lat, area: 'ZJF', deliveryZone: 'GEO_DELIVERY', status: 'ACTIVE' },
-  { parkId: 1, stationId: 503, stationCode: 'ZJF-PICK-01', stationName: '门市', x: 225, y: 694, coordLng: 121.074453, coordLat: 31.960396, area: 'ZJF', deliveryZone: 'GEO_DELIVERY', status: 'ACTIVE' },
-  { parkId: 1, stationId: 504, stationCode: 'ZJF-CHG-02', stationName: '停用充电点', x: 466, y: 149, coordLng: 121.07978, coordLat: 31.963518, area: 'ZJF', deliveryZone: 'GEO_DELIVERY', status: 'INACTIVE' },
+  { parkId: 1, stationId: 501, stationCode: 'PARK-IDLE-01', stationName: '调度基地', x: 668, y: 624, coordLng: BASE.lng, coordLat: BASE.lat, area: 'PARK', deliveryZone: 'GEO_DELIVERY', status: 'ACTIVE' },
+  { parkId: 1, stationId: 502, stationCode: 'PARK-CHG-01', stationName: '基地充电点', x: 668, y: 624, coordLng: BASE.lng, coordLat: BASE.lat, area: 'PARK', deliveryZone: 'GEO_DELIVERY', status: 'ACTIVE' },
+  { parkId: 1, stationId: 503, stationCode: 'PARK-PICK-01', stationName: '门市', x: 225, y: 694, coordLng: 121.074453, coordLat: 31.960396, area: 'PARK', deliveryZone: 'GEO_DELIVERY', status: 'ACTIVE' },
+  { parkId: 1, stationId: 504, stationCode: 'PARK-CHG-02', stationName: '停用充电点', x: 466, y: 149, coordLng: 121.07978, coordLat: 31.963518, area: 'PARK', deliveryZone: 'GEO_DELIVERY', status: 'INACTIVE' },
 ]
 
 async function seed(page: Page) {
@@ -31,9 +31,9 @@ async function seed(page: Page) {
     intervention: { pendingCount: 0, manualPendingCount: 0, openExceptionCount: 0, pendingTasks: [], manualPendingTasks: [], openExceptions: [] },
     fleetMetrics: { assignableVehicleCount: 1, pluggedStandbyCount: 0, chargingCount: 0, onlineVehicleCount: 1 },
     parkLayout: { parkId: 1, width: 1600, height: 1854, centerLng: 121.093236, centerLat: 31.937344 },
-    vehicles: [{ vehicleId: 7, vehicleCode: 'ZJF-AV-07', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE', longitude: BASE.lng, latitude: BASE.lat, batteryLevel: 90 }],
+    vehicles: [{ vehicleId: 7, vehicleCode: 'PARK-AV-07', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE', longitude: BASE.lng, latitude: BASE.lat, batteryLevel: 90 }],
   }) }))
-  await page.route(api('/admin/parks'), r => r.fulfill({ json: ok([{ parkId: 1, parkCode: 'ZJF', parkName: '叠石桥 L1', defaultPark: true }]) }))
+  await page.route(api('/admin/parks'), r => r.fulfill({ json: ok([{ parkId: 1, parkCode: 'PARK', parkName: '园区 L1', defaultPark: true }]) }))
   await page.route(api('/admin/park/metadata**'), r => r.fulfill({ json: ok({ parkId: 1, anchorLng: 121.093236, anchorLat: 31.937344, parkWidthMeters: 7957.7, parkHeightMeters: 9221.0 }) }))
   await page.route(api('/admin/park/geofences**'), r => r.fulfill({ json: ok([]) }))
   await page.route(api('/admin/park/layout**'), r => r.fulfill({ json: ok({ parkingSpots: [] }) }))

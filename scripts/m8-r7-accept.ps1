@@ -11,8 +11,8 @@ param(
     [string]$BaseUrl = $(if ($env:FSD_API_BASE) { $env:FSD_API_BASE } else { 'http://localhost:8080' }),
     [string]$Username = $(if ($env:FSD_ADMIN_USER) { $env:FSD_ADMIN_USER } else { 'admin' }),
     [string]$Password = $(if ($env:FSD_ADMIN_PASSWORD) { $env:FSD_ADMIN_PASSWORD } else { 'admin123' }),
-    [string]$PickupCode = 'ZJF-PICK-01',
-    [string]$DropoffCode = 'ZJF-DROP-01',
+    [string]$PickupCode = 'PARK-PICK-01',
+    [string]$DropoffCode = 'PARK-DROP-01',
     [int]$MinVehicles = 4,
     [int]$MinRouteVertices = 4,
     [int]$OrderPollSeconds = 90,
@@ -352,15 +352,15 @@ else {
 Write-Title 'R7-6 双地图站点分层'
 try {
     $stations = @(Invoke-FsdApi -Path '/api/admin/park/stations')
-    $zjf = @($stations | Where-Object { $_.area -eq 'ZJF' -or ($_.stationCode -like 'ZJF-*') })
-    $park = @($stations | Where-Object { $_.area -ne 'ZJF' -and ($_.stationCode -notlike 'ZJF-*') })
-    if ($zjf.Count -lt 2) {
-        Add-Result 'R7-6a' 'ZJF 短驳站点' 'FAIL' ('ZJF 站点 {0} 个' -f $zjf.Count)
+    $park = @($stations | Where-Object { $_.area -eq 'PARK' -or ($_.stationCode -like 'PARK-*') })
+    $park = @($stations | Where-Object { $_.area -ne 'PARK' -and ($_.stationCode -notlike 'PARK-*') })
+    if ($park.Count -lt 2) {
+        Add-Result 'R7-6a' 'PARK 短驳站点' 'FAIL' ('PARK 站点 {0} 个' -f $park.Count)
     }
     else {
-        Add-Result 'R7-6a' 'ZJF 短驳站点' 'PASS' ('ZJF {0} 园区 {1}' -f $zjf.Count, $park.Count)
+        Add-Result 'R7-6a' 'PARK 短驳站点' 'PASS' ('PARK {0} 园区 {1}' -f $park.Count, $park.Count)
     }
-    Add-Result 'R7-6b' '园区调度 UI' 'MANUAL' '/vehicle-tracking 默认园区调度: 无 ZJF 站点'
+    Add-Result 'R7-6b' '园区调度 UI' 'MANUAL' '/vehicle-tracking 默认园区调度: 无 PARK 站点'
 }
 catch {
     Add-Result 'R7-6' '站点分层' 'FAIL' $_.Exception.Message

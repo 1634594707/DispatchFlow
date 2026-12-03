@@ -3,7 +3,7 @@
 替代 V44 那个 17.44 km²、填充率 51%、两处凹角的假包络（它让 Tracking 初始视野取错图层、车挤成一点）。
 
 DEFAULT-BOUNDARY 是 `fence_type=BOUNDARY`、scope=L1_CANDIDATE_ENVELOPE（非派单围栏，仅展示 + 越界告警），
-改它不影响派单可派范围（派单看 ZJF-ZONE-*）。默认按 ACTIVE 节点经纬度外接框 + pad 外扩。
+改它不影响派单可派范围（派单看 PARK-ZONE-*）。默认按 ACTIVE 节点经纬度外接框 + pad 外扩。
 只打本机 fsd-mysql；utf-8 写盘避 GBK。
 """
 import argparse, math, subprocess, sys

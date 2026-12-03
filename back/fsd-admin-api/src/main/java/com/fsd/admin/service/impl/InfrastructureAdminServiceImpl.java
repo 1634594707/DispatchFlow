@@ -34,7 +34,7 @@ import com.fsd.dispatch.mapper.ParkMapper;
 import com.fsd.dispatch.mapper.ParkingSlotMapper;
 import com.fsd.dispatch.mapper.RoadNodeMapper;
 import com.fsd.dispatch.mapper.RoadSegmentMapper;
-import com.fsd.dispatch.geo.local.ZjfStationGeoAdminService;
+import com.fsd.dispatch.geo.local.ParkStationGeoAdminService;
 import com.fsd.dispatch.mapper.StationMapper;
 import java.util.List;
 import java.util.Locale;
@@ -59,7 +59,7 @@ public class InfrastructureAdminServiceImpl implements InfrastructureAdminServic
     private final RoadNodeMapper roadNodeMapper;
     private final RoadSegmentMapper roadSegmentMapper;
     private final com.fsd.dispatch.service.ParkGeofenceService parkGeofenceService;
-    private final ZjfStationGeoAdminService zjfStationGeoAdminService;
+    private final ParkStationGeoAdminService parkStationGeoAdminService;
 
     public InfrastructureAdminServiceImpl(ParkMapper parkMapper,
                                           StationMapper stationMapper,
@@ -69,7 +69,7 @@ public class InfrastructureAdminServiceImpl implements InfrastructureAdminServic
                                           RoadNodeMapper roadNodeMapper,
                                           RoadSegmentMapper roadSegmentMapper,
                                           com.fsd.dispatch.service.ParkGeofenceService parkGeofenceService,
-                                          ZjfStationGeoAdminService zjfStationGeoAdminService) {
+                                          ParkStationGeoAdminService parkStationGeoAdminService) {
         this.parkMapper = parkMapper;
         this.stationMapper = stationMapper;
         this.parkingSlotMapper = parkingSlotMapper;
@@ -78,7 +78,7 @@ public class InfrastructureAdminServiceImpl implements InfrastructureAdminServic
         this.roadNodeMapper = roadNodeMapper;
         this.roadSegmentMapper = roadSegmentMapper;
         this.parkGeofenceService = parkGeofenceService;
-        this.zjfStationGeoAdminService = zjfStationGeoAdminService;
+        this.parkStationGeoAdminService = parkStationGeoAdminService;
     }
 
     @Override
@@ -166,7 +166,7 @@ public class InfrastructureAdminServiceImpl implements InfrastructureAdminServic
         ensureUniqueStationCode(request.getParkId(), request.getStationCode(), null);
         StationEntity station = new StationEntity();
         applyStationFields(station, request);
-        zjfStationGeoAdminService.snapAndValidate(station);
+        parkStationGeoAdminService.snapAndValidate(station);
         station.setStatus(resolveStationStatus(request.getStatus(), "ACTIVE"));
         station.setDeleted(0);
         stationMapper.insert(station);
@@ -180,7 +180,7 @@ public class InfrastructureAdminServiceImpl implements InfrastructureAdminServic
         requirePark(request.getParkId());
         ensureUniqueStationCode(request.getParkId(), request.getStationCode(), stationId);
         applyStationFields(station, request);
-        zjfStationGeoAdminService.snapAndValidate(station);
+        parkStationGeoAdminService.snapAndValidate(station);
         if (request.getStatus() != null && !request.getStatus().isBlank()) {
             station.setStatus(resolveStationStatus(request.getStatus(), station.getStatus()));
         }

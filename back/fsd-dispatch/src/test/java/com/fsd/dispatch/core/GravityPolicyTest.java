@@ -11,7 +11,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * P0-3 验收闸门（面试路线图）：距离↑引力↓、供给↓压力↑（含 max 地板）、NONE 逐位回退 RULE、
+ * P0-3 验收闸门（任务路线图）：距离↑引力↓、供给↓压力↑（含 max 地板）、NONE 逐位回退 RULE、
  * 拉离惩罚与目的地引力各自真的改判。硬约束优先是构造口径：候选清单在进策略前已过滤不可达车，
  * 策略层只重排给定候选，测试以"只对给定候选排序"为契约。
  */

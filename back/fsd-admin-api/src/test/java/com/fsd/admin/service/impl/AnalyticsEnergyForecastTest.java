@@ -86,7 +86,7 @@ class AnalyticsEnergyForecastTest {
                 stationCode,
                 LocalDate.now(),
                 sampleCount,
-                "energy-demand-xgboost-zjf-chg01-20260916",
+                "energy-demand-xgboost-park-chg01-20260916",
                 generatedAt,
                 stale,
                 List.of(points));
@@ -101,10 +101,10 @@ class AnalyticsEnergyForecastTest {
     void shouldMapProfilesWithPeakAndKeepStaleFlag() {
         when(energyForecastService.isEnabled()).thenReturn(true);
         when(energyForecastService.parkHourlyProfiles(any(LocalDate.class), eq(3L))).thenReturn(List.of(
-                profile(3L, 1L, "ZJF-CHG-01", false, LocalDateTime.now().minusHours(1), 510,
+                profile(3L, 1L, "PARK-CHG-01", false, LocalDateTime.now().minusHours(1), 510,
                         point(10, "5.0", "9.0", "100.0"),
                         point(14, "8.0", "20.0", "180.0")),
-                profile(3L, 2L, "ZJF-CHG-02", true, LocalDateTime.now().minusHours(48), 120,
+                profile(3L, 2L, "PARK-CHG-02", true, LocalDateTime.now().minusHours(48), 120,
                         point(14, "1.0", "2.0", "10.0"))));
 
         AdminAnalyticsEnergyForecastResponse response = service.getEnergyForecast(null, 3L);
@@ -114,7 +114,7 @@ class AnalyticsEnergyForecastTest {
         assertTrue(response.isAnyStale(), "存在超期站点必须如实上报");
         assertEquals(2, response.getStationCount());
         assertEquals(3L, response.getParkId());
-        assertEquals("energy-demand-xgboost-zjf-chg01-20260916",
+        assertEquals("energy-demand-xgboost-park-chg01-20260916",
                 response.getStations().get(0).getModelVersion());
 
         AdminAnalyticsEnergyForecastStationItem fresh = response.getStations().get(0);

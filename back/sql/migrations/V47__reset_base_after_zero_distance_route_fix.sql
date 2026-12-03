@@ -13,4 +13,4 @@ SET `current_longitude` = 668.4370,
     `current_heading` = 74,
     `last_report_time` = NOW(),
     `updated_at` = NOW()
-WHERE `vehicle_code` LIKE 'ZJF-AV-%' AND `deleted` = 0;
+WHERE `vehicle_code` LIKE 'PARK-AV-%' AND `deleted` = 0;

@@ -490,7 +490,7 @@ const compareA = reactive({
   params: { speed: 1.0, orderInterval: 5, vehicleCount: 20 } as DigitalTwinScenarioParams,
 })
 const compareB = reactive({
-  scenario: 'TEXTILE_PEAK',
+  scenario: 'PARK_PEAK',
   params: { speed: 1.0, orderInterval: 5, vehicleCount: 20 } as DigitalTwinScenarioParams,
 })
 
@@ -524,7 +524,7 @@ const hasLayout = computed(() =>
 
 const scenarioOptions = [
   { label: '派车高峰', value: 'DISPATCH_PEAK' },
-  { label: '家纺旺季', value: 'TEXTILE_PEAK' },
+  { label: '园区旺季', value: 'PARK_PEAK' },
   { label: '充电高峰', value: 'CHARGING_SURGE' },
   { label: '异常风暴', value: 'EXCEPTION_STORM' },
 ]

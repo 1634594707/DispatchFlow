@@ -139,7 +139,7 @@ echo "        所以这里**只看 HEX 字节**，不受终端与连接字符集
 # ★ 注意：本脚本开着 pipefail，而 grep -q 命中即退出会让上游 gunzip 收到 SIGPIPE，
 #   整条管道被判为失败 → 出现「备份已损坏」的假告警。
 #   所以这里一律用 grep -c（读完整个流）或把退出码吃掉，不要用 grep -q 配管道。
-CN_HITS=$(gunzip -c "$BK" | grep -c '找家纺' || true)
+CN_HITS=$(gunzip -c "$BK" | grep -c '园区' || true)
 echo -n "  备份文件里是否含正确 UTF-8 中文: "
 if [ "${CN_HITS:-0}" -gt 0 ]; then echo "是 ✓（命中 ${CN_HITS} 处）"; else echo "否 !!（备份本身可能已损坏）"; MISMATCH=1; fi
 NAMES_LINE=$(gunzip -c "$BK" | grep -E 'SET NAMES' | head -1 || true)

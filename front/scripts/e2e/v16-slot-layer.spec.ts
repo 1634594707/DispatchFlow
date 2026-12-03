@@ -31,13 +31,13 @@ async function seed(page: Page) {
   await page.route(api('/admin/dispatch/workbench'), r => r.fulfill({ json: ok({
     intervention: { pendingCount: 0, manualPendingCount: 0, openExceptionCount: 0, pendingTasks: [], manualPendingTasks: [], openExceptions: [] },
     fleetMetrics: { assignableVehicleCount: 1, pluggedStandbyCount: 0, chargingCount: 0, onlineVehicleCount: 1 },
-    vehicles: [{ vehicleId: 7, vehicleCode: 'ZJF-AV-07', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE', longitude: BASE.lng, latitude: BASE.lat, batteryLevel: 90 }],
+    vehicles: [{ vehicleId: 7, vehicleCode: 'PARK-AV-07', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE', longitude: BASE.lng, latitude: BASE.lat, batteryLevel: 90 }],
   }) }))
-  await page.route(api('/admin/parks'), r => r.fulfill({ json: ok([{ parkId: 1, parkCode: 'ZJF', parkName: '叠石桥 L1', defaultPark: true }]) }))
+  await page.route(api('/admin/parks'), r => r.fulfill({ json: ok([{ parkId: 1, parkCode: 'PARK', parkName: '园区 L1', defaultPark: true }]) }))
   await page.route(api('/admin/park/metadata**'), r => r.fulfill({ json: ok({ parkId: 1, anchorLng: BASE.lng, anchorLat: BASE.lat, parkWidthMeters: 7957.7, parkHeightMeters: 9221.0 }) }))
   await page.route(api('/admin/park/geofences**'), r => r.fulfill({ json: ok([]) }))
   await page.route(api('/admin/park/stations**'), r => r.fulfill({ json: ok([
-    { parkId: 1, stationId: 501, stationCode: 'ZJF-IDLE-01', stationName: '基地', x: 668, y: 624, coordLng: BASE.lng, coordLat: BASE.lat, area: 'ZJF', status: 'ACTIVE' },
+    { parkId: 1, stationId: 501, stationCode: 'PARK-IDLE-01', stationName: '基地', x: 668, y: 624, coordLng: BASE.lng, coordLat: BASE.lat, area: 'PARK', status: 'ACTIVE' },
   ]) }))
 }
 
