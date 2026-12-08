@@ -155,18 +155,6 @@ public final class MapContentDigest {
         return sb.toString();
     }
 
-    private static void row(StringBuilder sb, String tag, Object... fields) {
-        sb.append(tag);
-        for (Object f : fields) {
-            sb.append(FIELD).append(f instanceof String s ? s : String.valueOf(f == null ? "" : f));
-        }
-        sb.append(LINE);
-    }
-
-    private static String str(String v) {
-        return v == null ? "" : v;
-    }
-
     /** 数值规范化：去尾随零，null 为空串。用 toPlainString 防止 1E+2 这种科学计数法进摘要。 */
     private static String num(BigDecimal v) {
         if (v == null) {
@@ -174,10 +162,6 @@ public final class MapContentDigest {
         }
         BigDecimal stripped = v.stripTrailingZeros();
         return stripped.scale() < 0 ? stripped.setScale(0).toPlainString() : stripped.toPlainString();
-    }
-
-    private static String num(Integer v) {
-        return v == null ? "" : String.valueOf(v);
     }
 
     private static String ts(LocalDateTime v) {

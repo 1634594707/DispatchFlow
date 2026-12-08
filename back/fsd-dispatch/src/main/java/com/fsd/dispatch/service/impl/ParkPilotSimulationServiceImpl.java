@@ -123,7 +123,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
      * 只有当前 tick 持有者允许从读路径回写。
      */
     private volatile boolean simulationOwner;
-    private boolean dispatchDemandActive;
+    private volatile boolean dispatchDemandActive;
 
     private List<ParkPointResponse> parkChargingSpots;
 
@@ -1208,14 +1208,6 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
                 ? 960D : parkPilotProperties.getGeo().getParkWidthMeters().doubleValue();
         double metersPerPx = widthMeters / mapWidth;
         return parkPilotProperties.getVehicleSpeedPxPerSecond().doubleValue() * metersPerPx;
-    }
-
-    private GeoPoint resolveGeo(VehicleEntity vehicle) {
-        if (vehicle.getCurrentLongitude() == null || vehicle.getCurrentLatitude() == null) {
-            return null;
-        }
-        return snapGeo(parkGeoTransformService.toGcj02(vehicle.getCurrentLongitude(), vehicle.getCurrentLatitude())
-                .orElse(null));
     }
 
     private GeoPoint deliveryEndpoint(ParkStationResponse station) {
