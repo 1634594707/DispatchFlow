@@ -1,5 +1,6 @@
 import type {
   ParkGeofence,
+  ParkOrderSnapshot,
   ParkPoint,
   ParkStation,
   ParkVehicleSnapshot,
@@ -260,13 +261,35 @@ function slotIconUrl(spot: ParkPoint): string {
   return spot.occupiedVehicleId != null ? '/icons/map-slot-occupied.svg' : '/icons/map-slot-free.svg'
 }
 
+export interface GeoPolylineOptions {
+  includeTrails?: boolean
+  includeOrderLines?: boolean
+  focusVehicleId?: number | null
+  focusOrderId?: number | null
+}
+
+/**
+ * 车辆轨迹、计划线与订单 OD 连线。
+ *
+ * <p>第二个参数同时兼容旧调用 `(vehicles, orders, options)` 与新调用
+ * `(vehicles, options)`：旧调用用于追踪页要画被追订单的起终点，新调用只关心车辆图层。
+ * 订单连线默认开启，单页不需要时显式传 `includeOrderLines: false`。
+ */
 export function buildGeoPolylines(
   vehicles: ParkVehicleSnapshot[],
-  options?: { includeTrails?: boolean; focusVehicleId?: number | null },
+  ordersOrOptions: ParkOrderSnapshot[] | GeoPolylineOptions = [],
+  maybeOptions?: GeoPolylineOptions,
 ): GeoMapPolyline[] {
+  const orders = Array.isArray(ordersOrOptions) ? ordersOrOptions : []
+  const options = Array.isArray(ordersOrOptions) ? maybeOptions : ordersOrOptions
   const lines: GeoMapPolyline[] = []
+  const focusVehicleId = options?.focusVehicleId
+  const focusOrderId = options?.focusOrderId
+  const includeOrderLines = options?.includeOrderLines ?? true
+
   vehicles.forEach((vehicle) => {
-    if (options?.focusVehicleId != null && options.focusVehicleId !== vehicle.vehicleId) return
+    const isFocused = focusVehicleId == null || focusVehicleId === vehicle.vehicleId
+    if (!isFocused) return
 
     if (shouldDrawPlannedRoute(vehicle) && vehicle.plannedRouteGeo) {
       lines.push({
@@ -300,6 +323,28 @@ export function buildGeoPolylines(
       })
     }
   })
+
+  if (includeOrderLines) {
+    orders.forEach((order) => {
+      if (focusOrderId != null && focusOrderId !== order.orderId) return
+      const pickup = order.pickupStation
+      const dropoff = order.dropoffStation
+      if (pickup?.coordLng != null && dropoff?.coordLng != null) {
+        lines.push({
+          id: `order-${order.orderId}`,
+          path: [
+            [Number(pickup.coordLng), Number(pickup.coordLat)],
+            [Number(dropoff.coordLng), Number(dropoff.coordLat)],
+          ],
+          strokeColor: orderColor(order.runtimeStage),
+          strokeWeight: 2,
+          strokeOpacity: 0.35,
+          lineDash: [4, 10],
+          zIndex: 30,
+        })
+      }
+    })
+  }
 
   return lines
 }

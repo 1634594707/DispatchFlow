@@ -234,7 +234,7 @@ test.describe('T2-b 移动端只画受理围栏', () => {
     expect(polygons.map((polygon) => polygon.id)).toEqual(['11', '12'])
     const envelope = polygons.find((polygon) => polygon.id === '12')
     expect(envelope?.lineDash).toEqual([10, 8])
-    expect(envelope?.strokeColor).toBe('#13C2C2')
+    expect(envelope?.strokeColor).toBe('#56B9C8')
   })
 
   test('移动端传前缀后只剩 1 条边界', () => {

@@ -49,7 +49,7 @@
      下面三个是深色档的原值，给"永远落在深色浮层上"的元素用。 */
   --fsd-accent-on-overlay: #56b9c8;
   --fsd-accent-strong-on-overlay: #7fd1dd;
-  --fsd-error-on-overlay: #eb7474;
+  --fsd-error-on-overlay: #f08a8a;
   --fsd-text-secondary: #a3adba;
   --fsd-text-tertiary: #7f8a98;
   --fsd-text-heading: #f5f7fa;

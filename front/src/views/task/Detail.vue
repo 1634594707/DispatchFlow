@@ -171,9 +171,9 @@
                 <a-descriptions-item label="候选漏斗" :span="2">
                   在线空闲 {{ latestDecision.funnel?.candidateTotal ?? '-' }} → 遥测新鲜
                   {{ latestDecision.funnel?.freshTelemetry ?? '-' }} → SOC 达标
-                  {{ latestDecision.funnel?.socEligible ?? '-' }} · 路网可达
-                  {{ latestDecision.funnel?.reachable ?? '-' }} · 全链路电量达标
-                  {{ latestDecision.funnel?.socChainEligible ?? '-' }}
+                  {{ latestDecision.funnel?.socEligible ?? '-' }} → 全链路达标
+                  {{ latestDecision.funnel?.socChainEligible ?? '-' }} → 可达
+                  {{ latestDecision.funnel?.reachable ?? '-' }}
                 </a-descriptions-item>
                 <a-descriptions-item label="选车耗时">
                   {{ latestDecision.durationMicros != null ? latestDecision.durationMicros + ' µs' : '-' }}
