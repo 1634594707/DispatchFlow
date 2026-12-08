@@ -48,6 +48,27 @@
         <p>加载中…</p>
       </div>
 
+      <div v-else-if="loadError" class="empty-state" role="alert">
+        <div class="empty-icon">
+          <svg
+            viewBox="0 0 24 24"
+            width="48"
+            height="48"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 8v5M12 16h.01" />
+          </svg>
+        </div>
+        <p class="empty-title">订单读取失败</p>
+        <p class="empty-hint">{{ loadError }}</p>
+        <button type="button" class="empty-cta" @click="refresh">重试</button>
+      </div>
+
       <div v-else-if="filteredOrders.length === 0" class="empty-state">
         <div class="empty-icon">
           <svg
@@ -66,9 +87,9 @@
             <path d="M9 12h6M9 16h4" />
           </svg>
         </div>
-        <p class="empty-title">暂无订单</p>
-        <p class="empty-hint">去首页下单试试吧</p>
-        <router-link to="/mobile/order" class="empty-cta">去下单</router-link>
+        <p class="empty-title">{{ total > 0 ? '当前筛选下暂无订单' : '暂无订单' }}</p>
+        <p class="empty-hint">{{ total > 0 ? '切换到「全部」查看已加载订单' : '去首页下单试试吧' }}</p>
+        <router-link v-if="total === 0" to="/mobile/order" class="empty-cta">去下单</router-link>
       </div>
 
       <div v-else class="orders-list">
@@ -116,8 +137,24 @@
             }}</span>
             <span v-if="order.weight" class="order-weight">{{ order.weight }}kg</span>
             <span v-if="order.vehicleCode" class="order-vehicle">{{ order.vehicleCode }}</span>
+            <button
+              type="button"
+              class="reuse-btn"
+              @click.stop="reuseEndpoints(order)"
+            >
+              复用取送点
+            </button>
           </div>
         </article>
+
+        <div v-if="filteredOrders.length > 0 && orders.length < total" class="load-more">
+          <button type="button" :disabled="loadingMore" @click="loadMore">
+            {{ loadingMore ? '加载中…' : `加载更多（已加载 ${orders.length}/${total}）` }}
+          </button>
+        </div>
+        <p v-else-if="filteredOrders.length > 0 && total > 0" class="list-end">
+          已显示全部 {{ total }} 条
+        </p>
       </div>
     </main>
 
@@ -129,20 +166,35 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import MobileTabBar from '@/components/mobile/MobileTabBar.vue'
-import { getParkOrders } from '@/api/park'
+import { getMyParkOrders } from '@/api/park'
 import { filterGeoDeliveryOrders } from '@/maps'
 import { parkDeliveryStageLabel as stageLabel } from '@/constants/parkDelivery'
+import { resolveMobileClientId } from '@/utils/mobileIdentity'
 import type { ParkOrderSnapshot } from '@/types/park'
 
+const PAGE_SIZE = 10
+
 const router = useRouter()
+const clientId = resolveMobileClientId()
 const orders = ref<ParkOrderSnapshot[]>([])
 const loading = ref(false)
+const loadingMore = ref(false)
+const loadError = ref('')
+const pageNo = ref(1)
+const total = ref(0)
 const activeFilter = ref<'all' | 'active' | 'completed' | 'failed'>('all')
 
-const visibleOrders = computed(() => filterGeoDeliveryOrders(orders.value))
+/** 历史接口可能返回站点已被删除的旧单：先剔除无法渲染的项，再做园区域过滤。 */
+const visibleOrders = computed(() =>
+  filterGeoDeliveryOrders(
+    orders.value.filter((order) => order.pickupStation != null && order.dropoffStation != null),
+  ),
+)
 
 const activeOrders = computed(() =>
-  visibleOrders.value.filter((o) => !['COMPLETED', 'FAILED'].includes(o.runtimeStage)),
+  visibleOrders.value.filter(
+    (o) => !['COMPLETED', 'FAILED', 'CANCELLED'].includes(o.runtimeStage),
+  ),
 )
 
 const completedOrders = computed(() =>
@@ -203,22 +255,78 @@ function goToTracking(orderId: number) {
   router.push({ path: '/mobile/order', query: { orderId: String(orderId) } })
 }
 
-async function fetchOrders() {
-  loading.value = true
+/** P2-01：复用旧单取送点。优先用真实坐标；缺坐标时退回站点 ID，由下单页再校验。 */
+function reuseEndpoints(order: ParkOrderSnapshot) {
+  const pickup = order.pickupStation
+  const dropoff = order.dropoffStation
+  const query: Record<string, string> = {}
+  // 历史可以跨园区：把原单所属园区一起带过去，否则坐标会被默认园区判成范围外。
+  if (pickup?.parkId != null) query.reuseParkId = String(pickup.parkId)
+  if (
+    pickup?.coordLng != null && pickup.coordLat != null
+    && dropoff?.coordLng != null && dropoff.coordLat != null
+  ) {
+    query.reusePickupLng = String(pickup.coordLng)
+    query.reusePickupLat = String(pickup.coordLat)
+    query.reuseDropoffLng = String(dropoff.coordLng)
+    query.reuseDropoffLat = String(dropoff.coordLat)
+  } else {
+    if (pickup) query.reusePickupStationId = String(pickup.stationId)
+    if (dropoff) query.reuseDropoffStationId = String(dropoff.stationId)
+  }
+  if (Object.keys(query).length === 0) return
+  router.push({ path: '/mobile/order', query })
+}
+
+async function fetchOrders(reset: boolean) {
+  if (reset) {
+    loading.value = true
+    loadError.value = ''
+  } else {
+    loadingMore.value = true
+  }
+  const targetPage = reset ? 1 : pageNo.value + 1
   try {
-    const response = await getParkOrders({})
-    orders.value = response.data?.items ?? []
+    const response = await getMyParkOrders({
+      clientId,
+      pageNo: targetPage,
+      pageSize: PAGE_SIZE,
+    })
+    const page = response.data
+    const records = page?.records ?? []
+    if (reset) {
+      orders.value = records
+    } else {
+      const seen = new Set(orders.value.map((order) => order.orderId))
+      orders.value = [...orders.value, ...records.filter((order) => !seen.has(order.orderId))]
+    }
+    pageNo.value = targetPage
+    total.value = page?.total ?? orders.value.length
+    loadError.value = ''
+  } catch (err) {
+    // 读取失败和空列表必须长得不一样：失败时保留重试入口，不伪装成"暂无订单"。
+    loadError.value = err instanceof Error && err.message ? err.message : '订单读取失败'
+    if (reset) {
+      orders.value = []
+      total.value = 0
+    }
   } finally {
     loading.value = false
+    loadingMore.value = false
   }
 }
 
+function loadMore() {
+  if (loadingMore.value || loading.value || orders.value.length >= total.value) return
+  void fetchOrders(false)
+}
+
 async function refresh() {
-  await fetchOrders()
+  await fetchOrders(true)
 }
 
 onMounted(() => {
-  fetchOrders()
+  void fetchOrders(true)
 })
 </script>
 
@@ -230,6 +338,7 @@ onMounted(() => {
   --mobile-text: #172027;
   --mobile-secondary: #5f6c76;
   --mobile-tertiary: #7f8a92;
+  --mobile-chip: #edf0f2;
   min-height: 100vh;
   min-height: 100dvh;
   background: var(--mobile-page);
@@ -337,7 +446,7 @@ onMounted(() => {
 .filter-count {
   padding: 1px 5px;
   border-radius: var(--fsd-radius-sm);
-  background: #edf0f2;
+  background: var(--mobile-chip);
   font-size: 10px;
   font-weight: var(--fsd-font-semibold);
 
@@ -561,6 +670,50 @@ onMounted(() => {
 .order-vehicle {
   padding: 2px 6px;
   border-radius: var(--fsd-radius-sm);
-  background: #edf0f2;
+  background: var(--mobile-chip);
+}
+
+.reuse-btn {
+  margin-left: auto;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--mobile-border);
+  border-radius: var(--fsd-radius-sm);
+  background: var(--mobile-surface);
+  color: var(--fsd-accent-strong);
+  font-size: 11px;
+  font-weight: var(--fsd-font-semibold);
+  cursor: pointer;
+}
+
+.load-more {
+  padding: var(--fsd-space-3) 0;
+
+  button {
+    width: 100%;
+    min-height: var(--fsd-touch-target-min);
+    border: 1px solid var(--mobile-border);
+    border-radius: var(--fsd-radius-sm);
+    background: var(--mobile-surface);
+    color: var(--mobile-secondary);
+    cursor: pointer;
+  }
+
+  button:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+}
+
+.list-end {
+  margin: var(--fsd-space-3) 0 0;
+  color: var(--mobile-tertiary);
+  font-size: 11px;
+  text-align: center;
+}
+
+button.empty-cta {
+  border: 0;
+  cursor: pointer;
 }
 </style>

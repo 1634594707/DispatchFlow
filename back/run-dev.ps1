@@ -10,10 +10,10 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 function Apply-Migration {
-    param([string]$FileName)
-    $localPath = Join-Path $PSScriptRoot "sql\migrations\$FileName"
-    if (-not (Test-Path $localPath)) { return }
-    docker cp $localPath "fsd-mysql:/tmp/$FileName" 2>$null
+    param([string]$FilePath)
+    if (-not (Test-Path $FilePath)) { return }
+    $FileName = Split-Path $FilePath -Leaf
+    docker cp $FilePath "fsd-mysql:/tmp/$FileName" 2>$null
     if ($LASTEXITCODE -eq 0) {
         docker exec fsd-mysql sh -c "mysql -uroot -proot --default-character-set=utf8mb4 fsd_core < /tmp/$FileName" 2>$null
         if ($LASTEXITCODE -eq 0) {
@@ -22,7 +22,7 @@ function Apply-Migration {
     }
 }
 
-Write-Host "Applying legacy SQL migrations if MySQL container is running..." -ForegroundColor Cyan
+Write-Host "Applying pre-Flyway bootstrap SQL if MySQL container is running..." -ForegroundColor Cyan
 Write-Host "  (V21+ managed by Flyway on startup — skipped here)" -ForegroundColor DarkGray
 $mysqlRunning = docker ps --filter "name=fsd-mysql" --format "{{.Names}}" 2>$null
 if ($mysqlRunning -eq "fsd-mysql") {
@@ -30,7 +30,11 @@ if ($mysqlRunning -eq "fsd-mysql") {
         if ($_.Name -match '^V(\d+)__' -and [int]$Matches[1] -ge 21) {
             return
         }
-        Apply-Migration $_.Name
+        Apply-Migration $_.FullName
+    }
+    # V13b/V20b 不是合法 Flyway 迁移，归档在 legacy/；旧初始化脚本在 Flyway 之前手动执行。
+    Get-ChildItem (Join-Path $PSScriptRoot "sql\legacy\V*.sql") -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object {
+        Apply-Migration $_.FullName
     }
 } else {
     Write-Host "  fsd-mysql not running — skip migrations (start docker compose first if needed)" -ForegroundColor Yellow

@@ -68,8 +68,10 @@ const emit = defineEmits<{
   min-width: 0;
   flex-direction: column;
   gap: var(--fsd-space-3);
-  padding: 0 0 var(--fsd-space-3);
-  border-bottom: 1px solid var(--fsd-border);
+  padding: var(--fsd-space-3) var(--fsd-space-4);
+  border: 1px solid var(--fsd-border);
+  border-radius: var(--fsd-radius-md);
+  background: var(--fsd-surface-workspace);
 }
 
 .query-toolbar-main {

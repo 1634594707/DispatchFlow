@@ -49,7 +49,7 @@
           <a-input
             v-model:value="form.totpCode"
             size="large"
-            maxlength="6"
+            :maxlength="6"
             placeholder="Authenticator 验证码"
           />
         </a-form-item>

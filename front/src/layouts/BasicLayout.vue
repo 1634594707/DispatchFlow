@@ -1,5 +1,5 @@
 <template>
-  <a-layout class="fsd-layout">
+  <a-layout class="fsd-layout" :style="{ '--fsd-sider-offset': `${siderOffset}px` }">
     <!-- Desktop/Tablet: Fixed Sidebar -->
     <a-layout-sider
       v-if="!resp.isPhone.value"
@@ -82,7 +82,7 @@
             :options="parkScope.parkOptions"
             placeholder="全部园区"
             allow-clear
-            style="width: 168px; margin-right: 8px"
+            style="width: 148px; margin-right: 8px"
             :loading="parkScope.loading"
             @change="onParkScopeChange"
           />
@@ -186,7 +186,7 @@
             v-if="!resp.isPhone.value"
             trigger="click"
             placement="bottomRight"
-            @openChange="handleNotificationOpen"
+            @open-change="handleNotificationOpen"
           >
             <template #content>
               <NotificationPanel
@@ -290,6 +290,7 @@
 
     <!-- Modals & Overlays -->
     <CommandPalette
+      v-if="paletteMounted"
       :visible="commandPalette.visible.value"
       :keyword="commandPalette.keyword.value"
       :loading="commandPalette.loading.value"
@@ -301,7 +302,7 @@
       @search="commandPalette.runSearch()"
       @run="onPaletteRun"
     />
-    <DispatchAssistantDrawer v-model:open="assistantOpen" />
+    <DispatchAssistantDrawer v-if="assistantMounted" v-model:open="assistantOpen" />
 
     <!-- Mobile notification drawer -->
     <a-drawer
@@ -313,7 +314,7 @@
       title="通知中心"
       class="fsd-mobile-notify-drawer"
       @close="mobileNotifyOpen = false"
-      @afterOpenChange="
+      @after-open-change="
         (open: boolean) => {
           if (open) handleNotificationOpen(true)
         }
@@ -392,15 +393,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
+import type { MenuInfo } from 'ant-design-vue/es/menu/src/interface'
 import { useRouter, useRoute } from 'vue-router'
-import dayjs from 'dayjs'
-import relativeTime from 'dayjs/plugin/relativeTime'
-import 'dayjs/locale/zh-cn'
 import type { ExceptionAdminListItem } from '@/types/exception'
-
-dayjs.extend(relativeTime)
-dayjs.locale('zh-cn')
 import {
   MenuFoldOutlined,
   MenuUnfoldOutlined,
@@ -417,16 +413,10 @@ import {
   DashboardOutlined,
   FileTextOutlined,
   CarOutlined,
-  AlertOutlined,
-  ToolOutlined,
   BarChartOutlined,
-  SettingOutlined,
 } from '@ant-design/icons-vue'
 import UserAvatar from '@/components/brand/UserAvatar.vue'
-import CommandPalette from '@/components/command/CommandPalette.vue'
-import DispatchAssistantDrawer from '@/components/assistant/DispatchAssistantDrawer.vue'
 import ApiErrorBadge from '@/components/error/ApiErrorBadge.vue'
-import NotificationPanel from '@/components/layout/NotificationPanel.vue'
 import SidebarContent from '@/components/layout/SidebarContent.vue'
 import BackToTop from '@/components/common/BackToTop.vue'
 import { useCommandPalette, type CommandPaletteItem } from '@/composables/useCommandPalette'
@@ -439,7 +429,16 @@ import { useAuthStore } from '@/stores/auth'
 import { useRealtimeStore } from '@/stores/realtime'
 import { useAlertStore } from '@/stores/alert'
 import { ADMIN_AUTH_ENABLED } from '@/config'
-import { BREADCRUMB_PATH_MAP, NAV_PATH_MAP, resolveMenuKeyFromPath } from '@/config/navigation'
+import { BREADCRUMB_PATH_MAP } from '@/config/navigation'
+
+// 首屏用不到的浮层改为异步组件，避免其依赖的 select/modal/drawer/input 进入入口块
+const CommandPalette = defineAsyncComponent(() => import('@/components/command/CommandPalette.vue'))
+const DispatchAssistantDrawer = defineAsyncComponent(
+  () => import('@/components/assistant/DispatchAssistantDrawer.vue'),
+)
+const NotificationPanel = defineAsyncComponent(
+  () => import('@/components/layout/NotificationPanel.vue'),
+)
 
 const router = useRouter()
 const route = useRoute()
@@ -456,10 +455,32 @@ const resp = useResponsive()
 const assistantOpen = ref(false)
 const paletteItems = computed(() => commandPalette.buildItems())
 
+// 首次打开后才挂载，之后保持挂载以保留关闭动画与内部状态
+const paletteMounted = ref(false)
+const assistantMounted = ref(false)
+watch(
+  () => commandPalette.visible.value,
+  (v) => {
+    if (v) paletteMounted.value = true
+  },
+  { immediate: true },
+)
+watch(
+  assistantOpen,
+  (v) => {
+    if (v) assistantMounted.value = true
+  },
+  { immediate: true },
+)
+
 // ── 实时连接状态完整可视化（路线图 4.3） ─────────────────
+// 响应式时钟：否则"xx 秒前"只在下一次事件到达时才会刷新
+const nowTick = ref(Date.now())
+let nowTickTimer: ReturnType<typeof setInterval> | undefined
+
 function realtimeTimeLabel(iso: string | null): string {
   if (!iso) return '--'
-  const seconds = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000))
+  const seconds = Math.max(0, Math.round((nowTick.value - new Date(iso).getTime()) / 1000))
   if (seconds < 60) return `${seconds}s 前`
   if (seconds < 3600) return `${Math.round(seconds / 60)}m 前`
   return new Date(iso).toLocaleTimeString('zh-CN', { hour12: false })
@@ -501,6 +522,11 @@ const sidebarCollapsed = computed({
 })
 
 const sidebarWidth = computed(() => (resp.isTablet.value ? 64 : 208))
+/** 顶栏/内容区左偏移必须跟随侧边栏实际宽度（平板自动收起时是 64），不能在 CSS 里写死 208。 */
+const siderOffset = computed(() => {
+  if (resp.isPhone.value) return 0
+  return sidebarCollapsed.value ? 64 : sidebarWidth.value
+})
 
 // ── Page title for mobile header ─────────────────────────
 const pageTitle = computed(() => {
@@ -603,10 +629,8 @@ async function handleNotificationOpen(open: boolean) {
 }
 
 function goException(item: ExceptionAdminListItem) {
-  if (item.taskId) {
-    router.push(`/tasks/${item.taskId}`)
-    return
-  }
+  // P0-03：通知面板与工作台必须落到同一条异常记录；交给异常中心按 exceptionId 定位，
+  // 不再因为有关联任务就改跳任务详情（那是另一条信息路径，打开的并不是这条异常）。
   router.push({ path: '/exceptions', query: { status: 'OPEN', exceptionId: String(item.id) } })
 }
 
@@ -614,7 +638,8 @@ function toggleCollapsed() {
   collapsed.value = !collapsed.value
 }
 
-function handleMobileAction({ key }: { key: string }) {
+function handleMobileAction(info: MenuInfo) {
+  const key = String(info.key)
   switch (key) {
     case 'park':
       mobileParkOpen.value = true
@@ -654,7 +679,8 @@ async function refreshScopedData() {
   await dashboardStore.fetchSummary()
 }
 
-async function handleUserMenu({ key }: { key: string }) {
+async function handleUserMenu(info: MenuInfo) {
+  const key = String(info.key)
   if (key === 'profile') {
     router.push('/profile')
     return
@@ -692,9 +718,13 @@ onMounted(() => {
   parkScope.loadParks()
   refreshBadgeCounts()
   realtimeStore.start()
+  nowTickTimer = setInterval(() => {
+    nowTick.value = Date.now()
+  }, 1000)
 })
 
 onUnmounted(() => {
+  if (nowTickTimer) clearInterval(nowTickTimer)
   // 阶段八 8.2：使用 destroy() 进行最终清理，防止组件卸载后残留事件监听
   realtimeStore.destroy()
 })
@@ -718,7 +748,7 @@ onUnmounted(() => {
   left: 0;
   top: 0;
   bottom: 0;
-  z-index: var(--fsd-z-sticky);
+  z-index: var(--fsd-z-layout);
   overflow: hidden;
 
   :deep(.ant-layout-sider-children) {
@@ -761,7 +791,7 @@ onUnmounted(() => {
   position: sticky;
   top: 0;
   z-index: 9;
-  margin-left: 208px;
+  margin-left: var(--fsd-sider-offset, 208px);
   height: 64px;
   padding: 0 24px;
   display: flex;
@@ -802,6 +832,7 @@ onUnmounted(() => {
 
     :deep(ol) {
       flex-wrap: nowrap;
+      white-space: nowrap;
     }
 
     :deep(li:last-child) {
@@ -946,7 +977,7 @@ onUnmounted(() => {
 
 /* ── Content area ───────────────────────────────────────── */
 .fsd-content {
-  margin-left: 208px;
+  margin-left: var(--fsd-sider-offset, 208px);
   min-height: calc(100vh - 64px);
   min-height: calc(100dvh - 64px);
   padding: var(--fsd-space-6);
@@ -972,11 +1003,6 @@ onUnmounted(() => {
   }
 }
 
-/* Sidebar collapsed state */
-:deep(.ant-layout-sider-collapsed) ~ .fsd-main-area .fsd-header,
-:deep(.ant-layout-sider-collapsed) ~ .fsd-main-area .fsd-content {
-  margin-left: 64px;
-}
 
 /* ── Bottom Navigation ──────────────────────────────────── */
 .fsd-bottom-nav {
@@ -984,7 +1010,7 @@ onUnmounted(() => {
   bottom: 0;
   left: 0;
   right: 0;
-  z-index: var(--fsd-z-sticky);
+  z-index: var(--fsd-z-layout);
   display: flex;
   justify-content: space-around;
   align-items: center;
@@ -1064,15 +1090,44 @@ onUnmounted(() => {
   }
 
   .realtime-degraded-tag {
-    font-size: 12px;
-    padding: 0 4px;
-    border-radius: 2px;
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
     color: var(--fsd-warning);
-    border: 1px solid var(--fsd-warning);
+    background: var(--fsd-warning-bg);
   }
 
-  @media (max-width: 768px) {
+  @media (max-width: 1279px) {
     .realtime-time {
+      display: none;
+    }
+  }
+}
+
+/* 1024–1279：顶栏收紧，保证头像与通知不被挤出视口 */
+@media (max-width: 1279px) {
+  .fsd-header {
+    .user-name {
+      display: none;
+    }
+
+    .header-breadcrumb {
+      display: none;
+    }
+
+    .command-trigger {
+      width: 180px;
+    }
+
+    .command-trigger-kbd {
       display: none;
     }
   }
@@ -1084,7 +1139,7 @@ onUnmounted(() => {
   border-radius: var(--fsd-radius-full);
   background: var(--fsd-text-tertiary);
   display: inline-block;
-  margin-right: 8px;
+  flex: none;
 
   &.online {
     background: var(--fsd-success);
@@ -1129,16 +1184,6 @@ onUnmounted(() => {
 }
 
 /* ── Transitions ────────────────────────────────────────── */
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity var(--fsd-transition-base);
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-
 .page-fade-enter-active {
   transition: opacity var(--fsd-transition-slow);
 }
@@ -1153,11 +1198,6 @@ onUnmounted(() => {
 
 .page-fade-leave-to {
   opacity: 0;
-}
-
-/* ── Responsive: Tablet ─────────────────────────────────── */
-@media (max-width: 991px) {
-  /* SidebarContent handles its own responsive sizing */
 }
 
 /* ── Responsive: Phone ──────────────────────────────────── */

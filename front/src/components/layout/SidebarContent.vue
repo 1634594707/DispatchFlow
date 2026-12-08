@@ -14,7 +14,7 @@
     </div>
 
     <!-- ════ Navigation ════ -->
-    <nav class="sidebar-nav" v-if="visibleNavItems.length > 0">
+    <nav v-if="visibleNavItems.length > 0" class="sidebar-nav">
       <template v-for="item in visibleNavItems" :key="item.key">
         <!-- ── Leaf Item (no children: 调度工作台 / 数字孪生) ── -->
         <button
@@ -354,7 +354,7 @@ watch(
   padding: 8px 10px;
 
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.06) transparent;
+  scrollbar-color: var(--fsd-border-split) transparent;
 
   &::-webkit-scrollbar {
     width: 4px;
@@ -363,10 +363,10 @@ watch(
     background: transparent;
   }
   &::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--fsd-border-split);
     border-radius: 2px;
     &:hover {
-      background: rgba(255, 255, 255, 0.12);
+      background: var(--fsd-border-active);
     }
   }
 }
@@ -377,15 +377,16 @@ watch(
   align-items: center;
   width: 100%;
   gap: 12px;
-  padding: 10px 10px;
-  margin-top: 6px;
+  padding: 8px 10px;
+  margin-top: var(--fsd-space-3);
   border: none;
   border-radius: var(--fsd-radius);
   background: transparent;
-  color: var(--fsd-text-secondary);
+  color: var(--fsd-text-tertiary);
   font-family: var(--fsd-font-sans);
-  font-size: var(--fsd-text-sm);
+  font-size: var(--fsd-text-xs);
   font-weight: var(--fsd-font-semibold);
+  letter-spacing: var(--fsd-tracking-wide);
   cursor: pointer;
   user-select: none;
   text-align: left;
@@ -439,8 +440,18 @@ watch(
 .nav-group-items {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: 2px 0;
+  gap: 2px;
+  margin-left: 19px;
+  padding: 2px 0 2px 0;
+  border-left: 1px solid var(--fsd-border-split);
+
+  .nav-item {
+    min-height: 36px;
+  }
+
+  .nav-item__label--child {
+    padding-left: 14px;
+  }
 }
 
 /* ── Nav Item (Shared) ───────────────────────────────────── */

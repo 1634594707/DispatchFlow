@@ -6,6 +6,8 @@ import com.fsd.dispatch.entity.DispatchTaskEntity;
 import com.fsd.dispatch.mapper.DispatchTaskMapper;
 import com.fsd.dispatch.service.DispatchExceptionService;
 import com.fsd.dispatch.infra.DispatchLockService;
+import com.fsd.dispatch.infra.DistributedJobLock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.slf4j.Logger;
@@ -30,6 +32,11 @@ public class TaskTimeoutScheduler {
     private final DispatchTaskMapper dispatchTaskMapper;
     private final DispatchExceptionService dispatchExceptionService;
     private final DispatchLockService dispatchLockService;
+    /** P2-02：多实例下同一轮超时扫描只让一个实例执行。 */
+    private final DistributedJobLock jobLock;
+
+    private static final String TIMEOUT_SCAN_JOB = "task-timeout-scan";
+    private static final Duration TIMEOUT_SCAN_LEASE = Duration.ofMinutes(5);
 
     /** 任务超时阈值（分钟），默认 30 分钟。 */
     @Value("${fsd.automation.task-timeout-minutes:30}")
@@ -37,10 +44,12 @@ public class TaskTimeoutScheduler {
 
     public TaskTimeoutScheduler(DispatchTaskMapper dispatchTaskMapper,
                                 DispatchExceptionService dispatchExceptionService,
-                                DispatchLockService dispatchLockService) {
+                                DispatchLockService dispatchLockService,
+                                DistributedJobLock jobLock) {
         this.dispatchTaskMapper = dispatchTaskMapper;
         this.dispatchExceptionService = dispatchExceptionService;
         this.dispatchLockService = dispatchLockService;
+        this.jobLock = jobLock;
     }
 
     /**
@@ -48,21 +57,29 @@ public class TaskTimeoutScheduler {
      */
     @Scheduled(fixedDelayString = "${fsd.automation.task-timeout-check-ms:600000}")
     public void timeoutStaleTasks() {
-        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(timeoutMinutes);
-        List<DispatchTaskEntity> staleTasks = dispatchTaskMapper.selectList(
-                new LambdaQueryWrapper<DispatchTaskEntity>()
-                        .in(DispatchTaskEntity::getStatus,
-                                DispatchTaskStatus.PENDING.name(),
-                                DispatchTaskStatus.MANUAL_PENDING.name())
-                        .eq(DispatchTaskEntity::getDeleted, 0)
-                        .lt(DispatchTaskEntity::getCreatedAt, cutoff));
-        if (staleTasks.isEmpty()) {
+        String token = jobLock.tryAcquire(TIMEOUT_SCAN_JOB, TIMEOUT_SCAN_LEASE);
+        if (token == null) {
             return;
         }
-        log.warn("TaskTimeout: found {} stale task(s) older than {} minutes, marking TIMEOUT",
-                staleTasks.size(), timeoutMinutes);
-        for (DispatchTaskEntity task : staleTasks) {
-            timeoutTask(task);
+        try {
+            LocalDateTime cutoff = LocalDateTime.now().minusMinutes(timeoutMinutes);
+            List<DispatchTaskEntity> staleTasks = dispatchTaskMapper.selectList(
+                    new LambdaQueryWrapper<DispatchTaskEntity>()
+                            .in(DispatchTaskEntity::getStatus,
+                                    DispatchTaskStatus.PENDING.name(),
+                                    DispatchTaskStatus.MANUAL_PENDING.name())
+                            .eq(DispatchTaskEntity::getDeleted, 0)
+                            .lt(DispatchTaskEntity::getCreatedAt, cutoff));
+            if (staleTasks.isEmpty()) {
+                return;
+            }
+            log.warn("TaskTimeout: found {} stale task(s) older than {} minutes, marking TIMEOUT",
+                    staleTasks.size(), timeoutMinutes);
+            for (DispatchTaskEntity task : staleTasks) {
+                timeoutTask(task);
+            }
+        } finally {
+            jobLock.release(TIMEOUT_SCAN_JOB, token);
         }
     }
 

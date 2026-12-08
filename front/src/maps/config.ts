@@ -1,5 +1,6 @@
 import type { MapProviderId } from './types'
 import { defaultMapCenter } from './parkGeo'
+import { readRuntimeConfigValue } from '@/config/runtime'
 
 function parseCenter(raw?: string): [number, number] {
   if (!raw) return defaultMapCenter()
@@ -10,19 +11,10 @@ function parseCenter(raw?: string): [number, number] {
   return [parts[0], parts[1]]
 }
 
-function readConfigValue(key: keyof ImportMetaEnv): string {
-  const runtimeValue = window.__DISPATCHFLOW_RUNTIME_CONFIG__?.[key as keyof DispatchFlowRuntimeConfig]
-  if (typeof runtimeValue === 'string' && runtimeValue.trim()) {
-    return runtimeValue.trim()
-  }
-  const envValue = import.meta.env[key]
-  return typeof envValue === 'string' ? envValue.trim() : ''
-}
-
 export function getMapConfig() {
-  const configuredProvider = readConfigValue('VITE_MAP_PROVIDER').toUpperCase()
-  const amapKey = readConfigValue('VITE_AMAP_KEY')
-  const amapSecurityCode = readConfigValue('VITE_AMAP_SECURITY_CODE')
+  const configuredProvider = readRuntimeConfigValue('VITE_MAP_PROVIDER').toUpperCase()
+  const amapKey = readRuntimeConfigValue('VITE_AMAP_KEY')
+  const amapSecurityCode = readRuntimeConfigValue('VITE_AMAP_SECURITY_CODE')
   // AMap is opt-in when no provider or keys are supplied. This keeps the
   // local-graph/park-diagram fallback healthy instead of showing a false outage.
   const provider = (configuredProvider || (amapKey && amapSecurityCode ? 'AMAP' : 'PARK_DIAGRAM')) as MapProviderId
@@ -30,8 +22,8 @@ export function getMapConfig() {
     provider,
     amapKey,
     amapSecurityCode,
-    defaultCenter: parseCenter(readConfigValue('VITE_AMAP_DEFAULT_CENTER') || undefined),
-    defaultZoom: Number(readConfigValue('VITE_AMAP_DEFAULT_ZOOM') || 15),
+    defaultCenter: parseCenter(readRuntimeConfigValue('VITE_AMAP_DEFAULT_CENTER') || undefined),
+    defaultZoom: Number(readRuntimeConfigValue('VITE_AMAP_DEFAULT_ZOOM') || 15),
   }
 }
 

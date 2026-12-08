@@ -2,16 +2,14 @@
 # 使用方式：
 #   1. 把改动文件同步到 /opt/dispatchflow（sftp，本目录不是 git 仓库）
 #   2. 在服务器 .env 填实际值（.env 由 .env.production 派生，但只做「键的并集」，绝不覆盖）
-#   3. 申请 SSL 证书到 /etc/letsencrypt/live/aplicity.online/
+#   3. 申请 SSL 证书到 /etc/letsencrypt/live/dispatchflow.example.com/
 #   4. docker compose -f docker-compose.prod.yml up -d
 #
 # 变量命名约定：新键用 RABBITMQ_USERNAME / RABBITMQ_PASSWORD，
 # 用 ${NEW:-${OLD}} 回退兼容存量服务器 .env 里的 RABBITMQ_USER / RABBITMQ_PASS。
 #
-# 域名（宿主机 Nginx 按域名分发，实际生效值）：
-#   www.aplicity.online / app.aplicity.online -> 127.0.0.1:8081 (fsd-frontend)
-#   code.aplicity.online                      -> 已下线（2026-09-22 按指令移除 codefolio 与其数据卷，返回 410）
-#   （不存在 admin.aplicity.online；早期文档写 admin 的一律按 app 理解）
+# 域名（宿主机 Nginx 按域名分发，部署时替换为实际值）：
+#   www.dispatchflow.example.com / app.dispatchflow.example.com -> 127.0.0.1:8081 (fsd-frontend)
 # Cloudflare 配置：
 #   SSL/TLS 模式设为 Full (strict)
 
@@ -32,8 +30,8 @@ services:
       - --collation-server=utf8mb4_general_ci
     volumes:
       - mysql-data:/var/lib/mysql
-      - ./back/sql/init:/docker-entrypoint-initdb.d:ro
-      - ./back/sql/migrations:/migrations:ro
+      # P0-01：空库只跑一份结构基线；旧 V01–V20 初始化脚本已移出空库路径。
+      - ./back/sql/baseline:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${MYSQL_ROOT_PASSWORD}"]
       interval: 10s
@@ -50,6 +48,30 @@ services:
           cpus: "1.0"
         reservations:
           memory: 512M
+
+  # 空库数据装载（P0-02）：基础账号/园区/路网。只在空库执行，已有园区数据会跳过。
+  # 生产不装 demo-business；首次登录后请立即修改默认管理员口令。
+  seed:
+    image: mysql:8.4
+    container_name: fsd-seed
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: fsd_core
+      DB_USERNAME: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      ALLOW_NO_HISTORY: "1"
+      LOAD_DEMO_DATA: "0"
+      PACK_UPDATE: ${PACK_UPDATE:-0}
+    volumes:
+      - ./deploy/data-packs:/packs:ro
+    command: ["bash", "/packs/load-all.sh"]
+    networks:
+      - fsd-network
+    restart: "no"
 
   redis:
     image: redis:7.4
@@ -113,6 +135,8 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      seed:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       rabbitmq:
@@ -199,7 +223,7 @@ services:
 
   # ==================== 前端 (Nginx + SPA，HTTP-only) ====================
   # SSL 由宿主机 Nginx 统一终止，本容器仅监听 80 端口
-  # 宿主机 Nginx 按域名分发：www/app.aplicity.online → 127.0.0.1:8081
+  # 宿主机 Nginx 按域名分发：www/app.<实际域名> → 127.0.0.1:8081
 
   frontend:
     build:

@@ -32,7 +32,6 @@ public final class ParkRoadGraph {
 
     private final Map<String, NodeView> nodes;
     private final Map<String, List<String>> adjacency;
-    private final Map<String, Double> edgeCostMultiplier;
     /**
      * 每条有向边的 GCJ-02 形状点链（含两端节点），键 {@code from>to}。
      *
@@ -43,6 +42,7 @@ public final class ParkRoadGraph {
      * <p>只可能有值的路径是 {@link #fromDatabase}；YAML 图没有边几何，那里拿到的是空表。
      */
     private final Map<String, List<double[]>> edgeGeometries;
+    private final Map<String, Double> edgeCosts;
     /** 懒算缓存，见 {@link #reverseAdjacency()}；除首次构造外只读。 */
     private volatile Map<String, List<String>> reverseAdjacency;
 
@@ -58,8 +58,17 @@ public final class ParkRoadGraph {
                           Map<String, List<double[]>> edgeGeometries) {
         this.nodes = nodes;
         this.adjacency = adjacency;
-        this.edgeCostMultiplier = edgeCostMultiplier;
         this.edgeGeometries = edgeGeometries;
+        Map<String, Double> costs = new HashMap<>();
+        adjacency.forEach((from, tos) -> {
+            for (String to : tos) {
+                String key = edgeKey(from, to);
+                double meters = roadLength(nodes.get(from), nodes.get(to),
+                        edgeGeometries.getOrDefault(key, List.of()));
+                costs.put(key, meters * edgeCostMultiplier.getOrDefault(key, 1D));
+            }
+        });
+        this.edgeCosts = Map.copyOf(costs);
     }
 
     public static String edgeKey(String from, String to) {
@@ -126,15 +135,23 @@ public final class ParkRoadGraph {
     }
 
     public double edgeCost(String from, String to) {
-        NodeView fromNode = node(from);
-        NodeView toNode = node(to);
-        if (fromNode == null || toNode == null) {
-            return Double.MAX_VALUE;
+        return edgeCosts.getOrDefault(edgeKey(from, to), Double.MAX_VALUE);
+    }
+
+    private static double roadLength(NodeView from, NodeView to, List<double[]> shape) {
+        if (shape.isEmpty() || from.coordLng() == null || from.coordLat() == null
+                || to.coordLng() == null || to.coordLat() == null) {
+            return from.distanceMetersTo(to);
         }
-        // Phase 4：edgeCost 返回真实距离（米）。有 GPS 用 haversine；没有则按 V38 的两轴系数把
-        // 示意 px 换算成米（见 METRES_PER_PX_X/Y），所以单位始终是米，不再是"有/没有 GPS 两种单位"。
-        double base = fromNode.distanceMetersTo(toNode);
-        return base * edgeCostMultiplier.getOrDefault(directedKey(from, to), 1.0);
+        double lng = from.coordLng().doubleValue();
+        double lat = from.coordLat().doubleValue();
+        double meters = 0D;
+        for (double[] point : shape) {
+            meters += haversineMeters(lng, lat, point[0], point[1]);
+            lng = point[0];
+            lat = point[1];
+        }
+        return meters + haversineMeters(lng, lat, to.coordLng().doubleValue(), to.coordLat().doubleValue());
     }
 
     public static ParkRoadGraph fromDatabase(List<RoadNodeEntity> dbNodes, List<RoadSegmentEntity> dbSegments) {
@@ -318,11 +335,7 @@ public final class ParkRoadGraph {
         if (from == null || to == null) {
             return;
         }
-        multipliers.put(directedKey(from, to), value);
-    }
-
-    private static String directedKey(String from, String to) {
-        return from + ">" + to;
+        multipliers.put(edgeKey(from, to), value);
     }
 
     private static void link(Map<String, List<String>> adjacency, String from, String to) {
@@ -410,12 +423,16 @@ public final class ParkRoadGraph {
      * 此处独立实现以避免 road 包对 geo 包的耦合依赖。
      */
     static double haversineMeters(BigDecimal lng1, BigDecimal lat1, BigDecimal lng2, BigDecimal lat2) {
-        double lat1r = Math.toRadians(lat1.doubleValue());
-        double lat2r = Math.toRadians(lat2.doubleValue());
+        return haversineMeters(lng1.doubleValue(), lat1.doubleValue(), lng2.doubleValue(), lat2.doubleValue());
+    }
+
+    private static double haversineMeters(double lng1, double lat1, double lng2, double lat2) {
+        double lat1r = Math.toRadians(lat1);
+        double lat2r = Math.toRadians(lat2);
         double dLat = lat2r - lat1r;
-        double dLng = Math.toRadians(lng2.doubleValue() - lng1.doubleValue());
+        double dLng = Math.toRadians(lng2 - lng1);
         double h = Math.sin(dLat / 2) * Math.sin(dLat / 2)
                 + Math.cos(lat1r) * Math.cos(lat2r) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
-        return 2 * 6_371_000D * Math.asin(Math.sqrt(h));
+        return 2 * 6_371_000D * Math.asin(Math.sqrt(Math.min(1D, h)));
     }
 }

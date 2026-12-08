@@ -221,23 +221,23 @@ watch(
 .reject-note {
   margin-bottom: 16px;
   padding: 8px 10px;
-  border: 1px solid #ffccc7;
-  border-left: 3px solid #cf1322;
+  border: 1px solid color-mix(in srgb, var(--fsd-error) 30%, transparent);
+  border-left: 3px solid var(--fsd-error);
   border-radius: 4px;
-  background: #fff2f0;
+  background: var(--fsd-error-bg);
 }
 .reject-note strong {
-  color: #cf1322;
+  color: var(--fsd-error);
   font-size: 13px;
 }
 .reject-note div {
   margin-top: 2px;
-  color: rgb(0 0 0 / 65%);
+  color: var(--fsd-text-secondary);
   font-size: 12px;
   word-break: break-all;
 }
 .reject-note em {
-  color: rgb(0 0 0 / 45%);
+  color: var(--fsd-text-tertiary);
   font-size: 11px;
   font-style: normal;
 }

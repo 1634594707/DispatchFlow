@@ -54,6 +54,7 @@ import { ReloadOutlined } from '@ant-design/icons-vue'
 import PageContainer from '@/components/common/PageContainer.vue'
 import { getRoadRouteHealth, type RoadRouteHealth } from '@/api/park'
 import { getMapConfig, getAmapWhitelistHosts, isAmapConfigured } from '@/maps'
+import { readRuntimeConfigValue } from '@/config/runtime'
 
 type CheckStatus = 'ok' | 'warn' | 'fail'
 
@@ -70,7 +71,7 @@ const roadHealth = ref<RoadRouteHealth | null>(null)
 const roadHealthError = ref('')
 
 const mapConfig = getMapConfig()
-const mobileKey = (import.meta.env.VITE_MOBILE_API_KEY as string | undefined)?.trim() || ''
+const mobileKey = readRuntimeConfigValue('VITE_MOBILE_API_KEY')
 
 const whitelistHosts = getAmapWhitelistHosts()
 /** 高德未启用 ⇒ 这页没有任何地图底图（园区示意底图已删除），所以地图项按"缺配置"处理。 */
@@ -206,11 +207,11 @@ onMounted(load)
 }
 
 .check-card.status-fail {
-  border-color: rgba(255, 61, 113, 0.4);
+  border-color: color-mix(in srgb, var(--fsd-error) 40%, transparent);
 }
 
 .check-card.status-warn {
-  border-color: rgba(255, 176, 32, 0.4);
+  border-color: color-mix(in srgb, var(--fsd-warning) 40%, transparent);
 }
 
 .card-head {

@@ -6,6 +6,9 @@ import com.fsd.dispatch.geo.local.OsmPilotGeoRepository;
 import com.fsd.dispatch.geo.local.PilotForbiddenZones;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Service;
 
@@ -24,6 +27,7 @@ import org.springframework.stereotype.Service;
 @ConditionalOnExpression("${fsd.park.geo.enabled:true}")
 public class RoadRouteCollisionValidator {
 
+    private static final Logger log = LoggerFactory.getLogger(RoadRouteCollisionValidator.class);
     private static final double OFF_ROAD_THRESHOLD_METERS = 45D;
 
     private final LocalPilotRoadGraphService localPilotRoadGraphService;
@@ -49,7 +53,7 @@ public class RoadRouteCollisionValidator {
      * <p>校验规则：
      * <ol>
      *   <li>空折线 / 顶点数 &lt; 2 → 直接返回 invalid（P0-3.2 修复）</li>
-     *   <li>顶点数 &lt; 4 → 视为不可执行，返回 invalid + nearestRoadDistance</li>
+     *   <li>顶点数 &lt; 3 → 视为不可执行，返回 invalid + nearestRoadDistance（2 点直线仍拒绝）</li>
      *   <li>起点或终点位于建筑物膨胀区内 → 返回 invalid（P0-4.2 新增）</li>
      *   <li>路线中心线与建筑物膨胀区相交 → crossesBuilding=true</li>
      *   <li>路线中心线与河道禁行区相交 → crossesRiver=true</li>
@@ -64,7 +68,9 @@ public class RoadRouteCollisionValidator {
         if (polyline.size() < 2) {
             return RoadRouteValidation.invalid(false, false, 0D);
         }
-        if (polyline.size() < 4) {
+        // 3 个折点 = 起点 + 一个中间路点 + 终点，是合法的短途路线；
+        // 只有 2 点直线（没有中间路点）才必须拒绝。
+        if (polyline.size() < 3) {
             double nearest = maxNearestRoadDistance(polyline);
             return RoadRouteValidation.invalid(false, false, nearest);
         }
@@ -82,6 +88,10 @@ public class RoadRouteCollisionValidator {
         boolean startOrEndInsideBuilding = isStartOrEndInsideBuilding(polyline, expansionBuffer);
 
         if (crossesBuilding || crossesRiver || offRoad || startOrEndInsideBuilding) {
+            log.info("Route rejected: vertices={} crossesBuilding={} crossesRiver={} offRoad={} "
+                            + "startOrEndInsideBuilding={} nearestRoadMeters={}",
+                    polyline.size(), crossesBuilding, crossesRiver, offRoad,
+                    startOrEndInsideBuilding, String.format("%.2f", nearest));
             return RoadRouteValidation.invalid(crossesBuilding, crossesRiver, nearest);
         }
         return RoadRouteValidation.valid(nearest);
@@ -118,23 +128,32 @@ public class RoadRouteCollisionValidator {
     }
 
     private boolean crossesBuilding(List<GeoPoint> polyline, double expansionBuffer) {
-        for (int i = 1; i < polyline.size(); i++) {
-            GeoPoint a = polyline.get(i - 1);
-            GeoPoint b = polyline.get(i);
-            for (List<GeoPoint> block : buildingBlocks()) {
-                if (block.size() < 3) {
-                    continue;
-                }
-                // V43：按车辆宽度 + 安全缓冲膨胀建筑物边界
-                List<GeoPoint> expanded = expansionBuffer > 0
-                        ? GeoPolygonUtils.expandPolygon(block, expansionBuffer)
-                        : block;
-                if (GeoPolygonUtils.segmentIntersectsPolygon(a, b, expanded)) {
+        // 首尾是车位或站点的接入段，只校验中间的道路段。
+        return crossesAny(polyline.subList(1, polyline.size() - 1), expandedBuildings(expansionBuffer));
+    }
+
+    public Predicate<List<GeoPoint>> blockedRoadEdge() {
+        List<List<GeoPoint>> forbidden = new ArrayList<>(
+                expandedBuildings(VehicleRoutingProfile.DEFAULT_SAFETY_BUFFER_METERS));
+        forbidden.addAll(PilotForbiddenZones.RIVER_ZONES);
+        return edge -> crossesAny(edge, forbidden);
+    }
+
+    private static boolean crossesAny(List<GeoPoint> line, List<List<GeoPoint>> polygons) {
+        for (int i = 1; i < line.size(); i++) {
+            for (List<GeoPoint> polygon : polygons) {
+                if (GeoPolygonUtils.segmentIntersectsPolygon(line.get(i - 1), line.get(i), polygon)) {
                     return true;
                 }
             }
         }
         return false;
+    }
+
+    private List<List<GeoPoint>> expandedBuildings(double buffer) {
+        return buildingBlocks().stream().filter(block -> block.size() >= 3)
+                .map(block -> buffer > 0 ? GeoPolygonUtils.expandPolygon(block, buffer) : block)
+                .toList();
     }
 
     private boolean isStartOrEndInsideBuilding(List<GeoPoint> polyline, double expansionBuffer) {
@@ -166,7 +185,8 @@ public class RoadRouteCollisionValidator {
     }
 
     private boolean crossesRiver(List<GeoPoint> polyline) {
-        for (int i = 1; i < polyline.size(); i++) {
+        // 与 crossesBuilding 一致：首尾接入段不参与主路线判定。
+        for (int i = 2; i <= polyline.size() - 2; i++) {
             GeoPoint a = polyline.get(i - 1);
             GeoPoint b = polyline.get(i);
             for (List<GeoPoint> river : PilotForbiddenZones.RIVER_ZONES) {
@@ -191,11 +211,17 @@ public class RoadRouteCollisionValidator {
     }
 
     private static List<GeoPoint> samplePoints(List<GeoPoint> polyline) {
-        List<GeoPoint> samples = new ArrayList<>(polyline);
-        for (int i = 1; i < polyline.size(); i++) {
-            GeoPoint a = polyline.get(i - 1);
-            GeoPoint b = polyline.get(i);
-            samples.add(midpoint(a, b));
+        // 离路判定同样只采样中间路网段；车位的接入段允许离路（否则停在车位里的车
+        // 永远无法出车，整条计划线都会被撤掉）。
+        List<GeoPoint> samples = new ArrayList<>();
+        for (int i = 1; i < polyline.size() - 1; i++) {
+            samples.add(polyline.get(i));
+            if (i + 1 < polyline.size() - 1) {
+                samples.add(midpoint(polyline.get(i), polyline.get(i + 1)));
+            }
+        }
+        if (samples.isEmpty()) {
+            samples.addAll(polyline);
         }
         return samples;
     }

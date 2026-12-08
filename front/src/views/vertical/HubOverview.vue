@@ -24,7 +24,7 @@
                         class="capacity-bar-fill"
                         :style="{
                           width: `${calcPercent(record.occupancy, record.capacityLimit)}%`,
-                          background: record.full ? '#F87171' : '#22D3EE'
+                          background: record.full ? 'var(--fsd-error)' : 'var(--fsd-accent)'
                         }"
                       />
                     </div>
@@ -120,7 +120,7 @@ onMounted(loadData)
 .capacity-bar-wrap {
   flex: 1;
   height: 6px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--fsd-border);
   border-radius: 999px;
   overflow: hidden;
   min-width: 40px;

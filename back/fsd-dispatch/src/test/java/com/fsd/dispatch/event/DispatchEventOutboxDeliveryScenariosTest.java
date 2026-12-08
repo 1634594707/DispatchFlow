@@ -28,6 +28,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -53,6 +54,20 @@ class DispatchEventOutboxDeliveryScenariosTest {
         outboxService = mock(DispatchEventOutboxService.class);
     }
 
+    /** 测试替身：让每次投递都拿到"Broker 已确认"的 CorrelationData（P1-03 之后不再同步标 PUBLISHED）。 */
+    private RabbitDispatchEventPublisher publisher() {
+        return new RabbitDispatchEventPublisher(
+                rabbitTemplate, outboxService, new DispatchOutboxMetrics(new SimpleMeterRegistry()),
+                new DispatchOutboxProperties()) {
+            @Override
+            CorrelationData newCorrelationData(String eventId) {
+                CorrelationData data = new CorrelationData(eventId);
+                data.getFuture().complete(new CorrelationData.Confirm(true, null));
+                return data;
+            }
+        };
+    }
+
     @AfterEach
     void tearDown() {
         TransactionSynchronizationManager.clear();
@@ -62,8 +77,7 @@ class DispatchEventOutboxDeliveryScenariosTest {
     /** 场景 1：事务提交后发送。 */
     @Test
     void shouldSendOnlyAfterTransactionCommit() {
-        RabbitDispatchEventPublisher publisher = new RabbitDispatchEventPublisher(
-                rabbitTemplate, outboxService, new DispatchOutboxMetrics(new SimpleMeterRegistry()));
+        RabbitDispatchEventPublisher publisher = publisher();
         when(outboxService.claimEvent(anyString())).thenReturn("lease-commit");
 
         TransactionSynchronizationManager.setActualTransactionActive(true);
@@ -72,7 +86,7 @@ class DispatchEventOutboxDeliveryScenariosTest {
 
         // 事务内：仅落 outbox，绝不直接发送
         verify(outboxService).savePending(any(DispatchDomainEvent.class));
-        verify(rabbitTemplate, never()).convertAndSend(anyString(), anyString(), any(Object.class));
+        verify(rabbitTemplate, never()).convertAndSend(anyString(), anyString(), any(Object.class), any(CorrelationData.class));
 
         for (TransactionSynchronization synchronization : TransactionSynchronizationManager.getSynchronizations()) {
             synchronization.afterCommit();
@@ -80,7 +94,8 @@ class DispatchEventOutboxDeliveryScenariosTest {
 
         ArgumentCaptor<Object> payloadCaptor = ArgumentCaptor.forClass(Object.class);
         verify(rabbitTemplate, times(1)).convertAndSend(
-                eq(DispatchMessagingConfig.DISPATCH_EXCHANGE), eq("TASK_ASSIGNED"), payloadCaptor.capture());
+                eq(DispatchMessagingConfig.DISPATCH_EXCHANGE), eq("TASK_ASSIGNED"), payloadCaptor.capture(),
+                any(CorrelationData.class));
         assertTrue(payloadCaptor.getValue() instanceof DispatchDomainEvent);
         verify(outboxService).markPublished(anyString(), eq("lease-commit"));
     }
@@ -88,10 +103,9 @@ class DispatchEventOutboxDeliveryScenariosTest {
     /** 场景 2：发送失败进入 fencing 保护的失败重试。 */
     @Test
     void publishFailureShouldMarkFailedWithFencingToken() {
-        RabbitDispatchEventPublisher publisher = new RabbitDispatchEventPublisher(
-                rabbitTemplate, outboxService, new DispatchOutboxMetrics(new SimpleMeterRegistry()));
+        RabbitDispatchEventPublisher publisher = publisher();
         org.mockito.Mockito.doThrow(new RuntimeException("broker down"))
-                .when(rabbitTemplate).convertAndSend(anyString(), anyString(), any(Object.class));
+                .when(rabbitTemplate).convertAndSend(anyString(), anyString(), any(Object.class), any(CorrelationData.class));
 
         DispatchDomainEvent event = DispatchDomainEvent.builder()
                 .eventId("evt-fail")
@@ -135,8 +149,7 @@ class DispatchEventOutboxDeliveryScenariosTest {
     /** 场景 4：领取失败（已被其他实例消费的重复消息）不会再次发送。 */
     @Test
     void duplicateDeliveryShouldSendExactlyOnce() {
-        RabbitDispatchEventPublisher publisher = new RabbitDispatchEventPublisher(
-                rabbitTemplate, outboxService, new DispatchOutboxMetrics(new SimpleMeterRegistry()));
+        RabbitDispatchEventPublisher publisher = publisher();
         TransactionSynchronizationManager.setActualTransactionActive(false);
 
         // 第一次投递：领取成功并发送一次
@@ -145,7 +158,8 @@ class DispatchEventOutboxDeliveryScenariosTest {
 
         ArgumentCaptor<Object> firstPayload = ArgumentCaptor.forClass(Object.class);
         verify(rabbitTemplate, times(1)).convertAndSend(
-                eq(DispatchMessagingConfig.DISPATCH_EXCHANGE), eq("TASK_ASSIGNED"), firstPayload.capture());
+                eq(DispatchMessagingConfig.DISPATCH_EXCHANGE), eq("TASK_ASSIGNED"), firstPayload.capture(),
+                any(CorrelationData.class));
         DispatchDomainEvent sentEvent = (DispatchDomainEvent) firstPayload.getValue();
         verify(outboxService).markPublished(sentEvent.getEventId(), "lease-a");
 
@@ -154,7 +168,8 @@ class DispatchEventOutboxDeliveryScenariosTest {
         publisher.claimAndPublish(sentEvent);
 
         verify(rabbitTemplate, times(1)).convertAndSend(
-                eq(DispatchMessagingConfig.DISPATCH_EXCHANGE), eq("TASK_ASSIGNED"), any(Object.class));
+                eq(DispatchMessagingConfig.DISPATCH_EXCHANGE), eq("TASK_ASSIGNED"), any(Object.class),
+                any(CorrelationData.class));
         verify(outboxService, never()).markFailed(anyString(), anyString());
     }
 

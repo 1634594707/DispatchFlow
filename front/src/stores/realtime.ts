@@ -13,6 +13,9 @@ export const useRealtimeStore = defineStore('realtime', () => {
   const degraded = ref(false)
   const lastEventAt = ref<string | null>(null)
   const lastSnapshotAt = ref<string | null>(null)
+  /** P1-02：把"连接已打开"「快照已收到」「工作台数据已更新」拆成三个可观察状态。 */
+  const snapshotReceived = ref(false)
+  const workbenchSyncedAt = ref<string | null>(null)
   const pageVisible = ref(typeof document === 'undefined' ? true : document.visibilityState === 'visible')
   let client: DispatchStreamClient | null = null
   let stopParkSubscription: WatchStopHandle | null = null
@@ -28,8 +31,10 @@ export const useRealtimeStore = defineStore('realtime', () => {
   const refreshListeners = new Set<() => void | Promise<void>>()
 
   const status = computed(() => {
-    if (connected.value) return 'connected'
+    // P1-02：降级态优先于"连接已打开"—— 重连后要等快照+权威补读完成才算恢复，
+    // 否则界面会在数据仍然陈旧时先亮成 online。
     if (degraded.value) return 'degraded'
+    if (connected.value) return 'connected'
     return 'disconnected'
   })
 
@@ -75,8 +80,19 @@ export const useRealtimeStore = defineStore('realtime', () => {
     fallbackTimer = setInterval(() => { void refreshFallback() }, REALTIME_FALLBACK_POLL_MS)
   }
 
+  /**
+   * P1-02：连接打开不等于数据恢复。降级期间（断线/错误）重连后继续保持降级态与兜底轮询，
+   * 直到收到工作台快照并完成一次权威补读；只有首次连接（本来就没降级）才立即视为可用。
+   */
   function markConnected() {
     connected.value = true
+    if (!degraded.value) {
+      stopFallbackPolling()
+    }
+  }
+
+  function markWorkbenchSynced() {
+    workbenchSyncedAt.value = new Date().toISOString()
     degraded.value = false
     stopFallbackPolling()
   }
@@ -101,40 +117,67 @@ export const useRealtimeStore = defineStore('realtime', () => {
     const dashboardStore = useDashboardStore()
     const workbenchStore = useWorkbenchStore()
     const alertStore = useAlertStore()
+    const parkScope = useParkScopeStore()
+    /** P0-04：这条 SSE 属于创建时的园区；切换后旧客户端即使还有回调，也不许写入当前状态。 */
+    const inScope = () => (parkScope.selectedParkId ?? undefined) === (parkId ?? undefined)
+
+    async function applyWorkbenchSnapshot(payload: { parkId?: number | null; ts?: string }) {
+      if (!inScope()) return
+      lastSnapshotAt.value = payload.ts || new Date().toISOString()
+      snapshotReceived.value = true
+      const applied = workbenchStore.applyWorkbenchSnapshot(payload)
+      if (!applied || !degraded.value) return
+      // 重连后：快照只给计数，任务/异常列表要用一次权威读取补齐，成功后才结束降级态。
+      await workbenchStore.fetchQueue({ silent: true, force: true })
+      if (!inScope()) return
+      if (workbenchStore.queueError) {
+        // 补读失败：界面继续显示"数据已停止更新"，不因连接恢复就假装修好了。
+        return
+      }
+      markWorkbenchSynced()
+      scheduleRefreshListeners()
+    }
+
     return createDispatchStreamClient({
       onOpen: markConnected,
       onClose: markDisconnected,
       // 浏览器还会自己重试的失败只回调 onError（readyState 仍为 CONNECTING），
-      // 这段时间数据已经不更新了 —— 按降级处理并起兜底轮询，连上后由 onOpen 自动收回。
+      // 这段时间数据已经不更新了 —— 按降级处理并起兜底轮询，连上后由快照+补读收回。
       onError: () => { markDisconnected() },
       onDashboard: (summary) => {
+        if (!inScope()) return
         lastSnapshotAt.value = new Date().toISOString()
         dashboardStore.applySummary(summary)
       },
       onWorkbench: (payload) => {
-        lastSnapshotAt.value = payload.ts || new Date().toISOString()
+        void applyWorkbenchSnapshot(payload)
       },
       onWorkbenchRefresh: (payload) => {
+        if (!inScope()) return
         lastEventAt.value = payload.ts || new Date().toISOString()
         workbenchStore.fetchQueue({ silent: true })
         scheduleRefreshListeners()
       },
       onDashboardRefresh: (payload) => {
+        if (!inScope()) return
         lastEventAt.value = payload.ts || new Date().toISOString()
         dashboardStore.fetchSummary({ silent: true })
         scheduleRefreshListeners()
       },
       onException: (payload) => {
+        if (!inScope()) return
         lastEventAt.value = payload.eventTime || payload.ts || new Date().toISOString()
         alertStore.handleExceptionAlert(payload)
         workbenchStore.fetchQueue({ silent: true })
         scheduleRefreshListeners()
       },
       onEvent: (payload) => {
+        if (!inScope()) return
         lastEventAt.value = payload.eventTime || payload.ts || new Date().toISOString()
         scheduleRefreshListeners()
       },
       onPing: (payload) => {
+        if (!inScope()) return
         lastEventAt.value = payload.ts || new Date().toISOString()
       },
     }, parkId)
@@ -153,6 +196,8 @@ export const useRealtimeStore = defineStore('realtime', () => {
       () => parkScope.selectedParkId,
       (nextParkId) => {
         if (!client) return
+        snapshotReceived.value = false
+        workbenchSyncedAt.value = null
         runAsPlannedDisconnect(() => {
           client?.stop()
           client = createClient(nextParkId)
@@ -224,6 +269,8 @@ export const useRealtimeStore = defineStore('realtime', () => {
     pageVisible,
     lastEventAt,
     lastSnapshotAt,
+    snapshotReceived,
+    workbenchSyncedAt,
     start,
     stop,
     destroy,

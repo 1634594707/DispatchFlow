@@ -304,6 +304,127 @@ test('cockpit KPI strip states stall instead of showing stale counts as live', a
   await expect(page.getByText(/态势更新于/)).toHaveCount(0)
 })
 
+/**
+ * P0-01：自动派车接口在"无可派车辆"时仍返回 success=true，业务结果在响应体里。
+ * 单笔派车必须按 `status/reasonCode` 区分「成功」「待人工处理」「请求失败」，
+ * 且待人工处理的原因与处理入口要留在任务旁，不能只飘一条 toast。
+ */
+test('single auto-assign distinguishes success, manual pending, and request failure', async ({ page }) => {
+  await page.route(api('/admin/parks'), route => route.fulfill({ json: ok([
+    { parkId: 1, parkCode: 'PARK', parkName: '园区 L1', defaultPark: true },
+  ]) }))
+  await page.route(api('/admin/park/geofences**'), route => route.fulfill({ json: ok([]) }))
+  await page.route(api('/admin/park/stations**'), route => route.fulfill({ json: ok([]) }))
+  await page.route(api('/admin/park/layout**'), route => route.fulfill({ json: ok({ parkingSpots: [] }) }))
+  await page.route(api('/admin/dispatch/workbench'), route => route.fulfill({ json: ok({
+    intervention: {
+      pendingCount: 1,
+      manualPendingCount: 0,
+      openExceptionCount: 0,
+      pendingTasks: [],
+      manualPendingTasks: [],
+      openExceptions: [],
+    },
+    fleetMetrics: { assignableVehicleCount: 1, pluggedStandbyCount: 0, chargingCount: 0, onlineVehicleCount: 1 },
+    parkLayout: { parkingSpots: [] },
+    vehicles: [],
+  }) }))
+  await page.route(api('/admin/dispatch/task-pool/query'), route => route.fulfill({ json: ok(pageData([
+    { taskId: 101, taskNo: 'TK-101', orderId: 201, status: 'PENDING', orderPriority: 'P1', waitMinutes: 3 },
+  ])) }))
+
+  let mode: 'manual' | 'success' | 'failure' = 'manual'
+  await page.route(api('/admin/tasks/101/auto-assign'), route => {
+    if (mode === 'manual') {
+      return route.fulfill({ json: ok({
+        taskId: 101,
+        status: 'MANUAL_PENDING',
+        failReasonCode: 'NO_IDLE_VEHICLE',
+        reasonCode: 'NO_IDLE_VEHICLE',
+        reasonMessage: '暂无在线空闲车辆',
+        suggestions: [],
+      }) })
+    }
+    if (mode === 'success') {
+      return route.fulfill({ json: ok({ taskId: 101, status: 'ASSIGNED', vehicleId: 51 }) })
+    }
+    return route.fulfill({ status: 503, json: { success: false, code: 'DISPATCH_DOWN', message: 'dispatch api unavailable' } })
+  })
+
+  await page.goto('/workbench')
+  const autoButton = page.getByRole('button', { name: '自动派车' })
+  await expect(autoButton).toBeVisible({ timeout: 15_000 })
+
+  await autoButton.click()
+  await expect(page.getByText('待人工处理：暂无在线空闲车辆').first()).toBeVisible()
+  await expect(page.getByText('暂无在线空闲车辆').first()).toBeVisible()
+  await expect(page.getByRole('link', { name: '车辆列表' })).toBeVisible()
+
+  mode = 'success'
+  await autoButton.click()
+  await expect(page.getByText('自动派车成功').first()).toBeVisible()
+  await expect(page.getByText('暂无在线空闲车辆')).toHaveCount(0)
+
+  mode = 'failure'
+  await autoButton.click()
+  await expect(page.getByText(/自动派车请求失败/).first()).toBeVisible()
+})
+
+/**
+ * P1-05：工作台的充电派送分段必须来自后端生效策略，不能再写死 45/25；
+ * 读取失败时保留最后成功值并标出时间，首次失败则明确"当前策略未取得"。
+ */
+test('cockpit renders effective thresholds and keeps the last successful policy on failure', async ({ page }) => {
+  await page.route(api('/admin/parks'), route => route.fulfill({ json: ok([
+    { parkId: 1, parkCode: 'PARK', parkName: '园区 L1', defaultPark: true },
+  ]) }))
+  await page.route(api('/admin/park/geofences**'), route => route.fulfill({ json: ok([]) }))
+  await page.route(api('/admin/park/stations**'), route => route.fulfill({ json: ok([]) }))
+  await page.route(api('/admin/park/layout**'), route => route.fulfill({ json: ok({ parkingSpots: [] }) }))
+  await page.route(api('/admin/dispatch/workbench'), route => route.fulfill({ json: ok({
+    intervention: { pendingCount: 0, manualPendingCount: 0, openExceptionCount: 0, pendingTasks: [], manualPendingTasks: [], openExceptions: [] },
+    fleetMetrics: { assignableVehicleCount: 2, pluggedStandbyCount: 0, chargingCount: 0, onlineVehicleCount: 3 },
+    parkLayout: { parkingSpots: [] },
+    vehicles: [
+      { vehicleId: 1, vehicleCode: 'PARK-AV-01', linkMode: 'SIM', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE', batteryLevel: 50, longitude: 121.1, latitude: 31.9 },
+      { vehicleId: 2, vehicleCode: 'PARK-AV-02', linkMode: 'SIM', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE', batteryLevel: 30, longitude: 121.1, latitude: 31.9 },
+      { vehicleId: 3, vehicleCode: 'PARK-AV-03', linkMode: 'SIM', onlineStatus: 'ONLINE', dispatchStatus: 'IDLE', batteryLevel: 10, longitude: 121.1, latitude: 31.9 },
+    ],
+  }) }))
+  await page.route(api('/admin/dispatch/task-pool/query'), route => route.fulfill({ json: ok(pageData([])) }))
+
+  let policyFails = false
+  await page.route(api('/admin/dispatch/strategy/effective-policy**'), route => (policyFails
+    ? route.fulfill({ status: 503, json: { success: false, code: 'STRATEGY_DOWN', message: 'policy unavailable' } })
+    : route.fulfill({ json: ok({
+      parkId: 1,
+      minAssignableSoc: 42,
+      minAssignableSource: 'PROFILE',
+      profileName: '生产策略',
+      returnToChargeSoc: 20,
+      returnToChargeSource: 'REDIS',
+      criticalSoc: 5,
+      lowSoc: 20,
+      chargeCompleteSoc: 90,
+      resolvedAt: '2026-12-03T10:00:00Z',
+    }) })))
+
+  await page.goto('/workbench')
+  const safeRule = page.locator('.soc-rule.safe')
+  await expect(safeRule).toContainText('42–100%', { timeout: 15_000 })
+  await expect(safeRule).toContainText('1 辆')
+  await expect(page.locator('.soc-rule.watch')).toContainText('20–42%')
+  await expect(page.locator('.soc-rule.danger')).toContainText('0–20%')
+  await expect(page.getByText(/最低可派 42%/)).toBeVisible()
+
+  policyFails = true
+  await page.getByRole('button', { name: /刷新态势/ }).click()
+  await expect(page.getByText(/策略读取失败/)).toBeVisible()
+  await expect(page.getByText(/最后成功值/)).toBeVisible()
+  // 最后一次成功值仍然显示，不能退成 "—" 或前台默认值
+  await expect(safeRule).toContainText('42–100%')
+})
+
 /** 分析台的趋势图：读失败要说"读取失败"，不许退成"暂无趋势数据"（那看着像系统刚上线）。 */
 test('dashboard trend failure is not rendered as empty data', async ({ page }) => {
   await page.route(api('/admin/analytics/efficiency**'), route => route.fulfill({

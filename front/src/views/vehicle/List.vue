@@ -54,7 +54,7 @@
       row-key="vehicleId"
       size="middle"
       :scroll="{ x: 'max-content' }"
-      :rowClassName="rowClassName"
+      :row-class-name="rowClassName"
       @change="handleTableChange"
     >
       <template #emptyText>
@@ -131,7 +131,7 @@
             >
               查看详情
             </a-button>
-            <a-button v-if="authStore.isAdmin" type="link" size="small" @click="openEdit(record)"
+            <a-button v-if="authStore.isAdmin" type="link" size="small" @click="openEdit(record as VehicleAdminListItem)"
               >编辑</a-button
             >
           </a-space>

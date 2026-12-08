@@ -1,9 +1,11 @@
 import request from '@/utils/request'
-import type { ApiResponse } from '@/types/api'
+import { readRuntimeConfigValue } from '@/config/runtime'
+import type { ApiResponse, PageResponse } from '@/types/api'
 import type {
   ParkLayout,
   ParkOrderCreateRequest,
   ParkOrderCreateResponse,
+  ParkOrderSnapshot,
   ParkOrderSnapshotList,
   ParkStation,
   ParkSummary,
@@ -13,7 +15,7 @@ import type {
 function resolveMobileApiKey(): string | undefined {
   return (
     sessionStorage.getItem('fsd_mobile_api_key')?.trim() ||
-    (import.meta.env.VITE_MOBILE_API_KEY as string | undefined)?.trim() ||
+    readRuntimeConfigValue('VITE_MOBILE_API_KEY') ||
     undefined
   )
 }
@@ -40,6 +42,28 @@ export function getParkStations(parkId?: number) {
   return request.get<any, ApiResponse<ParkStation[]>>('/admin/park/stations', {
     params: parkId != null ? { parkId } : undefined,
     headers: mobileApiHeaders(),
+  })
+}
+
+/**
+ * P2-01：个人订单历史分页。按浏览器持久 clientId 过滤，范围覆盖全部时间（不受整园快照
+ * 的 20 条 / 24 小时窗口限制）。页面自己渲染读取失败，所以这里关掉全局 toast。
+ */
+export function getMyParkOrders(options: {
+  clientId: string
+  parkId?: number
+  pageNo?: number
+  pageSize?: number
+}) {
+  return request.get<any, ApiResponse<PageResponse<ParkOrderSnapshot>>>('/admin/park/orders/mine', {
+    params: {
+      clientId: options.clientId,
+      ...(options.parkId != null ? { parkId: options.parkId } : {}),
+      pageNo: options.pageNo ?? 1,
+      pageSize: options.pageSize ?? 10,
+    },
+    headers: mobileApiHeaders(),
+    skipErrorToast: true,
   })
 }
 

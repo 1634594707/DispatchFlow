@@ -6,6 +6,13 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   docs:
     name: Doc Links
@@ -22,6 +29,9 @@ jobs:
       # 实测代价：release.yml 曾 cp 一个已删除的 docs/DEPLOYMENT.md 且没有 || true ⇒ 打包会失败。
       - name: Check documentation links
         run: node scripts/check-doc-links.mjs
+
+      - name: Check migration naming
+        run: node scripts/db/check-migration-names.js
 
   backend:
     name: Backend Tests

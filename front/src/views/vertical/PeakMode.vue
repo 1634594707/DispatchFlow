@@ -162,7 +162,7 @@ onMounted(() => {
 
   margin-top: 4px;
 
-  color: rgba(0, 0, 0, 0.45);
+  color: var(--fsd-text-tertiary);
 
   font-size: 12px;
 

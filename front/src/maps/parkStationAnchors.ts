@@ -34,13 +34,13 @@ export const PARK_DELIVERY_ZONES: ParkDeliveryZone[] = [
     code: 'PARK-ZONE-CORE-SOUTH',
     name: '园区核心南排区',
     description: '门市取货 · 沿南排门市街',
-    color: '#1677ff',
+    color: '#56B9C8',
   },
   {
     code: 'PARK-ZONE-CORE-NORTH',
     name: '园区核心北排区',
     description: '仓库 · 沿北排仓库街',
-    color: '#52c41a',
+    color: '#67C587',
   },
   {
     code: 'PARK-ZONE-HUB',

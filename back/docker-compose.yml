@@ -13,14 +13,37 @@ services:
       - --collation-server=utf8mb4_general_ci
     volumes:
       - mysql-data:/var/lib/mysql
-      - ./sql/init:/docker-entrypoint-initdb.d:ro
-      - ./sql/migrations:/migrations:ro
+      # 空库只跑一份结构基线（P0-01）；园区/演示数据由 deploy/data-packs 单独装载。
+      - ./sql/baseline:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-proot"]
       interval: 10s
       timeout: 5s
       retries: 15
       start_period: 60s
+
+  # 空库数据装载（P0-02）：默认管理员、园区、路网、泊位等。只在空库执行。
+  # 需要演示订单时：LOAD_DEMO_DATA=1 docker compose up -d
+  seed:
+    image: mysql:8.4
+    container_name: fsd-seed
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: fsd_core
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      ALLOW_NO_HISTORY: "1"
+      LOAD_DEMO_DATA: ${LOAD_DEMO_DATA:-0}
+      # 默认只补装未完成的包；已完成包内容变化时显式 PACK_UPDATE=1 才更新。
+      PACK_UPDATE: ${PACK_UPDATE:-0}
+    volumes:
+      - ../deploy/data-packs:/packs:ro
+    command: ["bash", "/packs/load-all.sh"]
+    restart: "no"
 
   redis:
     image: redis:7.4
@@ -61,6 +84,8 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      seed:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       rabbitmq:

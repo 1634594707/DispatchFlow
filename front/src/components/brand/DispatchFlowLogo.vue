@@ -20,7 +20,7 @@
     <path
       d="M6 24 C11 22 13 18 17.5 14"
       stroke="#FFFFFF"
-      stroke-width="2.4"
+      stroke-width="2.8"
       stroke-linecap="round"
       fill="none"
       opacity="0.95"
@@ -28,10 +28,10 @@
     <path
       d="M9 26 C12.5 24.5 14 22 16.5 19"
       stroke="#FFFFFF"
-      stroke-width="2"
+      stroke-width="2.4"
       stroke-linecap="round"
       fill="none"
-      opacity="0.55"
+      opacity="0.6"
     />
     <!-- 调度单元：前导节点 -->
     <circle cx="21" cy="11" r="4" fill="#FFFFFF" />

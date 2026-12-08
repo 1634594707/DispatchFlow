@@ -152,10 +152,10 @@ export function workbenchStationRole(
 }
 
 const WORKBENCH_STATION_COLORS: Record<WorkbenchStationRole, string> = {
-  pickup: '#22C7E6',
-  dropoff: '#FFC04D',
-  express: '#2DE08A',
-  idle: '#9BA8B8',
+  pickup: '#56B9C8',
+  dropoff: '#E3B65B',
+  express: '#67C587',
+  idle: '#A3ADBA',
   charging: '#9d4edd',
   swap: '#ff6b35',
   warehouse: '#4cc9f0',

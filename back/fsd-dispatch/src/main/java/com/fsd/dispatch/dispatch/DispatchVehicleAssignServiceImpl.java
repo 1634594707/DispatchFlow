@@ -28,6 +28,7 @@ import com.fsd.dispatch.service.TrafficZoneControlService;
 import com.fsd.dispatch.geo.DispatchGeoDistanceService;
 import com.fsd.dispatch.geo.ParkGeoTransformService.ParkPoint;
 import com.fsd.dispatch.geo.VehiclePositionResolver;
+import com.fsd.dispatch.road.ParkRoadGraph;
 import com.fsd.dispatch.mapf.MapfRoutePlanResult;
 import com.fsd.dispatch.mapf.MapfRoutePlannerService;
 import com.fsd.common.exception.BusinessException;
@@ -44,6 +45,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 import org.springframework.stereotype.Service;
 
@@ -263,44 +265,52 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
                             + "; binding: " + binding + ")"));
         }
 
-        // 全链路SOC校验：取货+送货+返航充电站后SOC需 > 安全余量
-        List<VehicleEntity> socChainEligible = constraintEligible.stream()
-                .filter(vehicle -> canCompleteTaskWithSoc(parkId, vehicle, pickup, dropoff, energy))
-                .toList();
-        trace.setSocChainEligible(socChainEligible.size());
-        if (socChainEligible.isEmpty()) {
-            return Pool.failed(DispatchAssignResult.failure(DispatchAssignFailReason.LOW_SOC,
-                    "All idle vehicles cannot complete the full task chain with safe SOC margin"));
+        double dropoffDistance = estimateRouteDistance(parkId, pickup, dropoff);
+        if (!Double.isFinite(dropoffDistance)) {
+            return Pool.failed(DispatchAssignResult.failure(DispatchAssignFailReason.UNREACHABLE,
+                    "Dropoff station is not reachable from pickup on the road network"));
         }
+        double returnDistance = chargingSessionService.estimateDistanceToNearestChargingPile(
+                parkId, dropoff.getCoordLng(), dropoff.getCoordLat());
+        if (!Double.isFinite(returnDistance) || returnDistance >= Double.MAX_VALUE / 2) {
+            returnDistance = 200D;
+        }
+        double sharedDistance = dropoffDistance + returnDistance;
 
-        // §M5 候选预筛：先一次反向 BFS 求出"送得到取货点"的节点集，把注定不可达的车在跑 A* 之前就剪掉。
-        // 空图/空集时不剪 —— isReachable 在空图上是放行的，预筛不能把这条旧语义改掉。
-        com.fsd.dispatch.road.ParkRoadGraph candidateGraph = parkRoutePlannerService.loadGraph(parkId);
-        java.util.Set<String> canReachPickup = candidateGraph == null
-                ? java.util.Set.of() : parkRoutePlannerService.nodesThatCanReach(parkId, pickup.getX(), pickup.getY());
-        boolean prefilterApplies = !canReachPickup.isEmpty();
-
+        ParkRoadGraph graph = parkRoutePlannerService.loadGraph(parkId);
+        Set<String> canReachPickup = graph == null || graph.isEmpty()
+                ? Set.of() : parkRoutePlannerService.nodesThatCanReach(parkId, pickup.getX(), pickup.getY());
         List<VehicleEntity> reachableVehicles = new ArrayList<>();
         List<Double> parkDistances = new ArrayList<>();
-        for (VehicleEntity vehicle : socChainEligible) {
-            if (prefilterApplies) {
-                java.util.Optional<ParkPoint> at = vehiclePositionResolver.toPark(vehicle);
-                String atNode = at.map(p -> candidateGraph.nearestNodeCode(p.x(), p.y())).orElse(null);
-                if (atNode == null || !canReachPickup.contains(atNode)) {
-                    continue;
-                }
-            }
-            double distance = estimateRouteDistance(parkId, vehicle, pickup);
-            if (Double.isInfinite(distance)) {
+        int reachableCount = 0;
+        for (VehicleEntity vehicle : constraintEligible) {
+            Optional<ParkPoint> position = vehiclePositionResolver.toPark(vehicle);
+            if (position.isEmpty()) {
                 continue;
             }
-            reachableVehicles.add(vehicle);
-            parkDistances.add(distance);
+            ParkPoint at = position.get();
+            if (!canReachPickup.isEmpty() && !canReachPickup.contains(graph.nearestNodeCode(at.x(), at.y()))) {
+                continue;
+            }
+            double distance = estimateRouteDistance(parkId, vehicle, at, pickup);
+            if (!Double.isFinite(distance)) {
+                continue;
+            }
+            reachableCount++;
+            if (canCompleteTaskWithSoc(vehicle, distance + sharedDistance, energy)) {
+                reachableVehicles.add(vehicle);
+                parkDistances.add(distance);
+            }
         }
-        trace.setReachable(reachableVehicles.size());
-        if (reachableVehicles.isEmpty()) {
+        trace.setReachable(reachableCount);
+        trace.setSocChainEligible(reachableVehicles.size());
+        if (reachableCount == 0) {
             return Pool.failed(DispatchAssignResult.failure(DispatchAssignFailReason.UNREACHABLE,
-                    "Pickup station is not reachable from any candidate vehicle on the road network"));
+                    "No idle vehicle can reach the pickup station on the road network"));
+        }
+        if (reachableVehicles.isEmpty()) {
+            return Pool.failed(DispatchAssignResult.failure(DispatchAssignFailReason.LOW_SOC,
+                    "All reachable idle vehicles lack the charge to complete the full task chain"));
         }
 
         List<Double> blendedDistances = dispatchGeoDistanceService.applyGeoBlend(reachableVehicles, pickup, parkDistances);
@@ -429,40 +439,35 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
         return pickup.getParkId() != null ? pickup.getParkId() : parkStationService.requireDefaultPark().getId();
     }
 
-    private double estimateRouteDistance(Long parkId, VehicleEntity vehicle, ParkStationResponse station) {
-        Optional<ParkPoint> parkPoint = vehiclePositionResolver.toPark(vehicle);
-        if (parkPoint.isEmpty()) {
-            return Double.MAX_VALUE;
-        }
-        BigDecimal currentX = parkPoint.get().x();
-        BigDecimal currentY = parkPoint.get().y();
-        if (!parkRoutePlannerService.isReachable(parkId, currentX, currentY, station.getX(), station.getY())) {
-            return Double.POSITIVE_INFINITY;
-        }
-        List<ParkPointResponse> route = parkRoutePlannerService.buildRoute(
-                parkId, currentX, currentY, station.getX(), station.getY());
-        // Phase 4：补全 START/END 的 GPS 坐标，使 pathLength 全程使用 haversine（米）。
-        // 车辆 currentLongitude/currentLatitude 实际存储 schematic x/y，需通过
-        // DispatchGeoDistanceService 解析为真实 GCJ-02；站点直接取 coordLng/coordLat。
+    private double estimateRouteDistance(Long parkId, VehicleEntity vehicle, ParkPoint at,
+                                         ParkStationResponse station) {
+        List<ParkPointResponse> route = buildRouteIfReachable(parkId, at.x(), at.y(), station.getX(), station.getY());
         enrichRouteEndpointsGeo(route, vehicle, station);
         return pathLength(route);
     }
 
     private double estimateRouteDistance(Long parkId, ParkStationResponse from, ParkStationResponse to) {
-        if (!parkRoutePlannerService.isReachable(parkId, from.getX(), from.getY(), to.getX(), to.getY())) {
-            return Double.POSITIVE_INFINITY;
-        }
-        List<ParkPointResponse> route = parkRoutePlannerService.buildRoute(
-                parkId, from.getX(), from.getY(), to.getX(), to.getY());
-        // Phase 4：站点间路径同样补全 GPS 端点，pathLength 返回真实路网距离（米）。
+        List<ParkPointResponse> route = buildRouteIfReachable(parkId, from.getX(), from.getY(), to.getX(), to.getY());
         enrichRouteEndpointsGeo(route, from, to);
         return pathLength(route);
+    }
+
+    private List<ParkPointResponse> buildRouteIfReachable(Long parkId, BigDecimal startX, BigDecimal startY,
+                                                         BigDecimal endX, BigDecimal endY) {
+        try {
+            return parkRoutePlannerService.buildRoute(parkId, startX, startY, endX, endY);
+        } catch (BusinessException ex) {
+            if ("PARK_ROUTE_NOT_FOUND".equals(ex.getCode())) {
+                return List.of();
+            }
+            throw ex;
+        }
     }
 
     /**
      * Phase 4：为路径的 START/END 端点补全 GPS 坐标。中间节点已由 buildRouteFromNodePath
      * 携带 coordLng/coordLat。补全后 pathLength 可全程使用 haversine，避免米与像素混用。
-     * GPS 解析为尽力而为：失败时回退到 schematic 欧几里得（仅 START→node 段受影响）。
+     * GPS 解析为尽力而为：失败时按示意坐标的两轴比例折算为米（仅 START→node 段受影响）。
      */
     private void enrichRouteEndpointsGeo(List<ParkPointResponse> route, VehicleEntity vehicle,
                                          ParkStationResponse station) {
@@ -505,40 +510,11 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
         }
     }
 
-    private boolean canCompleteTaskWithSoc(Long parkId, VehicleEntity vehicle,
-                                            ParkStationResponse pickup, ParkStationResponse dropoff,
-                                            FleetEnergyProperties energy) {
-        int soc = normalizeSoc(vehicle.getBatteryLevel());
-        double pickupDist = estimateRouteDistance(parkId, vehicle, pickup);
-        // If the pickup is unreachable, skip the SOC chain check — the downstream
-        // reachability scan will produce the correct UNREACHABLE failure reason
-        // rather than masking it as LOW_SOC.
-        if (Double.isInfinite(pickupDist)) {
-            return true;
-        }
-        double dropoffDist = estimateRouteDistance(parkId, pickup, dropoff);
-        if (Double.isInfinite(dropoffDist)) {
-            return true;
-        }
-        // ALG-04 fix: include the distance from the dropoff station back to the nearest
-        // charging pile. Without this, a vehicle could complete pickup+dropoff but then
-        // run out of charge before reaching a charger, leaving it stranded.
-        double returnToChargerMeters = chargingSessionService.estimateDistanceToNearestChargingPile(
-                parkId, dropoff.getCoordLng(), dropoff.getCoordLat());
-        double returnDist = returnToChargerMeters;
-        if (Double.isInfinite(returnDist) || returnDist >= Double.MAX_VALUE / 2) {
-            // No charging piles configured: fall back to a fixed 200m reserve estimate
-            // so we don't reject all assignments in environments without chargers.
-            returnDist = 200D;
-        }
-        // Phase 4：距离已统一为米（pathLength 使用 haversine）。使用 busyDrainMetersPerPercent
-        // （每 1% SOC 可行驶米数）计算耗电，与 ChargingSessionServiceImpl/Simulation 保持一致。
-        // 历史硬编码 0.05 系 schematic 像素时代的值，切换到米后会导致 SOC 估算严重偏高。
-        double drainRate = 1.0D / Math.max(50D, energy.getBusyDrainMetersPerPercent());
-        int consumedSoc = (int) Math.ceil((pickupDist + dropoffDist + returnDist) * drainRate);
-        return soc - consumedSoc >= energy.getMinAssignableSoc();
+    private boolean canCompleteTaskWithSoc(VehicleEntity vehicle, double distance, FleetEnergyProperties energy) {
+        double metersPerPercent = Math.max(50D, energy.getBusyDrainMetersPerPercent());
+        double consumedSoc = Math.ceil(distance / metersPerPercent);
+        return normalizeSoc(vehicle.getBatteryLevel()) - consumedSoc >= energy.getMinAssignableSoc();
     }
-
 
     private int normalizeSoc(Integer batteryLevel) {
         return batteryLevel == null ? 100 : batteryLevel;
@@ -588,13 +564,13 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
 
     private double pathLength(List<ParkPointResponse> route) {
         if (route == null || route.size() < 2) {
-            return 0D;
+            return Double.POSITIVE_INFINITY;
         }
         double total = 0D;
         ParkPointResponse previous = route.get(0);
         for (int i = 1; i < route.size(); i++) {
             ParkPointResponse current = route.get(i);
-            // Phase 4：当两端均携带 GPS 时用 haversine（米），否则回退 schematic 欧几里得。
+            // Phase 4：当两端均携带 GPS 时用 haversine（米），否则用示意坐标折算为米。
             if (previous.getLongitude() != null && previous.getLatitude() != null
                     && current.getLongitude() != null && current.getLatitude() != null) {
                 total += com.fsd.dispatch.geo.GeoPolygonUtils.haversineMeters(
@@ -603,9 +579,13 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
                         new com.fsd.dispatch.geo.ParkGeoTransformService.GeoPoint(
                                 current.getLongitude(), current.getLatitude()));
             } else {
+                if (current.getX() == null || current.getY() == null
+                        || previous.getX() == null || previous.getY() == null) {
+                    return Double.POSITIVE_INFINITY;
+                }
                 total += Math.hypot(
-                        current.getX().doubleValue() - previous.getX().doubleValue(),
-                        current.getY().doubleValue() - previous.getY().doubleValue());
+                        (current.getX().doubleValue() - previous.getX().doubleValue()) * ParkRoadGraph.METRES_PER_PX_X,
+                        (current.getY().doubleValue() - previous.getY().doubleValue()) * ParkRoadGraph.METRES_PER_PX_Y);
             }
             previous = current;
         }

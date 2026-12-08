@@ -29,7 +29,7 @@
           {{ record.polygon?.length ?? 0 }} 点
         </template>
         <template v-else-if="column.key === 'actions'">
-          <a-button type="link" size="small" @click="openEdit(record)">编辑</a-button>
+          <a-button type="link" size="small" @click="openEdit(record as AdminGeofence)">编辑</a-button>
           <a-popconfirm title="确认删除该围栏？" @confirm="handleDelete(record.id)">
             <a-button type="link" size="small" danger>删除</a-button>
           </a-popconfirm>
@@ -233,8 +233,8 @@ const previewPolygons = computed<GeoMapPolygon[]>(() => {
     return [{
       id: 'preview',
       path: parsed.map((p: number[]) => [Number(p[0]), Number(p[1])] as [number, number]),
-      strokeColor: form.fenceType === 'RESTRICTED' ? '#FF5C7C' : '#1677ff',
-      fillColor: form.fenceType === 'RESTRICTED' ? 'rgba(255, 92, 124, 0.15)' : 'rgba(22, 119, 255, 0.12)',
+      strokeColor: form.fenceType === 'RESTRICTED' ? '#EB7474' : '#56B9C8',
+      fillColor: form.fenceType === 'RESTRICTED' ? 'rgba(235, 116, 116, 0.15)' : 'rgba(86, 185, 200, 0.12)',
     }]
   } catch {
     return []

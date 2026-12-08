@@ -359,12 +359,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, watch } from 'vue'
+import { ref, reactive, onMounted, watch, defineAsyncComponent } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import dayjs, { type Dayjs } from 'dayjs'
 import PageContainer from '@/components/common/PageContainer.vue'
-import TrajectoryReplayPanel from '@/components/vehicle/TrajectoryReplayPanel.vue'
+// P2-02：轨迹回放是低频标签页，拆成异步 chunk，车辆详情首屏不再为它买单。
+const TrajectoryReplayPanel = defineAsyncComponent(
+  () => import('@/components/vehicle/TrajectoryReplayPanel.vue'),
+)
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import { useVehicleStore } from '@/stores/vehicle'
 import { useAuthStore } from '@/stores/auth'
@@ -426,7 +429,7 @@ const linkModeOptions = [
 const maintForm = reactive({
   maintenanceType: 'ROUTINE',
   description: '',
-  maintenanceAt: dayjs() as Dayjs | null,
+  maintenanceAt: dayjs() as Dayjs | undefined,
 })
 
 const credentialColumns = [

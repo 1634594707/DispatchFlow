@@ -51,7 +51,7 @@ public class DispatchAssistantAdminServiceImpl implements DispatchAssistantAdmin
                     .build();
         }
         if (containsAny(lower, "自动派车", "批量派车", "一键派车")) {
-            int pending = safeSize(queue.getManualPendingTasks()) + countPendingTasks();
+            int pending = queue.getManualPendingCount() + countPendingTasks();
             return AdminAssistantResponse.builder()
                     .intent("BATCH_AUTO_ASSIGN")
                     .reply("当前约有 " + pending + " 个任务可尝试自动派车，确认后将对待派/人工待处理任务执行批量自动派车。")
@@ -77,7 +77,8 @@ public class DispatchAssistantAdminServiceImpl implements DispatchAssistantAdmin
                     .build();
         }
         if (containsAny(lower, "异常", "告警", "故障")) {
-            int open = safeSize(queue.getOpenExceptions());
+            // 工作台只带 20 条预览，总数必须读 openExceptionCount（P1-02 之后两者口径不同）。
+            int open = queue.getOpenExceptionCount();
             List<String> suggestions = new ArrayList<>();
             suggestions.add("当前 OPEN 异常 " + open + " 条");
             if (open > 0) {
@@ -141,8 +142,8 @@ public class DispatchAssistantAdminServiceImpl implements DispatchAssistantAdmin
                                                 List<ParkVehicleSnapshotResponse> vehicles,
                                                 String reply) {
         int pending = countPendingTasks();
-        int manual = safeSize(queue.getManualPendingTasks());
-        int openExc = safeSize(queue.getOpenExceptions());
+        int manual = queue.getManualPendingCount();
+        int openExc = queue.getOpenExceptionCount();
         long lowBattery = vehicles.stream().filter(v -> Boolean.TRUE.equals(v.getLowBattery())).count();
         List<String> suggestions = List.of(
                 "待派任务 " + pending + " · 人工待处理 " + manual + " · OPEN 异常 " + openExc,
@@ -163,10 +164,6 @@ public class DispatchAssistantAdminServiceImpl implements DispatchAssistantAdmin
         return (int) dispatchAdminQueryService.listTasks().stream()
                 .filter(task -> "PENDING".equals(task.getStatus()) || "MANUAL_PENDING".equals(task.getStatus()))
                 .count();
-    }
-
-    private int safeSize(List<?> list) {
-        return list == null ? 0 : list.size();
     }
 
     private boolean containsAny(String text, String... keywords) {

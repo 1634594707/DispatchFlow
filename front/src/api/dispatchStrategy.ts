@@ -3,8 +3,17 @@ import type { ApiResponse } from '@/types/api'
 import type {
   DispatchStrategyProfile,
   DispatchStrategyUpsertPayload,
+  EffectivePolicy,
   StrategyChangeLog,
 } from '@/types/dispatchStrategy'
+
+export function fetchEffectivePolicy(parkId?: number) {
+  return request.get<any, ApiResponse<EffectivePolicy>>('/admin/dispatch/strategy/effective-policy', {
+    params: parkId != null ? { parkId } : undefined,
+    // 工作台自己展示"策略读取失败/最后一次成功值"，不让全局 toast 抢先报错。
+    skipErrorToast: true,
+  })
+}
 
 export function fetchStrategyProfiles(parkId?: number) {
   return request.get<any, ApiResponse<DispatchStrategyProfile[]>>('/admin/dispatch/strategy/profiles', {

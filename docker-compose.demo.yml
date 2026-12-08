@@ -1,0 +1,193 @@
+# DispatchFlow 一键演示环境（P0-03）
+#
+# 一条命令：
+#   docker compose -f docker-compose.demo.yml up -d --build
+# 或（带健康等待、数据版本与冒烟检查）：
+#   bash scripts/demo/up.sh
+#
+# 空库路径：MySQL 首次启动只执行 back/sql/baseline/schema.sql；seed 服务按 manifest 导入
+# base → park-default → demo-business；后端启动时按 FLYWAY_BASELINE_VERSION 建 Flyway 基线。
+# 重置：docker compose -f docker-compose.demo.yml down -v（只影响 dispatchflow-demo 的卷）。
+
+name: dispatchflow-demo
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: fsd-demo-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DEMO_MYSQL_PASSWORD:-demo}
+      MYSQL_DATABASE: fsd_core
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:${DEMO_MYSQL_PORT:-13307}:3306"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_general_ci
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./back/sql/baseline:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${DEMO_MYSQL_PASSWORD:-demo}"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 30s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4
+    container_name: fsd-demo-redis
+    ports:
+      - "127.0.0.1:${DEMO_REDIS_PORT:-16380}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: fsd-demo-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: fsd
+      RABBITMQ_DEFAULT_PASS: ${DEMO_RABBIT_PASSWORD:-fsd}
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:${DEMO_RABBIT_PORT:-15674}:5672"
+      - "127.0.0.1:${DEMO_RABBIT_MANAGEMENT_PORT:-15673}:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  # 只在容器里跑 Maven，产物放进命名卷 app-jar；演示机器不需要预装 JDK/Maven。
+  # 不用宿主 target 目录直挂：Windows 上后端容器占用 jar 时，下一次 Maven repackage
+  # 会因文件锁失败（实测 ".jar.original -> ..." 报错）。命名卷内 cp 是原子替换。
+  demo-build:
+    image: maven:3.9.9-eclipse-temurin-21
+    container_name: fsd-demo-build
+    working_dir: /build
+    volumes:
+      - ./back:/build
+      - maven-cache:/root/.m2
+      - app-jar:/out
+    command:
+      - bash
+      - -c
+      - >-
+        if [ -f /out/app.jar ] && [ "${DEMO_SKIP_BUILD:-0}" = "1" ]; then
+          echo "[demo-build] DEMO_SKIP_BUILD=1，沿用 /out/app.jar";
+        else
+          mvn -q -DskipTests -pl fsd-bootstrap -am clean package &&
+          cp /build/fsd-bootstrap/target/fsd-bootstrap-0.1.0-SNAPSHOT.jar /out/app.jar;
+        fi
+    restart: "no"
+
+  # 数据包必须在后端之前导入：后端启动时会按 baseline/VERSION（当前 V67）建 Flyway 基线。
+  # 此时还没有 flyway_schema_history，所以显式 ALLOW_NO_HISTORY=1；schema 已由 initdb 建到 V67。
+  seed:
+    image: mysql:8.4
+    container_name: fsd-demo-seed
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: fsd_core
+      DB_USERNAME: root
+      DB_PASSWORD: ${DEMO_MYSQL_PASSWORD:-demo}
+      ALLOW_NO_HISTORY: "1"
+      LOAD_DEMO_DATA: ${DEMO_LOAD_BUSINESS:-1}
+      PACK_UPDATE: ${PACK_UPDATE:-0}
+    volumes:
+      - ./deploy/data-packs:/packs:ro
+    command: ["bash", "/packs/load-all.sh"]
+    restart: "no"
+
+  backend:
+    image: eclipse-temurin:21-jre
+    container_name: fsd-demo-backend
+    depends_on:
+      demo-build:
+        condition: service_completed_successfully
+      seed:
+        condition: service_completed_successfully
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${DEMO_BACKEND_PORT:-18080}:8080"
+    volumes:
+      - app-jar:/app:ro
+    command: ["java", "-Xms512m", "-Xmx1536m", "-jar", "/app/app.jar"]
+    environment:
+      TZ: Asia/Shanghai
+      SERVER_PORT: "8080"
+      SERVER_SHUTDOWN: graceful
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: fsd_core
+      DB_USERNAME: root
+      DB_PASSWORD: ${DEMO_MYSQL_PASSWORD:-demo}
+      DB_USE_SSL: "false"
+      DB_REQUIRE_SSL: "false"
+      DB_VERIFY_SERVER_CERT: "false"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USERNAME: fsd
+      RABBITMQ_PASSWORD: ${DEMO_RABBIT_PASSWORD:-fsd}
+      FLYWAY_ENABLED: "true"
+      FSD_ADMIN_TOKEN_HMAC_KEY: ${DEMO_ADMIN_TOKEN_HMAC_KEY:-demo-hmac-key-0123456789}
+      FSD_FIELD_ENCRYPTION_ENABLED: "false"
+      FSD_ADMIN_AUTH_ENABLED: "true"
+      FSD_ADMIN_SSE_TIMEOUT_MS: "90000"
+      MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
+      MOBILE_ORDER_REQUIRE_KEY: "false"
+      FSD_MOBILE_ORDER_UNSAFE_NO_AUTH: "true"
+      FSD_PARK_SIMULATION_ENABLED: "true"
+      FSD_PARK_SIMULATION_TICK_INTERVAL_MS: "500"
+      FSD_PARK_VEHICLE_SPEED_PX_PER_SECOND: "60"
+      FSD_AMAP_DRIVING_ENABLED: "false"
+      FSD_AMAP_WEB_SERVICE_KEY: ${FSD_AMAP_WEB_SERVICE_KEY:-}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./front
+      dockerfile: Dockerfile
+    container_name: fsd-demo-frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${DEMO_FRONTEND_PORT:-8081}:80"
+    restart: unless-stopped
+
+volumes:
+  mysql-data:
+  redis-data:
+  rabbitmq-data:
+  maven-cache:
+  app-jar:
+

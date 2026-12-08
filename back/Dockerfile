@@ -18,6 +18,8 @@ COPY fsd-admin-api/src fsd-admin-api/src
 COPY fsd-bootstrap/src fsd-bootstrap/src
 # 复制 SQL 迁移脚本目录（fsd-bootstrap/pom.xml 中通过 ../sql/migrations 引用）
 COPY sql/migrations sql/migrations
+# 空库基线版本（fsd-bootstrap/pom.xml 把 ../sql/baseline/VERSION 打进 jar）
+COPY sql/baseline/VERSION sql/baseline/VERSION
 
 RUN mvn -q -DskipTests clean package
 

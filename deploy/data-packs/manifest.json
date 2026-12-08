@@ -1,0 +1,36 @@
+{
+  "packVersion": "1.0.0",
+  "schemaVersion": 67,
+  "createdAt": "2026-12-03T18:14:02.445Z",
+  "loadOrder": [
+    "base",
+    "park-default",
+    "demo-business"
+  ],
+  "packs": [
+    {
+      "name": "base",
+      "version": "1.0.0",
+      "path": "base/base-data.sql",
+      "sha256": "05eb7338ddd6366d7a5c1083179ebf8c179841f97dca216c9a6ba5bfced318ec",
+      "sizeBytes": 6105,
+      "description": "默认管理员、园区、派车策略、自动化规则、状态与线路等基础记录"
+    },
+    {
+      "name": "park-default",
+      "version": "1.0.0",
+      "path": "park-default/park-default.sql",
+      "sha256": "9455b10554e12e010d7171a1527b18692596308153871844dbfbb5ddc8febe07",
+      "sizeBytes": 2583401,
+      "description": "DEFAULT 园区当前态：围栏、路网、站点、泊位、充电桩、换电柜、补能站点"
+    },
+    {
+      "name": "demo-business",
+      "version": "1.0.0",
+      "path": "demo-business/demo-business.sql",
+      "sha256": "94c49cf3e393fec35533d5648b53f9035b6a9c6ca04e282ef33789ebb329cb23",
+      "sizeBytes": 10854,
+      "description": "可选演示业务：12 单/10 任务/3 异常/4 报表历史，固定标识与时间"
+    }
+  ]
+}

@@ -75,6 +75,18 @@ override_expr() {
   esac
 }
 
+# 运行时列只写进 INSERT（新行取空占用态），不写进 ON DUPLICATE KEY UPDATE：
+# 否则更新数据包时会把运营中的 OCCUPIED:123456 改回 FREE:NULL。
+runtime_column() {
+  case "$1:$2" in
+    t_parking_slot:status|t_parking_slot:occupied_vehicle_id|\
+    t_charging_pile:status|t_charging_pile:occupied_vehicle_id|\
+    t_charging_pile:reservation_state|t_charging_pile:estimated_release_at)
+      return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 SKIP_COLS="'id','created_at','updated_at'"
 
 seed_table() {
@@ -82,7 +94,9 @@ seed_table() {
   while IFS= read -r col; do
     [ -z "$col" ] && continue
     col_list+=("\`$col\`")
-    upd_list+=("\`$col\`=VALUES(\`$col\`)")
+    if ! runtime_column "$table" "$col"; then
+      upd_list+=("\`$col\`=VALUES(\`$col\`)")
+    fi
     ov="$(override_expr "$table" "$col")"
     ref="$(resolve_expr "$table" "$col")"
     if [ -n "$ov" ]; then
@@ -99,6 +113,10 @@ seed_table() {
 
   if [ "${#col_list[@]}" -eq 0 ]; then
     echo "[ERROR] $table 没解析出任何列" >&2
+    exit 1
+  fi
+  if [ "${#upd_list[@]}" -eq 0 ]; then
+    echo "[ERROR] $table 没有可更新的配置列（全部被当成运行态）" >&2
     exit 1
   fi
 

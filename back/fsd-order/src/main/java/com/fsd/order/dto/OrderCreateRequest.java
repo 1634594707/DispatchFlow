@@ -20,6 +20,9 @@ public class OrderCreateRequest {
 
     private Long parkId;
 
+    /** 下单归属（移动端浏览器持久标识），写入 t_order.created_by。 */
+    private String clientId;
+
     /** 取货站点。与 {@link #pickupLng}/{@link #pickupLat} 二选一，两边都缺由受理侧拒单。 */
     private Long pickupPointId;
 

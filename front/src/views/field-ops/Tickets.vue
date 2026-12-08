@@ -8,7 +8,7 @@
 
       <a-table-column title="描述" data-index="exceptionMsg" ellipsis />
 
-      <a-table-column title="状态" key="status">
+      <a-table-column key="status" title="状态">
 
         <template #default="{ record }">
 
@@ -24,7 +24,7 @@
 
       <a-table-column title="创建时间" data-index="createdAt" width="180" />
 
-      <a-table-column title="操作" key="actions">
+      <a-table-column key="actions" title="操作">
 
         <template #default="{ record }">
 

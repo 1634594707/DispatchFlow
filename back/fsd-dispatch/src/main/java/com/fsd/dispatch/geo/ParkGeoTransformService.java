@@ -190,7 +190,7 @@ public class ParkGeoTransformService {
                 - m01 * (r1 * m22 - m12 * r2)
                 + m02 * (r1 * m21 - m11 * r2)) / det;
         double p1 = (m00 * (r1 * m22 - m12 * r2)
-                - r0 * (m10 * m22 - m12 * r2)
+                - r0 * (m10 * m22 - m12 * m20)
                 + m02 * (m10 * r2 - r1 * m20)) / det;
         double p2 = (m00 * (m11 * r2 - r1 * m21)
                 - m01 * (m10 * r2 - r1 * m20)

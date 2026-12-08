@@ -50,6 +50,7 @@ import com.fsd.dispatch.vo.ParkLayoutResponse;
 import com.fsd.dispatch.vo.ParkOverviewResponse;
 import com.fsd.dispatch.vo.ParkOrderCreateResponse;
 import com.fsd.dispatch.vo.ParkOrderSnapshotListResponse;
+import com.fsd.dispatch.vo.ParkOrderSnapshotResponse;
 import com.fsd.dispatch.vo.ParkResponse;
 import com.fsd.dispatch.vo.ParkStationResponse;
 import com.fsd.dispatch.vo.ParkTrackResponse;
@@ -454,6 +455,16 @@ public class AdminDispatchController {
         return listExceptions(null, request);
     }
 
+    @GetMapping("/exceptions/{exceptionId}")
+    @Operation(summary = "Get dispatch exception by id",
+            description = "Deep-link lookup (P0-03): does not depend on the current list page")
+    public ApiResponse<DispatchExceptionListItemResponse> getException(@PathVariable Long exceptionId,
+                                                                       @RequestParam(required = false) Long parkId,
+                                                                       HttpServletRequest request) {
+        AdminAuthSupport.requireAuth(request);
+        return ApiResponse.success(dispatchAdminQueryService.getException(exceptionId, parkId));
+    }
+
     @PostMapping("/exceptions/query")
     @Operation(summary = "Query exceptions with pagination")
     public ApiResponse<PageResponse<DispatchExceptionListItemResponse>> queryExceptions(
@@ -743,6 +754,25 @@ public class AdminDispatchController {
 
     public ApiResponse<ParkOrderSnapshotListResponse> listParkOrders(HttpServletRequest request) {
         return listParkOrders(null, request);
+    }
+
+    /**
+     * P2-01：个人订单历史（移动端「我的订单」）。按 clientId 分页，时间范围不截断；
+     * 与整园快照的 20 条候选窗分离，避免把"共享看板"的口径当个人历史。
+     */
+    @GetMapping("/park/orders/mine")
+    @Operation(summary = "List personal order history by mobile client id",
+            description = "Admin token or X-Mobile-Api-Key; paginated over all orders owned by clientId")
+    @SecurityRequirement(name = "")
+    public ApiResponse<PageResponse<ParkOrderSnapshotResponse>> listMyParkOrders(
+            @RequestParam String clientId,
+            @RequestParam(required = false) Long parkId,
+            @RequestParam(defaultValue = "1") int pageNo,
+            @RequestParam(defaultValue = "10") int pageSize,
+            HttpServletRequest request) {
+        requireAdminOrMobileOrderKey(request);
+        return ApiResponse.success(
+                parkPilotService.listOrderHistoryByClient(clientId, parkId, pageNo, pageSize));
     }
 
     /**

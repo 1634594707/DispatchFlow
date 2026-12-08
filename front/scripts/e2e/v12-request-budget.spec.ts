@@ -47,7 +47,7 @@ interface PageBudget {
 }
 
 const BUDGETS: PageBudget[] = [
-  { route: '/workbench', own: ['GET /api/admin/park/metadata', 'GET /api/admin/park/geofences', 'GET /api/admin/park/stations', 'GET /api/admin/park/layout', 'GET /api/admin/parks'], maxStreamHandshakes: 2 },
+  { route: '/workbench', own: ['GET /api/admin/park/metadata', 'GET /api/admin/park/geofences', 'GET /api/admin/park/stations', 'GET /api/admin/park/layout', 'GET /api/admin/parks', 'GET /api/admin/dispatch/strategy/effective-policy'], maxStreamHandshakes: 2 },
   { route: '/tasks', own: ['POST /api/admin/tasks/query', 'GET /api/admin/parks'], maxStreamHandshakes: 2 },
   { route: '/orders', own: ['POST /api/admin/orders/query', 'GET /api/admin/parks'], maxStreamHandshakes: 2 },
   { route: '/analytics', own: [
@@ -179,8 +179,115 @@ test('移动追踪页只轮询 /park/track，不再读整园 orders/vehicles', a
     (p) => p === '/api/admin/park/orders' || p === '/api/admin/park/vehicles',
   )
   expect(wholePark, `移动页又在轮询整园快照：${[...new Set(wholePark)].join(', ')}`).toEqual([])
+  const trackHits = paths.filter((p) => p === '/api/admin/park/track').length
   expect(
-    paths.filter((p) => p === '/api/admin/park/track').length,
+    trackHits,
     `移动页没有按节拍轮询 /park/track（聚合读没接上？实际打到的端点：${[...new Set(paths)].join(', ') || '（一个都没有）'}）`,
   ).toBeGreaterThanOrEqual(2)
+  // P0-02：初始化与下单后刷新必须共用一条轮询链；两条链会让 6 s 内的请求数直接翻倍。
+  expect(trackHits, `6 s 内 /park/track 打了 ${trackHits} 次，疑似存在第二条轮询链`).toBeLessThanOrEqual(5)
+})
+
+/** P0-02 用的订单快照：追踪面板要渲染的字段给全，避免假数据形状带来的噪声。 */
+function trackingOrder(orderId: number, orderNo: string) {
+  const station = (stationId: number, stationCode: string, stationName: string) => ({
+    parkId: 1,
+    parkCode: 'PARK',
+    stationId,
+    stationCode,
+    stationName,
+    x: 100,
+    y: 100,
+    coordLng: 121.1,
+    coordLat: 31.9,
+    area: 'L1',
+  })
+  return {
+    orderId,
+    orderNo,
+    orderStatus: 'WAITING_DISPATCH',
+    taskId: null,
+    taskNo: null,
+    taskStatus: null,
+    vehicleId: null,
+    vehicleCode: null,
+    vehicleName: null,
+    runtimeStage: 'PENDING_ASSIGN',
+    pickupStation: station(504, 'PARK-PICK-01', '取货点'),
+    dropoffStation: station(506, 'PARK-DROP-01', '送货点'),
+    assignTime: null,
+    startTime: null,
+    finishTime: null,
+    updatedAt: null,
+  }
+}
+
+async function mockTrackingPage(page: Page) {
+  await page.route(api('/admin/park/stations**'), (route) => route.fulfill({ json: ok([]) }))
+  await page.route(api('/admin/park/geofences**'), (route) => route.fulfill({ json: ok([]) }))
+  await page.route(api('/admin/park/layout**'), (route) => route.fulfill({ json: ok({ parkingSpots: [] }) }))
+}
+
+/** 一次网络失败后仍钉住原单：恢复后的下一拍继续问同一 orderId（P0-02）。 */
+test('追踪请求失败后保留原单并继续查询同一订单', async ({ page }) => {
+  test.setTimeout(60_000)
+  await seed(page)
+  await mockTrackingPage(page)
+  const requestedOrderIds: (string | null)[] = []
+  let calls = 0
+  await page.route(api('/admin/park/track**'), (route) => {
+    calls += 1
+    requestedOrderIds.push(new URL(route.request().url()).searchParams.get('orderId'))
+    if (calls === 2) {
+      return route.fulfill({ status: 503, json: { success: false, code: 'TRACK_DOWN', message: 'track unavailable' } })
+    }
+    return route.fulfill({ json: ok({ order: trackingOrder(5001, 'MO-5001'), vehicle: null, recentOrders: [], activeCount: 1 }) })
+  })
+
+  await page.goto('/mobile/order?orderId=5001', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByText('MO-5001')).toBeVisible({ timeout: 15_000 })
+  // 第二拍失败，第三拍恢复；恢复后必须继续带着 5001 去问
+  await expect.poll(() => requestedOrderIds.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(3)
+  expect(requestedOrderIds.slice(2).filter((id) => id !== null)).toEqual(
+    requestedOrderIds.slice(2).filter((id) => id !== null).map(() => '5001'),
+  )
+  await expect(page.getByText('MO-5001')).toBeVisible()
+})
+
+/** 快速 A→B 切换时，A 的迟到响应不能覆盖 B（P0-02）。 */
+test('迟到的旧订单响应不会覆盖刚切换的新订单', async ({ page }) => {
+  test.setTimeout(60_000)
+  await seed(page)
+  await mockTrackingPage(page)
+  const requestedOrderIds: (string | null)[] = []
+  let calls = 0
+  await page.route(api('/admin/park/track**'), async (route) => {
+    calls += 1
+    const requested = new URL(route.request().url()).searchParams.get('orderId')
+    requestedOrderIds.push(requested)
+    const orderA = trackingOrder(5001, 'MO-5001')
+    const orderB = trackingOrder(5002, 'MO-5002')
+    const recentOrders = [
+      { orderId: 5001, orderNo: 'MO-5001', orderStatus: 'WAITING_DISPATCH', runtimeStage: 'PENDING_ASSIGN', vehicleId: null, pickupStationCode: 'PARK-PICK-01', pickupStationArea: 'PARK', dropoffStationCode: 'PARK-DROP-01', dropoffStationArea: 'PARK' },
+      { orderId: 5002, orderNo: 'MO-5002', orderStatus: 'WAITING_DISPATCH', runtimeStage: 'PENDING_ASSIGN', vehicleId: null, pickupStationCode: 'PARK-PICK-01', pickupStationArea: 'PARK', dropoffStationCode: 'PARK-DROP-01', dropoffStationArea: 'PARK' },
+    ]
+    if (calls === 2) {
+      // A 的第二拍故意迟到：用户在这期间切到了 B
+      await new Promise((resolve) => setTimeout(resolve, 3_000))
+      return route.fulfill({ json: ok({ order: orderA, vehicle: null, recentOrders, activeCount: 2 }) })
+    }
+    const order = requested === '5002' ? orderB : orderA
+    return route.fulfill({ json: ok({ order, vehicle: null, recentOrders, activeCount: 2 }) })
+  })
+
+  await page.goto('/mobile/order?orderId=5001', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.panel-sub')).toHaveText('MO-5001', { timeout: 15_000 })
+  await expect(page.getByRole('button', { name: 'MO-5002' })).toBeVisible({ timeout: 15_000 })
+  // 等 A 的第二拍（迟到 3 s）真正发出后再切到 B
+  await expect.poll(() => requestedOrderIds.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(2)
+  await page.getByRole('button', { name: 'MO-5002' }).click()
+
+  await expect(page.locator('.panel-sub')).toHaveText('MO-5002', { timeout: 15_000 })
+  await page.waitForTimeout(4_000) // 让 A 的迟到响应落地
+  await expect(page.locator('.panel-sub')).toHaveText('MO-5002')
 })

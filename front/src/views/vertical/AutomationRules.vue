@@ -7,11 +7,11 @@
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'condition'">{{ record.conditionType }} {{ record.conditionValue }}</template>
         <template v-else-if="column.key === 'enabled'">
-          <a-switch :checked="record.enabled" size="small" @change="(v: boolean) => toggleRule(record.id, v)" />
+          <a-switch :checked="record.enabled" size="small" @change="(v) => toggleRule(record.id, Boolean(v))" />
         </template>
         <template v-else-if="column.key === 'actions'">
-          <a-button type="link" size="small" @click="openEdit(record)">编辑</a-button>
-          <a-button type="link" size="small" @click="openAudit(record)">审计</a-button>
+          <a-button type="link" size="small" @click="openEdit(record as AutomationRule)">编辑</a-button>
+          <a-button type="link" size="small" @click="openAudit(record as AutomationRule)">审计</a-button>
           <a-popconfirm title="确认删除？" @confirm="remove(record.id)"><a-button type="link" size="small" danger>删除</a-button></a-popconfirm>
         </template>
       </template>
@@ -143,7 +143,7 @@ onMounted(loadData)
 
 <style scoped>
 .audit-time {
-  color: rgba(0, 0, 0, 0.45);
+  color: var(--fsd-text-tertiary);
   font-size: 12px;
 }
 </style>

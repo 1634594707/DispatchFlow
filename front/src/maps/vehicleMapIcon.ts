@@ -44,14 +44,14 @@ const ICON_BY_STATUS: Record<AvMapStatus, string> = {
 
 /** 状态对应主色（视觉规范 §5.2 状态色） */
 const COLOR_BY_STATUS: Record<AvMapStatus, string> = {
-  assignable_idle: '#22D3EE',
+  assignable_idle: '#56B9C8',
   delivering: '#3B82F6',
   heading_charge: '#FB923C',
   loading_unloading: '#FBBF24',
   waiting: '#94A3B8',
   charging: '#FACC15',
   off_route: '#C4B5FD',
-  offline: '#FF5C7C',
+  offline: '#EB7474',
   manual_override: '#F97316',
 }
 

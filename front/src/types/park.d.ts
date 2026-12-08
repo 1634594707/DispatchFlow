@@ -216,6 +216,8 @@ export interface ParkTrackResponse {
 export interface ParkOrderCreateRequest {
   /** 幂等键：每次下单意图生成一次；重复提交后端返回原订单 */
   idempotencyKey: string
+  /** 移动端下单归属（浏览器持久 UUID），用于「我的订单」分页过滤（P2-01）。 */
+  clientId?: string
   parkId?: number
   routeId?: number
   externalOrderNo?: string

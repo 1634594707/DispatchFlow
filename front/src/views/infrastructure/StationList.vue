@@ -51,7 +51,7 @@
           <span v-else class="text-muted">可达</span>
         </template>
         <template v-else-if="column.key === 'actions'">
-          <a-button type="link" size="small" @click="openEdit(record)">编辑</a-button>
+          <a-button type="link" size="small" @click="openEdit(record as AdminStation)">编辑</a-button>
         </template>
       </template>
     </a-table>
@@ -189,7 +189,7 @@ const mapPoints = computed(() =>
       label: s.stationCode,
       x: Number(s.coordX),
       y: Number(s.coordY),
-      color: s.stationType === 'PICKUP' ? '#22C7E6' : s.stationType === 'DROPOFF' ? '#FFC04D' : '#9BA8B8',
+      color: s.stationType === 'PICKUP' ? '#56B9C8' : s.stationType === 'DROPOFF' ? '#E3B65B' : '#A3ADBA',
     }))
 )
 

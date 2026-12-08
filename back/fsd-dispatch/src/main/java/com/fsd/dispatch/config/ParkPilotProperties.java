@@ -45,6 +45,19 @@ public class ParkPilotProperties {
     /** 路网寻路算法配置（A* / Dijkstra 切换，ALG-A*）。 */
     private RoutePlanConfig routePlan = new RoutePlanConfig();
 
+    /** 地图发布版本（P1-01）：园区无生效发布版本时是否暂停受理。 */
+    private MapReleaseConfig mapRelease = new MapReleaseConfig();
+
+    @Data
+    public static class MapReleaseConfig {
+
+        /**
+         * 是否强制"必须先发布地图版本才能受理"。默认 false —— 现网库里还没有发布记录，
+         * 一上来强制等于把全部园区一起停掉。运营发布首版、确认工作台能看到版本号后再打开。
+         */
+        private boolean enforce = false;
+    }
+
     @Data
     public static class RoutePlanConfig {
 
@@ -131,6 +144,14 @@ public class ParkPilotProperties {
         private double orderSnapMeters = 250D;
 
         /**
+         * 下单范围判据的边界容差（米）。服务范围围栏是按 120 m 容差简化出来的多边形，
+         * 边界两侧约 120 m 内的点“在不在范围内”取决于简化噪声而不是实际可送性。
+         * 围栏外但离边界不超过该值的点放行到第二、三道判据（吸附得到 + 两端连得通），
+         * 由它们决定能不能接单。禁区（RESTRICTED）不吃这个容差。0 = 严格判定（旧行为）。
+         */
+        private double orderBoundaryToleranceMeters = 120D;
+
+        /**
          * W2-e：画线/仿真的路线规划源。
          *
          * <p>{@code true}（默认）= 先问**现役 DB 路网**（{@code t_road_segment}，446 节点那张图，
@@ -204,6 +225,17 @@ public class ParkPilotProperties {
 
         private boolean enabled = true;
 
+        /**
+         * 多实例仿真 tick 的 Redis 锁租约（秒）。
+         *
+         * <p>正常路径每拍结束即释放；进程崩溃时其他实例最长等这么久接管。
+         * 必须大于单拍耗时（20~35 台车的 tick 通常 < 5 s），且不能小到让健康实例互相抢。
+         */
+        private int tickLockTtlSeconds = 30;
+
+        /** 车队初始化锁租约（秒）；启动/首屏并发时避免两个实例同时插入 PARK-AV-*。 */
+        private int fleetInitLockTtlSeconds = 30;
+
         /** 园区地理仿真车队数量（PARK-AV-*）。示意池 PARK-* 已随 §7.6 删除，只剩这一条池。 */
         private int geoVehicleCount = 20;
 
@@ -236,6 +268,15 @@ public class ParkPilotProperties {
 
         /** TO_PICKUP 阶段最大时长（秒），超过后自动转入 EMERGENCY_PARKING。 */
         private int toPickupTimeoutSeconds = 300;
+
+        /**
+         * 仿真车速（km/h）。&gt;0 时每 tick 前进 = km/h ÷ 3.6 × tick 秒数，与真实时间一致；
+         * 0（默认）= 沿用旧的 vehicleSpeedPxPerSecond × 米/px 换算，行为不变。
+         */
+        private double vehicleSpeedKmh = 0D;
+
+        /** 与 @Scheduled 的 fsd.park.simulation.tick-interval-ms 同一个配置键。 */
+        private long tickIntervalMs = 1000L;
     }
 
     @Data

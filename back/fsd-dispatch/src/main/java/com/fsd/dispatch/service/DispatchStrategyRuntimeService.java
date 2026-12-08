@@ -16,7 +16,20 @@ public interface DispatchStrategyRuntimeService {
      */
     AssignStrategy strategyForAssign(Long parkId, String bucketKey);
 
+    /**
+     * 工作台展示用：当前园区生产侧实际生效的能量策略（策略档案覆盖后的值，未覆盖则 YAML）。
+     * 与 {@link #strategyForAssign} 分开：展示不按订单分桶，取生产侧这一份稳定口径。
+     */
+    EffectiveEnergyPolicy effectiveEnergyPolicy(Long parkId);
+
     void refreshCache();
+
+    record EffectiveEnergyPolicy(int minAssignableSoc,
+                                 int fullSoc,
+                                 String minAssignableSource,
+                                 Long profileId,
+                                 String profileName) {
+    }
 
     /**
      * @param productionSide true 表示落在对照（生产）侧，false 表示命中 EXPERIMENT 灰度桶

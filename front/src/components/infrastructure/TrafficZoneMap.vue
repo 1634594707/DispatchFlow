@@ -1,5 +1,5 @@
 <template>
-  <div class="zone-map" ref="wrapRef">
+  <div ref="wrapRef" class="zone-map">
     <canvas
       ref="canvasRef"
       class="zone-canvas"
@@ -69,7 +69,7 @@ function draw() {
   ctx.fillRect(0, 0, width, height)
 
   const nodeMap = new Map((layout.roadNodes || []).map((n) => [n.code, n]))
-  ctx.strokeStyle = 'rgba(100, 180, 255, 0.35)'
+  ctx.strokeStyle = 'rgba(86, 185, 200, 0.35)'
   ctx.lineWidth = 1.5
   for (const seg of layout.roadSegments || []) {
     const from = nodeMap.get(seg.from)
@@ -82,8 +82,8 @@ function draw() {
   }
 
   for (const zone of props.zones) {
-    ctx.fillStyle = 'rgba(255, 61, 113, 0.18)'
-    ctx.strokeStyle = 'rgba(255, 61, 113, 0.75)'
+    ctx.fillStyle = 'rgba(235, 116, 116, 0.18)'
+    ctx.strokeStyle = 'rgba(235, 116, 116, 0.75)'
     ctx.lineWidth = 2
     ctx.fillRect(tx(zone.minX), ty(zone.minY), (zone.maxX - zone.minX) * scale, (zone.maxY - zone.minY) * scale)
     ctx.strokeRect(tx(zone.minX), ty(zone.minY), (zone.maxX - zone.minX) * scale, (zone.maxY - zone.minY) * scale)
@@ -94,8 +94,8 @@ function draw() {
     const y1 = Math.min(startY, currentY)
     const x2 = Math.max(startX, currentX)
     const y2 = Math.max(startY, currentY)
-    ctx.fillStyle = 'rgba(255, 193, 7, 0.15)'
-    ctx.strokeStyle = 'rgba(255, 193, 7, 0.9)'
+    ctx.fillStyle = 'rgba(227, 182, 91, 0.15)'
+    ctx.strokeStyle = 'rgba(227, 182, 91, 0.9)'
     ctx.fillRect(x1, y1, x2 - x1, y2 - y1)
     ctx.strokeRect(x1, y1, x2 - x1, y2 - y1)
     ;(canvas as any).__invX = invX

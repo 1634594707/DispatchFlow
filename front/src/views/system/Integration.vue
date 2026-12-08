@@ -1,6 +1,6 @@
 <template>
   <PageContainer title="外部集成" subtitle="API 调用统计 · Webhook 管理 · 投递可观测 · 沙箱环境">
-    <a-tabs v-model:activeKey="activeTab">
+    <a-tabs v-model:active-key="activeTab">
       <!-- V5-I1: API 调用统计看板 -->
       <a-tab-pane key="stats" tab="统计看板">
         <div class="tab-toolbar">
@@ -117,9 +117,9 @@
             </template>
             <template v-else-if="column.key === 'actions'">
               <a-space>
-                <a-button type="link" size="small" :loading="testingId === record.id" @click="handleTestWebhook(record)">测试</a-button>
-                <a-button type="link" size="small" @click="openDeliveryLogs(record)">投递日志</a-button>
-                <a-button type="link" size="small" @click="openWebhook(record)">编辑</a-button>
+                <a-button type="link" size="small" :loading="testingId === record.id" @click="handleTestWebhook(record as WebhookSubscription)">测试</a-button>
+                <a-button type="link" size="small" @click="openDeliveryLogs(record as WebhookSubscription)">投递日志</a-button>
+                <a-button type="link" size="small" @click="openWebhook(record as WebhookSubscription)">编辑</a-button>
                 <a-popconfirm title="确定删除？" @confirm="handleDeleteWebhook(record.id)">
                   <a-button type="link" size="small" danger>删除</a-button>
                 </a-popconfirm>
@@ -249,7 +249,7 @@
                 <a-button
                   type="link"
                   size="small"
-                  @click="copySandboxKey(record)"
+                  @click="copySandboxKey(record as SandboxApiKey)"
                 >
                   {{ sandboxCopiedId === record.id ? '已复制' : '复制' }}
                 </a-button>
@@ -280,7 +280,7 @@ GET /api/sandbox/v1/tasks</code></pre>
       </a-tab-pane>
     </a-tabs>
 
-    <a-modal v-model:open="webhookModal" title="Webhook 订阅" :confirm-loading="saving" @ok="handleSaveWebhook" width="600px">
+    <a-modal v-model:open="webhookModal" title="Webhook 订阅" :confirm-loading="saving" width="600px" @ok="handleSaveWebhook">
       <a-form layout="vertical">
         <a-form-item label="名称" required><a-input v-model:value="webhookForm.name" /></a-form-item>
         <a-form-item label="渠道类型" required>
@@ -343,6 +343,7 @@ import {
   WEBHOOK_PRESETS,
   type WebhookDeliveryLog,
 } from '@/api/integration'
+import type { SelectValue } from 'ant-design-vue/es/select'
 import type {
   ApiCallStats,
   ApiCallTrendPoint,
@@ -386,7 +387,7 @@ const statsTopEndpoints = ref<ApiTopEndpoint[]>([])
 // V5-I2: 投递日志筛选
 const deliveryFilter = reactive({
   subscriptionId: undefined as number | undefined,
-  success: undefined as boolean | undefined,
+  success: undefined as SelectValue,
 })
 
 // V5-I3: 沙箱
@@ -641,7 +642,7 @@ async function loadDeliveryLogs() {
     deliveryLogs.value = (
       await integrationApi.fetchAllDeliveryLogs({
         subscriptionId: deliveryFilter.subscriptionId,
-        success: deliveryFilter.success,
+        success: typeof deliveryFilter.success === 'boolean' ? deliveryFilter.success : undefined,
         limit: 200,
       })
     ).data
@@ -737,7 +738,7 @@ onMounted(() => {
 }
 
 .stats-card {
-  background: var(--fsd-bg-secondary, rgba(255,255,255,0.04));
+  background: var(--fsd-neutral-bg);
   border: 1px solid var(--fsd-border, rgba(255,255,255,0.08));
   border-radius: 8px;
   padding: 14px 16px;
@@ -769,7 +770,7 @@ onMounted(() => {
 
 // 趋势图
 .panel {
-  background: var(--fsd-bg-secondary, rgba(255,255,255,0.04));
+  background: var(--fsd-neutral-bg);
   border: 1px solid var(--fsd-border, rgba(255,255,255,0.08));
   border-radius: 8px;
   padding: 16px;
@@ -803,7 +804,7 @@ onMounted(() => {
 
 .trend-bar-track {
   height: 14px;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--fsd-border-split);
   border-radius: 999px;
   overflow: hidden;
   display: flex;
@@ -851,7 +852,7 @@ onMounted(() => {
 // 沙箱
 .sandbox-info {
   margin-top: 20px;
-  background: var(--fsd-bg-secondary, rgba(255,255,255,0.04));
+  background: var(--fsd-neutral-bg);
   border: 1px solid var(--fsd-border, rgba(255,255,255,0.08));
   border-radius: 8px;
   padding: 16px;
@@ -863,7 +864,7 @@ onMounted(() => {
 }
 
 .sandbox-code {
-  background: rgba(0,0,0,0.3);
+  background: var(--fsd-bg-deep);
   border-radius: 6px;
   padding: 12px;
   margin: 0;

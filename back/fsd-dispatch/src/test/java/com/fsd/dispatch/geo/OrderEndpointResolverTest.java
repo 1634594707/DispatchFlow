@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fsd.common.exception.BusinessException;
@@ -166,6 +168,29 @@ class OrderEndpointResolverTest {
     }
 
     @Test
+    void rejectsCoordinateInsideRestrictedFenceEvenWhenTheServiceFenceContainsIt() {
+        ParkGeofenceResponse restriction = ParkGeofenceResponse.builder().fenceType("RESTRICTED")
+                .polygon(List.of(List.of(bd(121.0799), bd(31.9599)), List.of(bd(121.0801), bd(31.9599)),
+                        List.of(bd(121.0801), bd(31.9601)), List.of(bd(121.0799), bd(31.9601))))
+                .build();
+        when(geofenceService.listActiveByPark(PARK_ID)).thenReturn(List.of(serviceFence(), restriction));
+
+        BusinessException error = assertThrows(BusinessException.class, () -> resolver.resolveForAcceptance(
+                PARK_ID, null, bd(121.0800), bd(31.9600), null, bd(121.0810), bd(31.9600)));
+
+        assertEquals("ORDER_ENDPOINT_OUT_OF_SERVICE_AREA", error.getCode());
+    }
+
+    @Test
+    void assignsTheSharedNearestNodeToTheEndpointWithTheGreaterSnapSaving() {
+        OrderEndpointResolver.Accepted accepted = resolver.resolveForAcceptance(
+                PARK_ID, null, bd(121.08049), bd(31.9600), null, bd(121.08001), bd(31.9600));
+
+        assertEquals("N2", accepted.auditResolution().pickupNodeCode());
+        assertEquals("N1", accepted.auditResolution().dropoffNodeCode());
+    }
+
+    @Test
     void rejectsWhenNoGraphNodeIsWithinSnapRadius() {
         // 在范围内（围栏覆盖）但离任何节点都超过 250 m —— 这就是"图框里那一半没有路"的地方。
         BusinessException error = assertThrows(BusinessException.class, () -> resolver.resolveForAcceptance(
@@ -201,5 +226,20 @@ class OrderEndpointResolverTest {
 
     private static BigDecimal bd(double value) {
         return BigDecimal.valueOf(value);
+    }
+
+    @Test
+    void dryRunUsesTheSameJudgementButDoesNotWriteStations() {
+        // 与正式受理同一组坐标（见上面的连通夹具），只是不落 t_station。
+        OrderEndpointResolver.Accepted accepted = resolver.resolveForAcceptance(
+                PARK_ID, null, new BigDecimal("121.0800"), new BigDecimal("31.9600"),
+                null, new BigDecimal("121.0810"), new BigDecimal("31.9600"), true);
+
+        assertNotNull(accepted);
+        assertNull(accepted.pickupStationId(), "预检只读，不能把坐标登记成站点");
+        assertNull(accepted.dropoffStationId());
+        assertNotNull(accepted.pickup().nodeCode());
+        assertNotNull(accepted.dropoff().nodeCode());
+        verify(stationMapper, never()).insert(any(StationEntity.class));
     }
 }

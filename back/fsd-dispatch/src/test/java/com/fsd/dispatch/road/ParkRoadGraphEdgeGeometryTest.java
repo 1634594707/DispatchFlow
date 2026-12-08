@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fsd.dispatch.config.ParkPilotProperties;
 import com.fsd.dispatch.entity.RoadNodeEntity;
 import com.fsd.dispatch.entity.RoadSegmentEntity;
 import com.fsd.dispatch.service.impl.ParkRoutePlannerServiceImpl;
@@ -12,6 +13,7 @@ import com.fsd.dispatch.vo.ParkPointResponse;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -76,6 +78,23 @@ class ParkRoadGraphEdgeGeometryTest {
         assertEquals(forward.get(0)[0], backward.get(3)[0], 1e-9);
         assertEquals(forward.get(1)[0], backward.get(2)[0], 1e-9);
         assertEquals(forward.get(3)[0], backward.get(0)[0], 1e-9);
+    }
+
+    @Test
+    void plannerChoosesTheShorterRoadInsteadOfTheShorterChord() {
+        ParkRoadGraph graph = ParkRoadGraph.fromDatabase(List.of(
+                        node("N1", 100, 100, 121.0800, 31.9600),
+                        node("N2", 500, 100, 121.0810, 31.9600),
+                        node("N3", 300, 200, 121.0805, 31.9602)),
+                List.of(segment("N1", "N2", "[[121.0800,31.9600],[121.0805,31.9610],[121.0810,31.9600]]"),
+                        segment("N1", "N3", null), segment("N3", "N2", null)));
+        ParkRoutePlannerServiceImpl planner = new ParkRoutePlannerServiceImpl(new ParkPilotProperties(), null, null, null);
+
+        assertTrue(graph.edgeCost("N1", "N2") > graph.edgeCost("N1", "N3") + graph.edgeCost("N3", "N2"));
+        assertEquals(graph.edgeCost("N1", "N2"), graph.edgeCost("N2", "N1"), 1e-6);
+        assertEquals(List.of("N1", "N3", "N2"), planner.shortestNodePathWithPenalties(graph,
+                BigDecimal.valueOf(100), BigDecimal.valueOf(100),
+                BigDecimal.valueOf(500), BigDecimal.valueOf(100), Map.of()));
     }
 
     @Test

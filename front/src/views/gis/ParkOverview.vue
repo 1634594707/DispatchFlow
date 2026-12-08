@@ -51,11 +51,11 @@
         <span><i class="legend-dot charging" />充电</span>
         <!-- §6.3 图层语义 / §1.6 的 L0 标注：围栏分"能派"与"只是展示"两档，靠颜色与虚线区分必须写成看得见的文字 -->
         <span>
-          <i style="display: inline-block; width: 14px; border-top: 2px solid #2de08a; margin-right: 6px" />
+          <i style="display: inline-block; width: 14px; border-top: 2px solid var(--fsd-success); margin-right: 6px" />
           可派单围栏
         </span>
         <span>
-          <i style="display: inline-block; width: 14px; border-top: 2px dashed #13c2c2; margin-right: 6px" />
+          <i style="display: inline-block; width: 14px; border-top: 2px dashed var(--fsd-accent); margin-right: 6px" />
           展示范围 · 不参与派单
         </span>
         <span>L0 区域 20 km：仅统计口径，切到 L0 层级才绘制</span>
@@ -246,9 +246,7 @@ const coreGeofences = computed(() =>
 const geoPolygons = computed(() => buildGeofencePolygons(coreGeofences.value))
 
 const geoPolylines = computed(() =>
-  buildGeoPolylines(geoVehicles.value, parkOrders.value, {
-    includeOrderLines: false,
-  }),
+  buildGeoPolylines(geoVehicles.value),
 )
 
 const geoCircles = L0_COVERAGE_CIRCLES

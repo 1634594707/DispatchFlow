@@ -3,7 +3,9 @@ package com.fsd.admin.controller;
 import com.fsd.admin.auth.AdminAuthSupport;
 import com.fsd.admin.dto.AdminDispatchStrategyUpsertRequest;
 import com.fsd.admin.service.DispatchStrategyAdminService;
+import com.fsd.admin.service.EffectivePolicyAdminService;
 import com.fsd.admin.vo.AdminDispatchStrategyResponse;
+import com.fsd.admin.vo.AdminEffectivePolicyResponse;
 import com.fsd.admin.vo.AdminStrategyChangeLogResponse;
 import com.fsd.common.model.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -28,9 +30,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminDispatchStrategyController {
 
     private final DispatchStrategyAdminService strategyAdminService;
+    private final EffectivePolicyAdminService effectivePolicyAdminService;
 
-    public AdminDispatchStrategyController(DispatchStrategyAdminService strategyAdminService) {
+    public AdminDispatchStrategyController(DispatchStrategyAdminService strategyAdminService,
+                                           EffectivePolicyAdminService effectivePolicyAdminService) {
         this.strategyAdminService = strategyAdminService;
+        this.effectivePolicyAdminService = effectivePolicyAdminService;
     }
 
     @GetMapping("/profiles")
@@ -40,6 +45,16 @@ public class AdminDispatchStrategyController {
             HttpServletRequest request) {
         AdminAuthSupport.requireAdmin(request);
         return ApiResponse.success(strategyAdminService.listProfiles(parkId));
+    }
+
+    @GetMapping("/effective-policy")
+    @Operation(summary = "Effective dispatch/charging thresholds for the workbench",
+            description = "最低可派电量取生产侧策略档案覆盖；回充阈值取 Redis/YAML 热更新解析结果（P1-05）")
+    public ApiResponse<AdminEffectivePolicyResponse> effectivePolicy(
+            @RequestParam(required = false) Long parkId,
+            HttpServletRequest request) {
+        AdminAuthSupport.requireAdmin(request);
+        return ApiResponse.success(effectivePolicyAdminService.getEffectivePolicy(parkId));
     }
 
     @GetMapping("/change-logs")

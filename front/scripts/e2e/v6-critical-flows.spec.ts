@@ -276,6 +276,46 @@ test('exception close submits the backend CLOSE action', async ({ page }) => {
   expect(calls).toEqual([expect.objectContaining({ action: 'CLOSE' })])
 })
 
+/**
+ * P0-03：工作台/通知入口带 exceptionId 深链。目标记录不在当前页时必须按 ID 直接读，
+ * 已关闭/已删除/跨园区则给出具体状态，而不是"页面什么都没发生"。
+ */
+test('exception deep link opens a record that is not on the current page', async ({ page }) => {
+  await page.route(api('/admin/exceptions/query'), route => route.fulfill({ json: ok({
+    ...pageData([
+      { id: 401, taskId: 101, orderId: 201, exceptionType: 'VEHICLE_FAULT', exceptionMsg: '列表第一页的记录', exceptionStatus: 'OPEN', resolverId: null, occurTime: '2026-06-09T08:00:00Z', aggCount: 1 },
+    ]),
+    total: 21,
+  }) }))
+  await page.route(api('/admin/exceptions/777'), route => route.fulfill({ json: ok(
+    { id: 777, taskId: 102, orderId: 202, vehicleId: 6, exceptionType: 'TASK_TIMEOUT', exceptionMsg: '第二页的超时异常', exceptionStatus: 'OPEN', resolverId: null, occurTime: '2026-06-09T08:05:00Z', aggCount: 1 },
+  ) }))
+  await page.route(api('/admin/vehicles'), route => route.fulfill({ json: ok([]) }))
+
+  await page.goto('/exceptions?exceptionId=777')
+
+  await expect(page.getByText('处理异常')).toBeVisible()
+  await expect(page.getByText('第二页的超时异常')).toBeVisible()
+})
+
+test('exception deep link explains closed and deleted records', async ({ page }) => {
+  await page.route(api('/admin/exceptions/query'), route => route.fulfill({ json: ok(pageData([])) }))
+  await page.route(api('/admin/exceptions/778'), route => route.fulfill({ json: ok(
+    { id: 778, taskId: 101, orderId: 201, exceptionType: 'VEHICLE_FAULT', exceptionMsg: '已处理的异常', exceptionStatus: 'RESOLVED', resolverId: 'admin', occurTime: '2026-06-09T08:00:00Z', aggCount: 1 },
+  ) }))
+  await page.route(api('/admin/exceptions/779'), route => route.fulfill({
+    status: 400,
+    json: { success: false, code: 'DISPATCH_EXCEPTION_NOT_FOUND', message: '异常记录不存在或已删除' },
+  }))
+
+  await page.goto('/exceptions?exceptionId=778')
+  await expect(page.getByText(/该异常已关闭，无法继续处置/)).toBeVisible()
+  await expect(page.getByText('处理异常')).toHaveCount(0)
+
+  await page.goto('/exceptions?exceptionId=779')
+  await expect(page.getByText(/该异常记录不存在或已删除/)).toBeVisible()
+})
+
 test('tracking demo orders by road-node coordinates, not by station IDs', async ({ page }) => {
   const calls: unknown[] = []
   page.on('request', (request) => {

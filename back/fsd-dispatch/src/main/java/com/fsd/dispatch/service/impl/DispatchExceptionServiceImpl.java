@@ -208,9 +208,37 @@ public class DispatchExceptionServiceImpl implements DispatchExceptionService {
 
     @Override
     public List<DispatchExceptionRecordEntity> listOpenExceptions() {
-        return exceptionRecordMapper.selectList(new LambdaQueryWrapper<DispatchExceptionRecordEntity>()
-                .eq(DispatchExceptionRecordEntity::getExceptionStatus, "OPEN")
-                .orderByDesc(DispatchExceptionRecordEntity::getOccurTime));
+        return listOpenExceptions(null, 0);
+    }
+
+    @Override
+    public List<DispatchExceptionRecordEntity> listOpenExceptions(Long parkId, int limit) {
+        LambdaQueryWrapper<DispatchExceptionRecordEntity> wrapper = openExceptionWrapper(parkId)
+                .orderByDesc(DispatchExceptionRecordEntity::getOccurTime);
+        if (limit > 0) {
+            wrapper.last("LIMIT " + limit);
+        }
+        return exceptionRecordMapper.selectList(wrapper);
+    }
+
+    @Override
+    public long countOpenExceptions(Long parkId) {
+        Long count = exceptionRecordMapper.selectCount(openExceptionWrapper(parkId));
+        return count == null ? 0L : count;
+    }
+
+    /**
+     * 开放异常的园区判据收在 SQL 里：之前是取出全部 OPEN 再逐条 selectById 订单判断，
+     * 异常一多就是 N+1，而且 SSE 每 3 s 会走一遍（P1-02）。
+     */
+    private LambdaQueryWrapper<DispatchExceptionRecordEntity> openExceptionWrapper(Long parkId) {
+        LambdaQueryWrapper<DispatchExceptionRecordEntity> wrapper = new LambdaQueryWrapper<DispatchExceptionRecordEntity>()
+                .eq(DispatchExceptionRecordEntity::getExceptionStatus, "OPEN");
+        if (parkId != null) {
+            wrapper.apply("(order_id IN (SELECT id FROM t_order WHERE deleted = 0 AND park_id = {0})"
+                    + " OR vehicle_id IN (SELECT id FROM t_vehicle WHERE deleted = 0 AND park_id = {0}))", parkId);
+        }
+        return wrapper;
     }
 
     @Override

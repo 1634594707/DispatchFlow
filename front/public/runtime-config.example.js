@@ -6,4 +6,5 @@ window.__DISPATCHFLOW_RUNTIME_CONFIG__ = {
   VITE_AMAP_SECURITY_CODE: 'your-amap-security-js-code',
   VITE_AMAP_DEFAULT_CENTER: '121.080354,31.961977',
   VITE_AMAP_DEFAULT_ZOOM: '15',
+  VITE_MOBILE_API_KEY: 'your-mobile-api-key',
 }

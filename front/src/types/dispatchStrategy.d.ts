@@ -29,6 +29,24 @@ export interface DispatchStrategyUpsertPayload {
   remark?: string
 }
 
+/** 工作台展示的当前生效阈值（P1-05）。 */
+export interface EffectivePolicy {
+  parkId?: number | null
+  minAssignableSoc: number
+  /** PROFILE = 策略档案覆盖；YAML = 未命中档案。 */
+  minAssignableSource: string
+  profileId?: number | null
+  profileName?: string | null
+  returnToChargeSoc: number
+  /** REDIS = 热更新值；YAML = 回退配置值。 */
+  returnToChargeSource: string
+  returnToChargeResolvedAt?: string | null
+  criticalSoc?: number | null
+  lowSoc?: number | null
+  chargeCompleteSoc?: number | null
+  resolvedAt?: string | null
+}
+
 export interface StrategyChangeLog {
   id: number
   profileId: number

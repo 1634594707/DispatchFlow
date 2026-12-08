@@ -161,6 +161,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '路网管理', breadcrumb: ['基础设施', '路网管理'], requiresAdmin: true },
       },
       {
+        path: 'infrastructure/map-releases',
+        name: 'InfraMapRelease',
+        component: () => import('@/views/infrastructure/MapRelease.vue'),
+        meta: { title: '地图发布版本', breadcrumb: ['基础设施', '地图发布版本'], requiresAdmin: true },
+      },
+      {
         path: 'system/users',
         name: 'UserList',
         component: () => import('@/views/system/UserList.vue'),
@@ -284,8 +290,8 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
-  // 域名自动跳转：app.aplicity.online（手机端域名）访问根路径或工作台时跳转到移动下单页
-  if (typeof window !== 'undefined' && window.location.hostname === 'app.aplicity.online') {
+  // 移动端域名约定：app.* 访问根路径或工作台时跳转到移动下单页
+  if (typeof window !== 'undefined' && window.location.hostname.startsWith('app.')) {
     if (to.path === '/' || to.path === '/workbench') {
       return { path: '/mobile/order' }
     }

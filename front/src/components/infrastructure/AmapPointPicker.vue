@@ -92,8 +92,8 @@ function drawServiceAreas() {
   }
   // 0.16 不是审美值：浅色底图上 0.12 的绿几乎看不出来（本机截图实测），
   // 而这块面存在的唯一目的就是"让人在点之前就知道边界在哪"。
-  shape.allowed.forEach((path) => add(path, '#2DE08A', 0.16))
-  shape.excluded.forEach((path) => add(path, '#FF5C7C', 0.26))
+  shape.allowed.forEach((path) => add(path, '#67C587', 0.16))
+  shape.excluded.forEach((path) => add(path, '#EB7474', 0.26))
 }
 
 async function mountMap() {
@@ -201,7 +201,7 @@ function placeRejectPin(lng: number, lat: number) {
     rejectPin = new AMapNs.Marker({
       position: [lng, lat],
       content: '<span style="display:inline-block;width:18px;height:18px;line-height:16px;text-align:center;'
-        + 'border-radius:50%;background:#FF5C7C;color:#0b1018;font-weight:700">!</span>',
+        + 'border-radius:50%;background:#EB7474;color:#0b1018;font-weight:700">!</span>',
       offset: new AMapNs.Pixel(-9, -9),
     })
     rejectPin.setMap(map)
@@ -263,26 +263,26 @@ watch(
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(11, 16, 24, 0.85);
-  color: #9ba8b8;
+  background: color-mix(in srgb, var(--fsd-bg-deep) 85%, transparent);
+  color: var(--fsd-text-secondary);
   font-size: 13px;
 }
 .amap-point-picker__overlay--error {
-  color: #ff7875;
+  color: var(--fsd-error);
 }
 .amap-point-picker__info {
   padding: 6px 12px;
   font-size: 12px;
-  color: #9ba8b8;
-  background: rgba(11, 16, 24, 0.6);
+  color: var(--fsd-text-secondary);
+  background: color-mix(in srgb, var(--fsd-bg-deep) 60%, transparent);
   border-top: 1px solid var(--fsd-border, #1f2937);
 }
 .amap-point-picker__reject {
   margin: 0;
   padding: 8px 12px;
   font-size: 12px;
-  color: #ff7875;
-  background: rgba(255, 92, 124, 0.12);
-  border-top: 1px solid rgba(255, 92, 124, 0.4);
+  color: var(--fsd-error);
+  background: var(--fsd-error-bg);
+  border-top: 1px solid color-mix(in srgb, var(--fsd-error) 40%, transparent);
 }
 </style>

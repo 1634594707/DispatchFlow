@@ -27,25 +27,15 @@
       </div>
     </div>
 
-    <!-- PWA Update Notification -->
-    <a-notification
-      v-if="pwa.hasUpdate.value"
-      :visible="pwa.hasUpdate.value"
-      message="有新版本可用"
-      description="已下载新版本，点击刷新以应用更新。"
-      placement="bottomRight"
-      @close="pwa.dismissUpdate()"
-    >
-      <template #btn>
-        <a-button size="small" type="primary" @click="pwa.activateUpdate()">刷新</a-button>
-      </template>
-    </a-notification>
+    <!-- PWA 更新提示由下方 watch 通过 notification API 统一弹出 -->
   </a-config-provider>
 </template>
 
 <script setup lang="ts">
 import { h, watch } from 'vue'
-import { Button, notification } from 'ant-design-vue'
+// 深路径引入：根入口会带上全量 install，导致整包 antd 进入首屏入口块
+import Button from 'ant-design-vue/es/button'
+import notification from 'ant-design-vue/es/notification'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import { usePWAInstall } from '@/composables/usePWAInstall'
 import { themeConfig } from '@/config/theme'
@@ -56,7 +46,7 @@ watch(
   () => pwa.hasUpdate.value,
   (hasUpdate) => {
     if (!hasUpdate) {
-      notification.destroy()
+      notification.close('pwa-update')
       return
     }
     notification.info({

@@ -16,13 +16,13 @@
   --fsd-visual-density: 8;
 
   /* Surface hierarchy: page -> workspace -> raised/overlay -> status. */
-  --fsd-surface-page: #08090c;
-  --fsd-surface-workspace: #0e1116;
-  --fsd-surface-raised: #151a21;
-  --fsd-surface-overlay: #151a21;
-  --fsd-surface-status: #11161c;
-  --fsd-surface-hover: #1a2028;
-  --fsd-surface-active: #202833;
+  --fsd-surface-page: #070a0f;
+  --fsd-surface-workspace: #0d121a;
+  --fsd-surface-raised: #141b25;
+  --fsd-surface-overlay: #18202c;
+  --fsd-surface-status: #101620;
+  --fsd-surface-hover: #1b2431;
+  --fsd-surface-active: #222d3c;
 
   /* Compatibility aliases. Prefer the surface names above in new code. */
   --fsd-bg-deep: var(--fsd-surface-page);
@@ -63,8 +63,8 @@
   --fsd-border-strong: rgba(238, 242, 246, 0.26);
 
   /* Cyan budget: selected state, executable action, realtime connection only. */
-  --fsd-accent: #56b9c8;
-  --fsd-accent-strong: #7fd1dd;
+  --fsd-accent: #4cc3d6;
+  --fsd-accent-strong: #7fdbe8;
   --fsd-accent-muted: #438f9b;
   --fsd-accent-deep: #326f78;
   --fsd-accent-selected: rgba(86, 185, 200, 0.12);
@@ -152,8 +152,10 @@
   --fsd-radius-full: 9999px;
 
   /* Elevation contract: ordinary content is flat; only overlays cast a shadow. */
-  --fsd-shadow-card: none;
-  --fsd-shadow-soft: none;
+  --fsd-shadow-card:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 1px 2px rgba(0, 0, 0, 0.3),
+    0 8px 24px -12px rgba(0, 0, 0, 0.45);
+  --fsd-shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.25);
   --fsd-shadow-glow: none;
   --fsd-shadow-elevated: 0 16px 36px rgba(0, 0, 0, 0.28);
   --fsd-shadow-popover: 0 16px 36px rgba(0, 0, 0, 0.28);
@@ -191,6 +193,8 @@
   --fsd-z-tooltip: 970;
   --fsd-z-toast: 1060;
   --fsd-z-header: 100;
+  /* 固定布局层（侧栏、底部导航）：必须低于 modal/drawer/popover/tooltip，否则会压住弹窗 */
+  --fsd-z-layout: 900;
   --fsd-z-fab: 90;
 
   /* Compatibility presets are intentionally solid. Do not add generic gradients. */

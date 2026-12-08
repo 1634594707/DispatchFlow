@@ -108,7 +108,10 @@ class DispatchAdminQueryServiceImplTest {
         when(dispatchTaskMapper.selectPage(any(), any()))
                 .thenAnswer(fillPage(List.of(), 0))
                 .thenAnswer(fillPage(List.of(manualTask), 1));
+        when(dispatchExceptionService.countOpenExceptions(null)).thenReturn(1L);
+        when(dispatchExceptionService.listOpenExceptions(null, 20)).thenReturn(List.of(openException));
         when(dispatchExceptionService.listOpenExceptions()).thenReturn(List.of(openException));
+        when(dispatchTaskMapper.selectList(any())).thenReturn(List.of(manualTask));
         when(orderMapper.selectList(any())).thenReturn(List.of());
         when(dispatchTaskMapper.selectOne(any())).thenReturn(manualTask);
 
@@ -141,7 +144,12 @@ class DispatchAdminQueryServiceImplTest {
 
     @Test
     void getSummaryWithParkIdShouldUseScopedTaskCounts() {
-        when(dispatchTaskMapper.selectCount(any())).thenReturn(1L, 2L, 3L, 4L, 5L);
+        when(dispatchTaskMapper.countStatusSummary(7L)).thenReturn(java.util.Map.of(
+                "pending_count", 1L,
+                "assigning_count", 2L,
+                "manual_pending_count", 3L,
+                "executing_count", 4L,
+                "failed_count", 5L));
 
         var summary = dispatchAdminQueryService.getSummary(7L);
 
@@ -150,7 +158,7 @@ class DispatchAdminQueryServiceImplTest {
         assertEquals(3L, summary.getManualPendingCount());
         assertEquals(4L, summary.getExecutingCount());
         assertEquals(5L, summary.getFailedCount());
-        verify(dispatchTaskMapper, org.mockito.Mockito.times(5)).selectCount(any());
+        verify(dispatchTaskMapper, org.mockito.Mockito.times(1)).countStatusSummary(7L);
     }
 
     @SuppressWarnings("unchecked")

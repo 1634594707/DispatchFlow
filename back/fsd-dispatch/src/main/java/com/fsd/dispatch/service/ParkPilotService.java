@@ -41,6 +41,13 @@ public interface ParkPilotService {
         return listOrderSnapshots();
     }
 
+    /**
+     * 个人订单历史（P2-01）：按 {@code t_order.created_by = clientId} 分页，时间范围不截断。
+     * 与整园快照不同，这里返回的是全量历史页（含早于 24h 的终态单），供移动端「我的订单」使用。
+     */
+    com.fsd.common.model.PageResponse<com.fsd.dispatch.vo.ParkOrderSnapshotResponse> listOrderHistoryByClient(
+            String clientId, Long parkId, int pageNo, int pageSize);
+
     List<ParkGeofenceResponse> listGeofences(Long parkId);
 
     /**

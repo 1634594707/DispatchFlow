@@ -69,7 +69,20 @@ export function createDispatchStreamClient(handlers: DispatchStreamHandlers, par
   async function connect() {
     if (stopped) return
     teardownEventSource()
-    eventSource = new EventSource(await getDispatchStreamUrl(parkId))
+    let url: string
+    try {
+      url = await getDispatchStreamUrl(parkId)
+    } catch (e) {
+      // 换票接口失败（如 500）：不抛 Unhandled Rejection，按断线处理并走指数退避重连
+      console.warn('[DispatchStream] Failed to obtain stream url, will retry:', e)
+      handlers.onError?.(new Event('error'))
+      handlers.onClose?.()
+      scheduleReconnect()
+      return
+    }
+    // 等待换票期间可能已被 stop()
+    if (stopped) return
+    eventSource = new EventSource(url)
 
     eventSource.onopen = () => {
       retryCount = 0
@@ -105,7 +118,11 @@ export function createDispatchStreamClient(handlers: DispatchStreamHandlers, par
     // §6.3：后台标签页会被浏览器节流/断开 SSE；回到前台时若已断开则立即重连（重置退避）。
     if (typeof document !== 'undefined' && !onVisibility) {
       onVisibility = () => {
-        if (document.visibilityState === 'visible' && !stopped && !isConnected()) {
+        // CONNECTING 期间不要重建：浏览器自己会完成这次建连，重复 connect 只会多换一次票、
+        // 多开一条流（§6.5 的建连预算就是被这种可见性抖动打穿的）。
+        const state = eventSource?.readyState
+        const needsReconnect = state == null || state === EventSource.CLOSED
+        if (document.visibilityState === 'visible' && !stopped && needsReconnect) {
           if (retryTimer) {
             clearTimeout(retryTimer)
             retryTimer = null

@@ -17,6 +17,14 @@ public class ParkOrderCreateRequest {
 
     private String externalOrderNo;
 
+    /**
+     * 移动端下单归属（P2-01）：浏览器持久 UUID，写入 t_order.created_by，用于"我的订单"分页过滤。
+     * 匿名页面没有账号体系，缺失时保持旧行为（created_by=system），不阻断下单。
+     */
+    @Schema(description = "移动端下单归属（浏览器持久 UUID，最长 64）")
+    @jakarta.validation.constraints.Size(max = 64, message = "clientId max length is 64")
+    private String clientId;
+
     private Long parkId;
 
     /** 取货站点。与下面的坐标二选一；两边都缺由受理侧拒单。 */
@@ -37,6 +45,19 @@ public class ParkOrderCreateRequest {
 
     @Schema(description = "送货点 GCJ-02 纬度")
     private BigDecimal dropoffLat;
+
+    /**
+     * P1-03 预检结果回传：用户点「确认下单」时把预检看到的实际交接点带回来。
+     * 三项都可为空（没走预检就按老路径），给了就必须在提交时逐项复核。
+     */
+    @Schema(description = "预检给出的取货交接点标识（STATION-* / GEO-*）")
+    private String precheckPickupDoor;
+
+    @Schema(description = "预检给出的送货交接点标识（STATION-* / GEO-*）")
+    private String precheckDropoffDoor;
+
+    @Schema(description = "预检时的地图发布版本串")
+    private String precheckMapVersion;
 
     private Long routeId;
 

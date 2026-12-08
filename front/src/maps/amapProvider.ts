@@ -44,6 +44,8 @@ export class AmapProvider implements MapProvider {
       zoom: options.zoom,
       center: options.center,
       viewMode: '2D',
+      // 界面为暗色主题：默认亮色瓦片在深底上亮度跳变过大，改用高德内置暗色底图
+      mapStyle: 'amap://styles/dark',
     })
     map.addControl(new AMap.Scale())
 
@@ -201,9 +203,9 @@ export class AmapProvider implements MapProvider {
         polygons = nextPolygons.map((item) => {
           const polygon = new AMap.Polygon({
             path: item.path,
-            strokeColor: item.strokeColor ?? '#2DE08A',
+            strokeColor: item.strokeColor ?? '#67C587',
             strokeWeight: item.strokeWeight ?? 2,
-            fillColor: item.fillColor ?? 'rgba(45, 224, 138, 0.12)',
+            fillColor: item.fillColor ?? 'rgba(103, 197, 135, 0.12)',
             fillOpacity: item.fillOpacity ?? 0.35,
             strokeStyle: item.lineDash?.length ? 'dashed' : 'solid',
             strokeDasharray: item.lineDash,
@@ -218,7 +220,7 @@ export class AmapProvider implements MapProvider {
         polylines = nextPolylines.map((item) => {
           const polyline = new AMap.Polyline({
             path: item.path,
-            strokeColor: item.strokeColor ?? '#22C7E6',
+            strokeColor: item.strokeColor ?? '#56B9C8',
             strokeWeight: item.strokeWeight ?? 4,
             strokeOpacity: item.strokeOpacity ?? 0.85,
             strokeStyle: item.lineDash?.length ? 'dashed' : 'solid',

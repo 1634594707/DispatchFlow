@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.lenient;
 
 import com.fsd.common.enums.DispatchAssignFailReason;
@@ -263,7 +266,12 @@ class DispatchVehicleAssignServiceImplTest {
         order.setParkId(1L);
         VehicleEntity vehicle = vehicle(1L, "PARK-AV-01", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(700));
         when(vehicleService.listAssignableVehicles()).thenReturn(List.of(vehicle));
-        when(parkRoutePlannerService.isReachable(any(), any(), any(), any(), any())).thenReturn(false);
+        when(parkRoutePlannerService.buildRoute(1L, BigDecimal.valueOf(200), BigDecimal.valueOf(200),
+                BigDecimal.valueOf(200), BigDecimal.valueOf(200)))
+                .thenReturn(List.of(point(BigDecimal.ZERO), point(BigDecimal.TEN)));
+        when(parkRoutePlannerService.buildRoute(1L, vehicle.getCurrentLongitude(), vehicle.getCurrentLatitude(),
+                BigDecimal.valueOf(200), BigDecimal.valueOf(200)))
+                .thenThrow(new BusinessException("PARK_ROUTE_NOT_FOUND", "Park route not found"));
 
         DispatchAssignResult result = assignService.selectBestVehicle(order);
 
@@ -282,11 +290,8 @@ class DispatchVehicleAssignServiceImplTest {
         VehicleEntity near = vehicle(2L, "PARK-AV-02", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(100));
 
         when(vehicleService.listAssignableVehicles()).thenReturn(List.of(far, near));
-        when(parkRoutePlannerService.isReachable(any(), any(), any(), any(), any())).thenReturn(true);
         when(parkRoutePlannerService.buildRoute(any(), any(), any(), any(), any()))
-                .thenReturn(List.of(
-                        ParkPointResponse.builder().x(BigDecimal.ZERO).y(BigDecimal.ZERO).build(),
-                        ParkPointResponse.builder().x(BigDecimal.TEN).y(BigDecimal.ZERO).build()));
+                .thenReturn(List.of(point(BigDecimal.ZERO), point(BigDecimal.TEN)));
         when(fleetRuntimeService.get(1L)).thenReturn(Optional.of(FleetRuntime.builder()
                 .pluggedIn(true).runtimeStage("STANDBY").build()));
         when(fleetRuntimeService.get(2L)).thenReturn(Optional.empty());
@@ -295,6 +300,17 @@ class DispatchVehicleAssignServiceImplTest {
 
         assertTrue(result.isSuccess());
         assertEquals("PARK-AV-01", result.getVehicleCode());
+        BigDecimal stationCoord = BigDecimal.valueOf(200);
+        verify(parkRoutePlannerService).buildRoute(1L, stationCoord, stationCoord, stationCoord, stationCoord);
+        verify(parkRoutePlannerService).buildRoute(1L, far.getCurrentLongitude(), far.getCurrentLatitude(),
+                stationCoord, stationCoord);
+        verify(parkRoutePlannerService).buildRoute(1L, near.getCurrentLongitude(), near.getCurrentLatitude(),
+                stationCoord, stationCoord);
+        verify(chargingSessionService).estimateDistanceToNearestChargingPile(eq(1L), isNull(), isNull());
+    }
+
+    private static ParkPointResponse point(BigDecimal x) {
+        return ParkPointResponse.builder().x(x).y(BigDecimal.ZERO).build();
     }
 
     @Test

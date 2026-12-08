@@ -88,7 +88,7 @@
                 <span class="dim">@ {{ record.peakHourOfDay }}:00</span>
               </template>
               <template v-else-if="column.key === 'threshold'">
-                <span class="dim">{{ thresholdLabel(record) }}</span>
+                <span class="dim">{{ thresholdLabel(record as AnalyticsEnergyForecastStation) }}</span>
               </template>
               <template v-else-if="column.key === 'generatedAt'">
                 {{ formatTime(record.generatedAt) }}
@@ -335,7 +335,7 @@ const columns = [
 
 .notice-warn {
   background: var(--fsd-warning-bg);
-  border: 1px solid rgba(227, 182, 91, 0.32);
+  border: 1px solid color-mix(in srgb, var(--fsd-warning) 32%, transparent);
   color: var(--fsd-warning);
 }
 

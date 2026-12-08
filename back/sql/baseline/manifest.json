@@ -1,0 +1,20 @@
+{
+  "pack": "dispatchflow-schema-baseline",
+  "schemaVersion": 67,
+  "createdAt": "2026-12-03T17:54:00.507Z",
+  "source": {
+    "migrations": "back/sql/migrations",
+    "legacy": "back/sql/legacy",
+    "preFlywayCount": 22,
+    "migrationFileCount": 67,
+    "commit": "unknown"
+  },
+  "generator": {
+    "command": "node scripts/db/build-baseline.js",
+    "mysql": "8.4.13",
+    "flyway": "10.10.0"
+  },
+  "file": "back/sql/baseline/schema.sql",
+  "sizeBytes": 83783,
+  "sha256": "b2e365130d426e9a838c83675e8e48cdc27a354b3f46ca58b9ab51e053b9150f"
+}

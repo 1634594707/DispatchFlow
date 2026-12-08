@@ -5,11 +5,11 @@
       :key="event.stage + (event.time || '')"
       :color="timelineColor(event.status)"
     >
-      <template #dot v-if="event.status === 'error'">
-        <WarningFilled style="color: #FF5C7C" />
+      <template v-if="event.status === 'error'" #dot>
+        <WarningFilled style="color: var(--fsd-error)" />
       </template>
-      <template #dot v-else-if="event.status === 'active'">
-        <SyncOutlined spin style="color: #22C7E6" />
+      <template v-else-if="event.status === 'active'" #dot>
+        <SyncOutlined spin style="color: var(--fsd-accent)" />
       </template>
       <div class="timeline-event">
         <div class="event-header">

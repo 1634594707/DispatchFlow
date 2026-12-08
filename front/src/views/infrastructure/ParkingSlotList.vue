@@ -54,7 +54,7 @@
           {{ record.occupiedVehicleId ?? '-' }}
         </template>
         <template v-else-if="column.key === 'actions'">
-          <a-button type="link" size="small" @click="openEdit(record)">编辑</a-button>
+          <a-button type="link" size="small" @click="openEdit(record as AdminParkingSlot)">编辑</a-button>
         </template>
       </template>
     </a-table>
@@ -150,7 +150,7 @@ const mapPoints = computed(() =>
       label: s.slotCode,
       x: Number(s.coordX),
       y: Number(s.coordY),
-      color: s.status === 'FREE' ? '#2DE08A' : '#FFC04D',
+      color: s.status === 'FREE' ? '#67C587' : '#E3B65B',
     }))
 )
 

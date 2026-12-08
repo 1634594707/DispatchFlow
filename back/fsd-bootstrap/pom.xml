@@ -117,6 +117,17 @@
                 <directory>../sql/migrations</directory>
                 <targetPath>db/migration</targetPath>
             </resource>
+            <!-- 空库基线版本：后端未显式配置 FLYWAY_BASELINE_VERSION 时读取，避免 Compose 里再抄数字 -->
+            <resource>
+                <directory>../sql/baseline</directory>
+                <targetPath>db/baseline</targetPath>
+                <includes>
+                    <include>VERSION</include>
+                </includes>
+            </resource>
+            <!-- OSM 园区几何随 src/main/resources/pilot_osm_geo.json 打进 jar 根目录。
+                 源文件仍在 data/pilot_osm_geo.json；镜像构建上下文只有 back/，不能用 ../data 外部资源，
+                 否则容器里会退化成硬编码区域，把正常路线误判成“穿越建筑/水域”。 -->
         </resources>
         <plugins>
             <plugin>

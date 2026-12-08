@@ -28,7 +28,7 @@
         </template>
         <template v-else-if="column.key === 'actions'">
           <a-space>
-            <a-button type="link" size="small" @click="openEdit(record)">编辑</a-button>
+            <a-button type="link" size="small" @click="openEdit(record as AdminPark)">编辑</a-button>
             <a-popconfirm
               v-if="!record.defaultPark"
               :title="record.status === 'ACTIVE' ? '确定停用该园区？' : '确定启用该园区？'"

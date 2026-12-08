@@ -6,19 +6,33 @@ import { PARK_PILOT_GEO } from '@/maps'
  * 阶段七 7.3：园区元数据 composable。
  * 优先从后端 /api/admin/park/metadata 拉取园区元数据（数据库可配置多园区）；
  * 接口不可用时回退到硬编码 PARK_PILOT_GEO，保证旧部署不中断。
+ *
+ * P2-02：园区元数据是低频数据，多个页面（工作台/车辆监控/园区总览）各自 new 一次 composable。
+ * 这里按 parkId 做 60 s 的模块级缓存，切页/切园回来不再重复请求；页面手动刷新仍可 `refresh(true)` 绕过。
  */
+const METADATA_TTL_MS = 60_000
+const metadataCache = new Map<string, { data: ParkMetadata; at: number }>()
+
 export function useParkMetadata(parkId?: number) {
   const metadata = ref<ParkMetadata | null>(null)
   const loading = ref(false)
   const error = ref<string>('')
+  const cacheKey = parkId == null ? 'default' : String(parkId)
 
-  async function load() {
+  async function load(force = false) {
+    const cached = metadataCache.get(cacheKey)
+    if (!force && cached && Date.now() - cached.at < METADATA_TTL_MS) {
+      metadata.value = cached.data
+      error.value = ''
+      return
+    }
     loading.value = true
     error.value = ''
     try {
       const response = await getParkMetadata(parkId)
       if (response?.success && response.data) {
         metadata.value = response.data
+        metadataCache.set(cacheKey, { data: response.data, at: Date.now() })
       } else {
         error.value = response?.message || 'Park metadata unavailable'
       }
@@ -30,14 +44,14 @@ export function useParkMetadata(parkId?: number) {
   }
 
   /** §6.5：composable 自带的 onMounted 与页面 refresh() 会在同一帧各拉一次，合并成一次。 */
-  let inFlight: Promise<void> | null = null
+  let inFlight: { promise: Promise<void>; force: boolean } | null = null
 
-  function refresh() {
-    if (inFlight) return inFlight
-    const run = load()
-    inFlight = run
+  function refresh(force = false) {
+    if (inFlight && !force && !inFlight.force) return inFlight.promise
+    const run = load(force)
+    inFlight = { promise: run, force }
     void run.finally(() => {
-      if (inFlight === run) inFlight = null
+      if (inFlight?.promise === run) inFlight = null
     })
     return run
   }

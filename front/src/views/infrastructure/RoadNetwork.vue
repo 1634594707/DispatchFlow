@@ -11,7 +11,7 @@
       />
     </template>
 
-    <a-tabs v-model:activeKey="activeTab">
+    <a-tabs v-model:active-key="activeTab">
       <a-tab-pane key="nodes" tab="路网节点">
         <div class="tab-toolbar">
           <a-button type="primary" size="small" @click="openNodeCreate">
@@ -34,7 +34,7 @@
               ({{ record.coordX }}, {{ record.coordY }})
             </template>
             <template v-else-if="column.key === 'actions'">
-              <a-button type="link" size="small" @click="openNodeEdit(record)">编辑</a-button>
+              <a-button type="link" size="small" @click="openNodeEdit(record as AdminRoadNode)">编辑</a-button>
             </template>
           </template>
         </a-table>
@@ -83,8 +83,8 @@
             </template>
             <template v-else-if="column.key === 'actions'">
               <a-space>
-                <a-button type="link" size="small" @click="openSegmentEdit(record)">编辑</a-button>
-                <a-button type="link" size="small" @click="confirmToggleSegment(record)">
+                <a-button type="link" size="small" @click="openSegmentEdit(record as AdminRoadSegment)">编辑</a-button>
+                <a-button type="link" size="small" @click="confirmToggleSegment(record as AdminRoadSegment)">
                   {{ record.status === 'ACTIVE' ? '禁用' : '启用' }}
                 </a-button>
               </a-space>
@@ -218,7 +218,7 @@ const mapPoints = computed(() =>
       label: n.nodeCode,
       x: Number(n.coordX),
       y: Number(n.coordY),
-      color: n.status === 'ACTIVE' ? '#22C7E6' : '#6B7787',
+      color: n.status === 'ACTIVE' ? '#56B9C8' : '#7F8A98',
     }))
 )
 
@@ -233,10 +233,10 @@ const mapSegments = computed(() =>
 )
 
 function segmentCongestionColor(level: number) {
-  if (level >= 3) return '#FF5C7C'
-  if (level === 2) return '#FFC04D'
-  if (level === 1) return '#FFC04D'
-  return '#22C7E6'
+  if (level >= 3) return '#EB7474'
+  if (level === 2) return '#E3B65B'
+  if (level === 1) return '#E3B65B'
+  return '#56B9C8'
 }
 
 const nodeForm = reactive({

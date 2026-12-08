@@ -35,7 +35,7 @@
         <div v-if="smsForm.phoneNumbers.length > 0" class="phone-validation">
           <a-tag v-for="(phone, idx) in smsForm.phoneNumbers" :key="idx" :color="validatePhone(phone) ? 'success' : 'error'">
             {{ phone }}
-            <template #close-icon>
+            <template #closeIcon>
               <CloseOutlined @click="removePhone(idx)" />
             </template>
           </a-tag>
@@ -69,8 +69,8 @@
           <a-timeline v-if="smsHistory.length > 0">
             <a-timeline-item v-for="item in smsHistory" :key="item.id" :color="item.status === 'success' ? 'green' : 'red'">
               <template #dot>
-                <CheckCircleOutlined v-if="item.status === 'success'" style="color: #2DE08A" />
-                <CloseCircleOutlined v-else style="color: #FF5C7C" />
+                <CheckCircleOutlined v-if="item.status === 'success'" style="color: var(--fsd-success)" />
+                <CloseCircleOutlined v-else style="color: var(--fsd-error)" />
               </template>
               <div class="sms-history-item">
                 <span class="sms-history-phone">{{ item.phone }}</span>
@@ -102,9 +102,9 @@
       <template v-else>
       <a-form-item label="全局静默时段（向后兼容）">
         <a-space>
-          <a-time-picker v-model:value="legacySilentStart" format="HH:mm" minute-step="30" placeholder="开始时间" />
+          <a-time-picker v-model:value="legacySilentStart" format="HH:mm" :minute-step="30" placeholder="开始时间" />
           <span>至</span>
-          <a-time-picker v-model:value="legacySilentEnd" format="HH:mm" minute-step="30" placeholder="结束时间" />
+          <a-time-picker v-model:value="legacySilentEnd" format="HH:mm" :minute-step="30" placeholder="结束时间" />
         </a-space>
       </a-form-item>
 
@@ -121,7 +121,7 @@
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'enabled'">
-            <a-switch :checked="record.enabled" size="small" @change="(v: boolean) => toggleSilenceRule(record.id, v)" />
+            <a-switch :checked="record.enabled" size="small" @change="(v) => toggleSilenceRule(record.id, Boolean(v))" />
           </template>
           <template v-else-if="column.key === 'scope'">
             <span>{{ record.vehicleCode || record.vehicleId || '所有车辆' }}</span>
@@ -138,7 +138,7 @@
           </template>
           <template v-else-if="column.key === 'actions'">
             <a-space>
-              <a-button size="small" type="link" @click="editSilenceRule(record)">编辑</a-button>
+              <a-button size="small" type="link" @click="editSilenceRule(record as SilenceRule)">编辑</a-button>
               <a-button size="small" type="link" danger @click="removeSilenceRule(record.id)">删除</a-button>
             </a-space>
           </template>
@@ -164,7 +164,7 @@
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'actions'">
             <a-space>
-              <a-button size="small" type="link" @click="editEscalationRule(record)">编辑</a-button>
+              <a-button size="small" type="link" @click="editEscalationRule(record as EscalationRule)">编辑</a-button>
               <a-button size="small" type="link" danger @click="removeEscalationRule(record.id)">删除</a-button>
             </a-space>
           </template>
@@ -224,9 +224,9 @@
           </a-select>
         </a-form-item>
         <a-form-item label="时间范围">
-          <a-time-picker v-model:value="silenceRuleForm.startTime" format="HH:mm" minute-step="30" placeholder="开始" style="width: 120px" />
+          <a-time-picker v-model:value="silenceRuleForm.startTime" format="HH:mm" :minute-step="30" placeholder="开始" style="width: 120px" />
           <span style="margin: 0 8px">至</span>
-          <a-time-picker v-model:value="silenceRuleForm.endTime" format="HH:mm" minute-step="30" placeholder="结束" style="width: 120px" />
+          <a-time-picker v-model:value="silenceRuleForm.endTime" format="HH:mm" :minute-step="30" placeholder="结束" style="width: 120px" />
         </a-form-item>
         <a-form-item label="重复星期">
           <a-checkbox-group v-model:value="silenceRuleForm.weekDays">

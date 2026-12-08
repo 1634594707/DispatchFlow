@@ -7,6 +7,7 @@ import com.fsd.dispatch.config.ParkPilotProperties;
 import com.fsd.dispatch.entity.StationEntity;
 import com.fsd.dispatch.geo.ParkGeoTransformService.GeoPoint;
 import com.fsd.dispatch.mapper.StationMapper;
+import com.fsd.dispatch.map.MapReleaseGuard;
 import com.fsd.dispatch.road.ParkRoadGraph;
 import com.fsd.dispatch.service.ParkGeofenceService;
 import com.fsd.dispatch.service.ParkRoutePlannerService;
@@ -19,6 +20,7 @@ import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -59,6 +61,17 @@ public class OrderEndpointResolver {
     private final StationMapper stationMapper;
     private final ParkPilotProperties properties;
 
+    /**
+     * 地图发布闸门（P1-01）。用 setter 注入而不是构造器参数：这个类被大量测试手工 new 出来，
+     * 加一个构造器参数等于改一圈测试；而闸门本身在未注入时就是"不校验"，语义正确。
+     */
+    private MapReleaseGuard mapReleaseGuard;
+
+    @Autowired(required = false)
+    public void setMapReleaseGuard(MapReleaseGuard mapReleaseGuard) {
+        this.mapReleaseGuard = mapReleaseGuard;
+    }
+
     public OrderEndpointResolver(ParkRoutePlannerService routePlannerService,
                                  ParkGeofenceService geofenceService,
                                  ParkStationService parkStationService,
@@ -76,10 +89,33 @@ public class OrderEndpointResolver {
      * @throws BusinessException ORDER_ENDPOINT_OUT_OF_SERVICE_AREA / _SNAP_FAILED / _UNREACHABLE /
      *                           ORDER_ROAD_GRAPH_EMPTY
      */
-    @Transactional
     public Accepted resolveForAcceptance(Long parkId,
                                          Long pickupStationId, BigDecimal pickupLng, BigDecimal pickupLat,
                                          Long dropoffStationId, BigDecimal dropoffLng, BigDecimal dropoffLat) {
+        return resolveForAcceptance(parkId, pickupStationId, pickupLng, pickupLat,
+                dropoffStationId, dropoffLng, dropoffLat, false);
+    }
+
+    /**
+     * P1-03：与正式受理**同一套判据**，但 {@code dryRun=true} 时不落 t_station。
+     *
+     * <p>预检必须是只读的：用户只是选了个地址看"能不能送"，不该在库里留下两个站点。
+     * 但判据本身（围栏 / 吸附 / 有向连通 / 地图发布闸门）必须与正式下单逐字一致 ——
+     * 否则就会出现"预检通过、提交被拒"，这正是 P1-03 要消掉的差异。
+     *
+     * <p>dryRun 时 {@link Accepted#pickupStationId()} / {@link Accepted#dropoffStationId()} 为 null，
+     * 取而代之的是 {@link Anchor#nodeCode()}（自动落点将使用 {@code GEO-<nodeCode>}）。
+     */
+    @Transactional
+    public Accepted resolveForAcceptance(Long parkId,
+                                         Long pickupStationId, BigDecimal pickupLng, BigDecimal pickupLat,
+                                         Long dropoffStationId, BigDecimal dropoffLng, BigDecimal dropoffLat,
+                                         boolean dryRun) {
+        // P1-01：园区没有生效的地图发布版本时暂停受理（默认关闭，见 MapReleaseGuard）。
+        // 放在最前面：闸门没打开时这里什么也不做，打开后连"路网为空"都轮不到它报错。
+        if (mapReleaseGuard != null) {
+            mapReleaseGuard.ensureAcceptable(parkId);
+        }
         boolean pickupByCoord = pickupStationId == null && pickupLng != null && pickupLat != null;
         boolean dropoffByCoord = dropoffStationId == null && dropoffLng != null && dropoffLat != null;
         if (!pickupByCoord && !dropoffByCoord) {
@@ -90,30 +126,49 @@ public class OrderEndpointResolver {
         if (graph == null || graph.isEmpty()) {
             throw new BusinessException("ORDER_ROAD_GRAPH_EMPTY", "园区路网图为空，任意点下单暂时无法受理");
         }
+        List<ParkGeofenceResponse> fences = geofenceService.listActiveByPark(parkId);
         if (pickupByCoord) {
-            assertInsideServiceArea(parkId, pickupLng, pickupLat, "取货");
+            assertInsideServiceArea(fences, pickupLng, pickupLat, "取货");
         }
         if (dropoffByCoord) {
-            assertInsideServiceArea(parkId, dropoffLng, dropoffLat, "送货");
+            assertInsideServiceArea(fences, dropoffLng, dropoffLat, "送货");
         }
 
-        List<Anchor> pickupAnchors = anchors(graph, parkId, pickupStationId, pickupLng, pickupLat, pickupByCoord, threshold, "取货");
-        List<Anchor> dropoffAnchors = anchors(graph, parkId, dropoffStationId, dropoffLng, dropoffLat, dropoffByCoord, threshold, "送货");
+        List<ParkGeofenceResponse> restricted = fences.stream()
+                .filter(fence -> "RESTRICTED".equals(fence.getFenceType())).toList();
+        List<Anchor> pickupAnchors = anchors(graph, restricted, pickupStationId, pickupLng, pickupLat,
+                pickupByCoord, threshold, "取货");
+        List<Anchor> dropoffAnchors = anchors(graph, restricted, dropoffStationId, dropoffLng, dropoffLat,
+                dropoffByCoord, threshold, "送货");
 
-        // 两端候选都已按吸附距离升序，所以第一对连得通的就是总偏差最小的解。
-        for (Anchor pickup : pickupAnchors) {
-            for (Anchor dropoff : dropoffAnchors) {
-                if (pickup.nodeCode != null && pickup.nodeCode.equals(dropoff.nodeCode)) {
-                    continue;
+        List<Anchor> connectedPickups = pickupAnchors.stream()
+                .filter(anchor -> anchor.nodeCode() == null || !graph.neighbors(anchor.nodeCode()).isEmpty())
+                .limit(CANDIDATE_LIMIT).toList();
+        List<Anchor> connectedDropoffs = dropoffAnchors.stream()
+                .filter(anchor -> anchor.nodeCode() == null || graph.reverseAdjacency().containsKey(anchor.nodeCode()))
+                .limit(CANDIDATE_LIMIT).toList();
+        List<AnchorPair> pairs = new ArrayList<>();
+        for (Anchor pickup : connectedPickups) {
+            for (Anchor dropoff : connectedDropoffs) {
+                if (pickup.nodeCode() == null || !pickup.nodeCode().equals(dropoff.nodeCode())) {
+                    pairs.add(new AnchorPair(pickup, dropoff));
                 }
-                if (!routePlannerService.isReachable(parkId, pickup.x, pickup.y, dropoff.x, dropoff.y)) {
-                    continue;
-                }
-                return new Accepted(
-                        materialize(parkId, pickup, pickupByCoord ? pickupLng : null, pickupByCoord ? pickupLat : null, "取货"),
-                        materialize(parkId, dropoff, dropoffByCoord ? dropoffLng : null, dropoffByCoord ? dropoffLat : null, "送货"),
-                        pickup, dropoff);
             }
+        }
+        pairs.sort(Comparator.comparingDouble(AnchorPair::totalSnapMeters));
+        for (AnchorPair pair : pairs) {
+            Anchor pickup = pair.pickup();
+            Anchor dropoff = pair.dropoff();
+            if (!routePlannerService.isReachable(parkId, pickup.x(), pickup.y(), dropoff.x(), dropoff.y())) {
+                continue;
+            }
+            if (dryRun) {
+                return new Accepted(null, null, pickup, dropoff);
+            }
+            return new Accepted(
+                    materialize(parkId, pickup, pickupByCoord ? pickupLng : null, pickupByCoord ? pickupLat : null, "取货"),
+                    materialize(parkId, dropoff, dropoffByCoord ? dropoffLng : null, dropoffByCoord ? dropoffLat : null, "送货"),
+                    pickup, dropoff);
         }
         throw new BusinessException("ORDER_ENDPOINT_UNREACHABLE",
                 String.format("取货点与送货点在自建路网上连不通（最近候选吸附 %.0f m / %.0f m，半径 %.0f m）",
@@ -134,9 +189,18 @@ public class OrderEndpointResolver {
     public record Anchor(Long stationId, String nodeCode, BigDecimal x, BigDecimal y, BigDecimal snapMeters) {
     }
 
-    /** 站点端只有一个候选（站点自身的示意坐标），今天的判定路径因此逐字不变。 */
-    private List<Anchor> anchors(ParkRoadGraph graph, Long parkId, Long stationId, BigDecimal lng, BigDecimal lat,
-                                 boolean byCoord, double threshold, String label) {
+    private record AnchorPair(Anchor pickup, Anchor dropoff) {
+        double totalSnapMeters() {
+            return snapDistance(pickup) + snapDistance(dropoff);
+        }
+
+        private static double snapDistance(Anchor anchor) {
+            return anchor.snapMeters() == null ? 0D : anchor.snapMeters().doubleValue();
+        }
+    }
+
+    private List<Anchor> anchors(ParkRoadGraph graph, List<ParkGeofenceResponse> restricted, Long stationId,
+                                 BigDecimal lng, BigDecimal lat, boolean byCoord, double threshold, String label) {
         if (!byCoord) {
             ParkStationResponse station = parkStationService.requireStation(stationId);
             return List.of(new Anchor(stationId, null, station.getX(), station.getY(), null));
@@ -148,7 +212,7 @@ public class OrderEndpointResolver {
                 continue;
             }
             double d = GeoPolygonUtils.haversineMeters(point, new GeoPoint(node.coordLng(), node.coordLat()));
-            if (d <= threshold) {
+            if (d <= threshold && restricted.stream().noneMatch(fence -> inside(fence, node.coordLng(), node.coordLat()))) {
                 out.add(new Anchor(null, node.code(), node.x(), node.y(),
                         BigDecimal.valueOf(d).setScale(2, RoundingMode.HALF_UP)));
             }
@@ -158,8 +222,8 @@ public class OrderEndpointResolver {
                     String.format("%s点 %.6f,%.6f 半径 %.0f m 内没有可派单路网节点，无法派车", label,
                             lng.doubleValue(), lat.doubleValue(), threshold));
         }
-        out.sort(Comparator.comparingDouble(a -> a.snapMeters().doubleValue()));
-        return List.copyOf(out).subList(0, Math.min(CANDIDATE_LIMIT, out.size()));
+        out.sort(Comparator.comparing(Anchor::snapMeters).thenComparing(Anchor::nodeCode));
+        return out;
     }
 
     /** 吸附成功 <=> 该节点已登记成一个可派单点；已存在就复用，不重复插。 */
@@ -212,11 +276,17 @@ public class OrderEndpointResolver {
      * 范围判据只吃"ACTIVE 且可派单"的围栏并集，不吃 {@code DEFAULT-BOUNDARY} 那层展示包络 ——
      * 后者是给人看的框，实测连现役两片商圈都不完全包住（深国际整片在框南 2.77 km 外）。
      */
-    private void assertInsideServiceArea(Long parkId, BigDecimal lng, BigDecimal lat, String label) {
-        List<ParkGeofenceResponse> fences = geofenceService.listActiveByPark(parkId);
+    private void assertInsideServiceArea(List<ParkGeofenceResponse> fences, BigDecimal lng, BigDecimal lat, String label) {
+        if (fences.stream().anyMatch(fence -> "RESTRICTED".equals(fence.getFenceType()) && inside(fence, lng, lat))) {
+            throw new BusinessException("ORDER_ENDPOINT_OUT_OF_SERVICE_AREA",
+                    String.format("%s点 %.6f,%.6f 位于禁区，请在服务范围内重新选点", label,
+                            lng.doubleValue(), lat.doubleValue()));
+        }
+        double tolerance = Math.max(0D, properties.getGeo().getOrderBoundaryToleranceMeters());
         boolean inside = fences.stream()
                 .filter(fence -> Boolean.TRUE.equals(fence.getDispatchable()))
-                .anyMatch(fence -> inside(fence, lng, lat));
+                .anyMatch(fence -> inside(fence, lng, lat)
+                        || (tolerance > 0D && boundaryDistance(fence, lng, lat) <= tolerance));
         if (!inside) {
             throw new BusinessException("ORDER_ENDPOINT_OUT_OF_SERVICE_AREA",
                     String.format("%s点 %.6f,%.6f 不在任何可派单服务范围内", label,
@@ -237,6 +307,22 @@ public class OrderEndpointResolver {
             vertices.add(new double[]{point.get(0).doubleValue(), point.get(1).doubleValue()});
         }
         return GeoPolygonUtils.contains(vertices, lng, lat);
+    }
+
+    /** 围栏外的点离边界多远（米）；容差带只放行到吸附与连通判据，不直接受理。 */
+    private static double boundaryDistance(ParkGeofenceResponse fence, BigDecimal lng, BigDecimal lat) {
+        List<List<BigDecimal>> polygon = fence.getPolygon();
+        if (polygon == null || polygon.size() < 3) {
+            return Double.MAX_VALUE;
+        }
+        List<double[]> vertices = new ArrayList<>(polygon.size());
+        for (List<BigDecimal> point : polygon) {
+            if (point == null || point.size() < 2 || point.get(0) == null || point.get(1) == null) {
+                return Double.MAX_VALUE;
+            }
+            vertices.add(new double[]{point.get(0).doubleValue(), point.get(1).doubleValue()});
+        }
+        return GeoPolygonUtils.distanceToBoundaryMeters(vertices, lng, lat);
     }
 
     private static double best(List<Anchor> anchors) {

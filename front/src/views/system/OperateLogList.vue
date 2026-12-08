@@ -6,7 +6,7 @@
       </a-button>
     </template>
 
-    <a-tabs v-model:activeKey="activeTab" @change="handleTabChange">
+    <a-tabs v-model:active-key="activeTab" @change="handleTabChange">
       <a-tab-pane key="operate" tab="操作日志" />
       <a-tab-pane key="config" tab="配置审计" />
     </a-tabs>
@@ -102,6 +102,7 @@
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { SearchOutlined, DownloadOutlined } from '@ant-design/icons-vue'
 import dayjs, { type Dayjs } from 'dayjs'
+import type { TablePaginationConfig } from 'ant-design-vue'
 import PageContainer from '@/components/common/PageContainer.vue'
 import { queryOperateLogs, exportOperateLogs, fetchConfigAuditLogs } from '@/api/operateLog'
 import type { OperateLogItem, OperateLogQueryRequest, ConfigAuditLogItem, ConfigAuditQueryRequest } from '@/types/operateLog'
@@ -116,7 +117,7 @@ const logs = ref<OperateLogItem[]>([])
 const total = ref(0)
 const pageNo = ref(1)
 const pageSize = ref(DEFAULT_PAGE_SIZE)
-const timeRange = ref<[Dayjs, Dayjs] | null>(null)
+const timeRange = ref<[Dayjs, Dayjs] | undefined>(undefined)
 
 const query = reactive<OperateLogQueryRequest>({
   taskId: undefined,
@@ -202,14 +203,14 @@ function handleReset() {
   query.vehicleId = undefined
   query.operateType = undefined
   query.operatorName = ''
-  timeRange.value = null
+  timeRange.value = undefined
   pageNo.value = 1
   loadData()
 }
 
-function handleTableChange(pag: { current: number; pageSize: number }) {
-  pageNo.value = pag.current
-  pageSize.value = pag.pageSize
+function handleTableChange(pag: TablePaginationConfig) {
+  pageNo.value = pag.current ?? 1
+  pageSize.value = pag.pageSize ?? DEFAULT_PAGE_SIZE
   loadData()
 }
 
@@ -223,7 +224,7 @@ const configLogs = ref<ConfigAuditLogItem[]>([])
 const configTotal = ref(0)
 const configPageNo = ref(1)
 const configPageSize = ref(DEFAULT_PAGE_SIZE)
-const configTimeRange = ref<[Dayjs, Dayjs] | null>(null)
+const configTimeRange = ref<[Dayjs, Dayjs] | undefined>(undefined)
 
 const configQuery = reactive<ConfigAuditQueryRequest>({
   configKey: '',
@@ -306,14 +307,14 @@ function handleConfigReset() {
   configQuery.changeReason = ''
   configQuery.operateType = undefined
   configQuery.operatorName = ''
-  configTimeRange.value = null
+  configTimeRange.value = undefined
   configPageNo.value = 1
   loadConfigData()
 }
 
-function handleConfigTableChange(pag: { current: number; pageSize: number }) {
-  configPageNo.value = pag.current
-  configPageSize.value = pag.pageSize
+function handleConfigTableChange(pag: TablePaginationConfig) {
+  configPageNo.value = pag.current ?? 1
+  configPageSize.value = pag.pageSize ?? DEFAULT_PAGE_SIZE
   loadConfigData()
 }
 

@@ -25,12 +25,12 @@
         </template>
         <template v-else-if="column.key === 'actions'">
           <a-space>
-            <a-button type="link" size="small" @click="openEdit(record)">编辑</a-button>
+            <a-button type="link" size="small" @click="openEdit(record as AdminUser)">编辑</a-button>
             <a-button
               v-if="roleTemplatesReady && !editingUser"
               type="link"
               size="small"
-              @click="openRoleCopy(record)"
+              @click="openRoleCopy(record as AdminUser)"
               >复制角色</a-button
             >
             <a-popconfirm
@@ -302,12 +302,14 @@ async function handleRoleCopyConfirm() {
 }
 
 /** V5-S2: 当表单中的角色改变时，更新角色模板高亮 */
-function onRoleChange(role: AdminUser['role']) {
+function onRoleChange(value: unknown) {
+  const role = value as AdminUser['role']
   loadRolePermissions(role)
 }
 
 /** V5-S2: 当选择复制来源用户时，填充角色 */
-function onCopySourceChange(userId: number | undefined) {
+function onCopySourceChange(value: unknown) {
+  const userId = value == null ? undefined : Number(value)
   if (!userId) return
   const user = users.value.find((u) => u.id === userId)
   if (user) {

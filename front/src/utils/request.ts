@@ -1,6 +1,6 @@
 import axios from 'axios'
 import type { AxiosInstance, InternalAxiosRequestConfig, AxiosResponse } from 'axios'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import { getActivePinia } from 'pinia'
 import { API_BASE, REQUEST_TIMEOUT } from '@/config'
 import type { ApiResponse } from '@/types/api'

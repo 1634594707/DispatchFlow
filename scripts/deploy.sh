@@ -13,7 +13,7 @@ set -e
 PROJECT_DIR="${PROJECT_DIR:-/opt/dispatchflow}"
 ENV_FILE="${PROJECT_DIR}/.env"
 COMPOSE_FILE="${PROJECT_DIR}/docker-compose.prod.yml"
-DOMAIN="${FSD_DOMAIN:-aplicity.online}"
+DOMAIN="${FSD_DOMAIN:-dispatchflow.example.com}"
 
 cd "$PROJECT_DIR"
 
@@ -55,6 +55,12 @@ echo "  数据卷已就绪"
 # 默认只 validate；repair 会删除失败的迁移记录并对齐校验和，因此必须显式开启。
 echo "[3/8] Flyway 前置检查..."
 FLYWAY_IMAGE="${FLYWAY_IMAGE:-flyway/flyway:10.10-alpine}"
+# 空库由 back/sql/baseline/schema.sql 初始化，Flyway 首次启动必须按同一版本建基线；
+# 否则 V21–V66 会被当成待应用迁移重放。存量库有 history，这个值不参与判定。
+BASELINE_VERSION="$(grep -o '"schemaVersion"[[:space:]]*:[[:space:]]*[0-9]*' \
+  "${PROJECT_DIR}/back/sql/baseline/manifest.json" 2>/dev/null | grep -o '[0-9]*$' | head -1 || true)"
+FLYWAY_BASELINE_VERSION="${FLYWAY_BASELINE_VERSION:-${BASELINE_VERSION:-20}}"
+echo "  空库基线版本: V${FLYWAY_BASELINE_VERSION}"
 if docker inspect -f '{{.State.Running}}' fsd-mysql 2>/dev/null | grep -q true; then
   FLYWAY_NET="$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{break}}{{end}}' fsd-mysql)"
   # 口令只走 --env-file，不进命令行参数、不落任何记录
@@ -65,7 +71,7 @@ if docker inspect -f '{{.State.Running}}' fsd-mysql 2>/dev/null | grep -q true; 
   flyway_cli() {
     docker run --rm --network "$FLYWAY_NET" --env-file "$FLYWAY_ENV" \
       -v "$PROJECT_DIR/back/sql/migrations:/flyway/sql:ro" "$FLYWAY_IMAGE" \
-      -locations=filesystem:/flyway/sql -baselineVersion=20 -baselineOnMigrate=true "$@"
+      -locations=filesystem:/flyway/sql -baselineVersion="$FLYWAY_BASELINE_VERSION" -baselineOnMigrate=true "$@"
   }
   # 注意：validate 默认会把「已解析但尚未应用」的迁移也算失败 —— 那是每一次正常部署的常态，
   # 不是有人在改已应用的迁移。这里显式忽略 pending，只保留真正要拦的那一类：

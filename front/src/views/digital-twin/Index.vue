@@ -925,11 +925,11 @@ function drawTwin(layout: ParkLayout | null, vehicles: ParkVehicleSnapshot[]) {
     const sy = Math.min(dragStart.value.y, dragEnd.value.y)
     const ex = Math.max(dragStart.value.x, dragEnd.value.x)
     const ey = Math.max(dragStart.value.y, dragEnd.value.y)
-    ctx.strokeStyle = 'rgba(34, 199, 230, 0.8)'
+    ctx.strokeStyle = 'rgba(86, 185, 200, 0.8)'
     ctx.lineWidth = 1.5
     ctx.setLineDash([4, 4])
     ctx.strokeRect(sx, sy, ex - sx, ey - sy)
-    ctx.fillStyle = 'rgba(34, 199, 230, 0.08)'
+    ctx.fillStyle = 'rgba(86, 185, 200, 0.08)'
     ctx.fillRect(sx, sy, ex - sx, ey - sy)
     ctx.setLineDash([])
   }

@@ -71,7 +71,7 @@
             <span class="menu-label">历史订单</span>
             <span class="menu-arrow">›</span>
           </router-link>
-          <a :href="trackingShareUrl" class="menu-item" target="_blank" v-if="trackingShareUrl">
+          <a v-if="trackingShareUrl" :href="trackingShareUrl" class="menu-item" target="_blank">
             <span class="menu-icon">
               <svg
                 viewBox="0 0 24 24"
@@ -90,7 +90,7 @@
             <span class="menu-label">分享实时位置</span>
             <span class="menu-arrow">›</span>
           </a>
-          <a href="https://www.aplicity.online" class="menu-item" target="_blank">
+          <a href="/workbench" class="menu-item">
             <span class="menu-icon">
               <svg
                 viewBox="0 0 24 24"
@@ -132,7 +132,7 @@
         <div class="about-grid">
           <div class="about-item">
             <span class="about-label">版本</span>
-            <span class="about-value">v2.0 · V37</span>
+            <span class="about-value">v0.7.0 · PARK</span>
           </div>
           <div class="about-item">
             <span class="about-label">服务区域</span>
@@ -157,6 +157,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import MobileTabBar from '@/components/mobile/MobileTabBar.vue'
+import { readRuntimeConfigValue } from '@/config/runtime'
 import { getParkGeofences, getParkOrders, getParkStations, listParks } from '@/api/park'
 import {
   filterGeoDeliveryOrders,
@@ -176,7 +177,7 @@ const loadError = ref('')
 const ZONE_COLORS: Record<string, string> = Object.fromEntries(
   PARK_DELIVERY_ZONES.map((zone) => [zone.code, zone.color]),
 )
-const DEFAULT_ZONE_COLOR = '#22C7E6'
+const DEFAULT_ZONE_COLOR = '#56B9C8'
 
 interface ServiceZoneRow {
   code: string
@@ -206,7 +207,7 @@ const trackingShareUrl = computed(() => {
 function resolveDefaultMobileApiKey() {
   return (
     sessionStorage.getItem('fsd_mobile_api_key')?.trim() ||
-    (import.meta.env.VITE_MOBILE_API_KEY as string | undefined)?.trim() ||
+    readRuntimeConfigValue('VITE_MOBILE_API_KEY') ||
     ''
   )
 }

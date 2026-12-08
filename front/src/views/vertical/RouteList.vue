@@ -19,8 +19,8 @@
           {{ (record.stations || []).map((s: RouteStation) => s.stationCode).join(' → ') }}
         </template>
         <template v-else-if="column.key === 'actions'">
-          <a-button type="link" size="small" @click="openEdit(record)">编辑</a-button>
-          <a-button type="link" size="small" @click="toggleStatus(record)">{{ record.status === 'ACTIVE' ? '停用' : '启用' }}</a-button>
+          <a-button type="link" size="small" @click="openEdit(record as DispatchRoute)">编辑</a-button>
+          <a-button type="link" size="small" @click="toggleStatus(record as DispatchRoute)">{{ record.status === 'ACTIVE' ? '停用' : '启用' }}</a-button>
         </template>
       </template>
     </a-table>
@@ -83,14 +83,14 @@ const routeMapPoints = computed(() => form.stationIds
     label: `${index + 1}. ${s!.stationName}`,
     x: Number(s!.coordX),
     y: Number(s!.coordY),
-    color: index === 0 ? '#2DE08A' : index === form.stationIds.length - 1 ? '#22C7E6' : '#FFC04D',
+    color: index === 0 ? '#67C587' : index === form.stationIds.length - 1 ? '#56B9C8' : '#E3B65B',
   })))
 
 const routeMapSegments = computed(() => {
   const points = routeMapPoints.value
   const segments: { from: string; to: string; color?: string }[] = []
   for (let i = 0; i < points.length - 1; i++) {
-    segments.push({ from: points[i].code, to: points[i + 1].code, color: '#22C7E6' })
+    segments.push({ from: points[i].code, to: points[i + 1].code, color: '#56B9C8' })
   }
   return segments
 })

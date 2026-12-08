@@ -40,9 +40,9 @@
         </div>
         <div class="skl-chart-area">
           <div
-            class="skl-chart-bar"
             v-for="i in 7"
             :key="i"
+            class="skl-chart-bar"
             :style="{ height: `${30 + Math.random() * 60}%` }"
           />
         </div>

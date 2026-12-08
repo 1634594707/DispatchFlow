@@ -1,12 +1,12 @@
 /** DispatchFlow 视觉标识色板（与暗色指挥中心主题统一，青蓝色系） */
 export const BRAND_COLORS = {
-  primary: '#22C7E6',
-  primaryDark: '#2D8BF0',
-  primaryLight: '#38D9F2',
-  primaryDeep: '#0FA8C6',
+  primary: '#56B9C8',
+  primaryDark: '#438F9B',
+  primaryLight: '#7FDBE8',
+  primaryDeep: '#326F78',
   onPrimary: '#04121A',
-  textPrimary: '#EEF3F9',
-  textSecondary: '#9BA8B8',
+  textPrimary: '#EEF2F6',
+  textSecondary: '#A3ADBA',
 } as const
 
 export const BRAND_AVATAR_GRADIENTS = {

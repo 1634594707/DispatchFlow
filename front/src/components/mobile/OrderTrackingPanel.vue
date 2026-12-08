@@ -289,19 +289,19 @@ function formatTime(time: string): string {
 .stage-badge.hold {
   color: var(--fsd-warning);
   background: var(--fsd-warning-bg);
-  border: 1px solid rgba(194, 148, 64, 0.3);
+  border: 1px solid color-mix(in srgb, var(--fsd-warning) 30%, transparent);
 }
 
 .stage-badge.done {
   color: var(--fsd-success);
   background: var(--fsd-success-bg);
-  border: 1px solid rgba(74, 154, 117, 0.3);
+  border: 1px solid color-mix(in srgb, var(--fsd-success) 30%, transparent);
 }
 
 .stage-badge.risk {
   color: var(--fsd-error);
   background: var(--fsd-error-bg);
-  border: 1px solid rgba(196, 88, 104, 0.3);
+  border: 1px solid color-mix(in srgb, var(--fsd-error) 30%, transparent);
 }
 
 .tracking-freshness {
@@ -466,12 +466,12 @@ function formatTime(time: string): string {
 }
 
 .legend-item.warn {
-  border-color: rgba(194, 148, 64, 0.4);
+  border-color: color-mix(in srgb, var(--fsd-warning) 40%, transparent);
   color: var(--fsd-warning);
 }
 
 .legend-item.swap {
-  color: #ff6b35;
+  color: var(--fsd-warning);
 }
 
 .vehicle-spec {
@@ -483,7 +483,7 @@ function formatTime(time: string): string {
 
 .eta-pill {
   padding: 4px 8px;
-  border: 1px solid rgba(74, 154, 117, 0.3);
+  border: 1px solid color-mix(in srgb, var(--fsd-success) 30%, transparent);
   border-radius: var(--fsd-radius-sm);
   background: var(--fsd-success-bg);
   color: var(--fsd-success);

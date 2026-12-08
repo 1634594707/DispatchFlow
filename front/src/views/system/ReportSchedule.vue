@@ -77,7 +77,7 @@
           ><a-input v-model:value="form.recipients"
         /></a-form-item>
         <a-form-item label="园区 ID（留空=全园区）"
-          ><a-input-number v-model:value="form.parkId" style="width: 100%"
+          ><a-input-number :value="form.parkId ?? undefined" style="width: 100%" @update:value="(v) => (form.parkId = v == null ? null : Number(v))"
         /></a-form-item>
         <a-form-item label="启用"><a-switch v-model:checked="form.enabled" /></a-form-item>
       </a-form>

@@ -103,6 +103,24 @@ function formatRaw(record: { code: string; rawMessage: string; status: number; u
 </script>
 
 <style scoped lang="less">
+/* BasicLayout 的 .header-icon-btn 是 scoped 样式，作用不到本组件，这里补一份同尺寸 */
+.header-icon-btn {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  font-size: 18px;
+}
+
+@media (max-width: 575px) {
+  .header-icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+}
+
 .empty-state {
   margin-top: 60px;
 }
@@ -124,7 +142,7 @@ function formatRaw(record: { code: string; rawMessage: string; status: number; u
   border-radius: 8px;
   padding: 12px;
   margin-bottom: 8px;
-  background: rgba(22, 27, 34, 0.5);
+  background: color-mix(in srgb, var(--fsd-bg-deep) 50%, transparent);
 }
 
 .error-card-header {
@@ -198,7 +216,7 @@ function formatRaw(record: { code: string; rawMessage: string; status: number; u
 .error-raw {
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+  border-top: 1px dashed var(--fsd-border);
 }
 
 .raw-label {
@@ -210,7 +228,7 @@ function formatRaw(record: { code: string; rawMessage: string; status: number; u
 .raw-json {
   font-size: 11px;
   line-height: 1.6;
-  background: rgba(0, 0, 0, 0.3);
+  background: var(--fsd-bg-deep);
   border-radius: 6px;
   padding: 10px;
   overflow-x: auto;

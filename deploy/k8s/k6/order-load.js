@@ -74,6 +74,8 @@ const stages = (peak, ramp, hold) => [
 export const options = {
   noConnectionReuse: false,     // 手机页是一条 keep-alive 连接，别把它测成建连风暴
   insecureSkipTLSVerify: true,
+  // P0-04：summary 里必须带 p99，否则"尾延迟"只能靠猜。k6 默认只导出 p90/p95。
+  summaryTrendStats: ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max', 'count'],
   scenarios: {
     order_flow: {
       executor: 'ramping-vus',

@@ -77,7 +77,7 @@
           <span v-else class="text-muted">-</span>
         </template>
         <template v-else-if="column.key === 'actions'">
-          <a-button type="link" size="small" @click="openEdit(record)">编辑</a-button>
+          <a-button type="link" size="small" @click="openEdit(record as AdminChargingPile)">编辑</a-button>
         </template>
       </template>
     </a-table>

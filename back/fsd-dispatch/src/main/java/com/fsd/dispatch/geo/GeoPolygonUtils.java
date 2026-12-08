@@ -35,6 +35,40 @@ public final class GeoPolygonUtils {
         return inside;
     }
 
+    /**
+     * 点到多边形边界（闭合环）的最短距离（米），局部等距投影，按纬度缩放经度。
+     *
+     * @param polygon vertices as [lng, lat]
+     * @return 多边形无效时返回 {@link Double#MAX_VALUE}
+     */
+    public static double distanceToBoundaryMeters(List<double[]> polygon, BigDecimal longitude, BigDecimal latitude) {
+        if (polygon == null || polygon.size() < 2 || longitude == null || latitude == null) {
+            return Double.MAX_VALUE;
+        }
+        double px = longitude.doubleValue();
+        double py = latitude.doubleValue();
+        double k = Math.cos(Math.toRadians(py));
+        double best = Double.MAX_VALUE;
+        for (int i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
+            double ax = polygon.get(j)[0];
+            double ay = polygon.get(j)[1];
+            double bx = polygon.get(i)[0];
+            double by = polygon.get(i)[1];
+            double dx = (bx - ax) * k;
+            double dy = by - ay;
+            double len2 = dx * dx + dy * dy;
+            double t = len2 < 1e-18 ? 0D
+                    : Math.max(0D, Math.min(1D, (((px - ax) * k) * dx + (py - ay) * dy) / len2));
+            double ex = ((px - ax) * k - t * dx);
+            double ey = (py - ay) - t * dy;
+            double meters = Math.hypot(ex, ey) * 111_320D;
+            if (meters < best) {
+                best = meters;
+            }
+        }
+        return best;
+    }
+
     public static boolean segmentIntersectsPolygon(GeoPoint a, GeoPoint b, List<GeoPoint> polygon) {
         if (polygon == null || polygon.size() < 3 || a == null || b == null) {
             return false;

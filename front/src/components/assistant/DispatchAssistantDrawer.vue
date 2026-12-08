@@ -12,7 +12,7 @@
         v-model:value="instruction"
         :rows="3"
         placeholder='例如："刷新工作台"、"批量自动派车"、"查看低电量车辆"'
-        @pressEnter.prevent="submit"
+        @press-enter.prevent="submit"
       />
       <div class="assistant-actions">
         <a-button type="primary" :loading="loading" @click="submit">解析指令</a-button>
@@ -74,7 +74,6 @@ const speechSupported = computed(() => {
   return 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window
 })
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 let recognition: any = null
 
 async function submit() {

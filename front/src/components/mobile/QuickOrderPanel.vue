@@ -135,7 +135,7 @@
         <a-input-number
           v-show="customWeightActive"
           class="weight-input"
-          :value="weight"
+          :value="weight ?? undefined"
           :min="0"
           :step="0.5"
           :precision="2"
@@ -226,8 +226,8 @@ const emit = defineEmits<{
   'update:remark': [value: string]
 }>()
 
-function onParkChange(value: number) {
-  emit('update:parkId', value)
+function onParkChange(value: unknown) {
+  emit('update:parkId', Number(value))
 }
 
 /** 交换取送：端点整体交换，坐标端与站点端可以互换（ kinds 跟着值走）。 */
@@ -243,8 +243,8 @@ function onRemarkChange(value: string) {
   emit('update:remark', value)
 }
 
-function onWeightChange(value: number | null) {
-  emit('update:weight', value == null ? undefined : value)
+function onWeightChange(value: unknown) {
+  emit('update:weight', value == null ? undefined : Number(value))
 }
 
 // 配重档位预设（电商规格选择器风格）
@@ -677,7 +677,7 @@ const etaPreview = computed(() => {
   margin-bottom: 14px;
   padding: 14px 16px;
   border-radius: 6px;
-  background: #f8fafc;
+  background: var(--fsd-bg-deep);
   border: 1px solid var(--fsd-border);
   font-family: var(--fsd-font-mono);
   font-size: var(--fsd-text-md);
@@ -704,10 +704,10 @@ const etaPreview = computed(() => {
   gap: 4px;
   margin-bottom: 14px;
   padding: 10px 12px;
-  border: 1px solid rgba(196, 88, 104, 0.4);
+  border: 1px solid color-mix(in srgb, var(--fsd-error) 40%, transparent);
   border-left-width: 3px;
   border-radius: 6px;
-  background: rgba(196, 88, 104, 0.08);
+  background: color-mix(in srgb, var(--fsd-error) 8%, transparent);
 
   strong {
     color: var(--fsd-error);
@@ -742,7 +742,7 @@ const etaPreview = computed(() => {
   border-radius: 0;
   background: transparent;
   border: 0;
-  border-top: 1px solid #eef1f4;
+  border-top: 1px solid var(--fsd-border-split);
 }
 
 .spec-head {

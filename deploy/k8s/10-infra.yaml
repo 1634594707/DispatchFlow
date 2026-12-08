@@ -58,8 +58,12 @@ spec:
             limits: { memory: 1Gi }
           volumeMounts:
             - { name: data, mountPath: /var/lib/mysql }
+            # P0-01：空库只跑一份结构基线。ConfigMap 由 run-perf.sh 从
+            # back/sql/baseline/schema.sql 生成；只在 datadir 为空时执行。
+            - { name: baseline, mountPath: /docker-entrypoint-initdb.d, readOnly: true }
       volumes:
         - { name: data, persistentVolumeClaim: { claimName: mysql-data } }
+        - { name: baseline, configMap: { name: db-baseline, defaultMode: 0444 } }
 ---
 apiVersion: v1
 kind: Service

@@ -22,7 +22,7 @@ NET="${GEO_PROBE_NETWORK:-dispatchflow_default}"
 FLYWAY_IMAGE="${FLYWAY_IMAGE:-flyway/flyway:10.10-alpine}"
 FP_SQL="$(mktemp)"
 # 定义"地图当前态"的全部 seed（顺序即应用顺序）
-GEO_SEEDS=("park_geo.sql" "park_road_network.sql" "park_amap_terminal_links.sql" "park_service_area.sql" "park_swap_cabinets.sql" "park_retire_nearfield_piles.sql" "park_facility_v2.sql" "park_retire_extra_swap_cabinets.sql" "park_charging_points.sql" "park_standby_slots.sql" "park_energy_sites.sql")
+GEO_SEEDS=("park_geo.sql" "park_road_network.sql" "park_amap_terminal_links.sql" "park_service_area.sql" "park_swap_cabinets.sql" "park_retire_nearfield_piles.sql" "park_facility_v2.sql" "park_retire_extra_swap_cabinets.sql" "park_charging_points.sql" "park_energy_sites.sql" "park_standby_slots.sql")
 # GEO_KEEP_PROBE=1：比对完不删探针容器，留给人进去逐行 diff
 # （只报"DIFF"不给是哪一行时，这个开关就是唯一的出路）
 cleanup() {
@@ -140,7 +140,14 @@ docker exec "$PROBE" sh -c 'test -f /sql/migrations/V01__init_schema.sql' || {
 echo "[3/4] 裸跑 V01-V20 基线 + Flyway 迁移到最新 ..."
 docker exec -i "$PROBE" sh -c 'exec bash -s' <<'SH' 2>&1 | grep -av "Using a password"
 n=0
-for f in $(ls /sql/migrations/V0[1-9]__*.sql /sql/migrations/V1[0-9]__*.sql /sql/migrations/V13b__*.sql /sql/migrations/V20__*.sql /sql/migrations/V20b__*.sql 2>/dev/null | sort); do
+# V13b/V20b 不是合法 Flyway 迁移，放在 legacy/；按历史初始化顺序应用（V13b 在 V13 之后）。
+for f in \
+  /sql/migrations/V0[1-9]__*.sql \
+  /sql/migrations/V1[0-9]__*.sql \
+  /sql/legacy/V13b__*.sql \
+  /sql/migrations/V20__*.sql \
+  /sql/legacy/V20b__*.sql; do
+  [ -f "$f" ] || continue
   if ! mysql --default-character-set=utf8mb4 -uroot -proot fsd_core < "$f" 2>/tmp/e.txt; then
     echo "  [FAIL] 基线 $(basename "$f")："; head -2 /tmp/e.txt; exit 1
   fi

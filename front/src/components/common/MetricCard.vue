@@ -236,10 +236,11 @@ function handleClick() {
 }
 
 .metric-card--stat .metric-value {
-  font-size: 32px;
-  font-weight: 800;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  letter-spacing: -0.04em;
+  font-size: 28px;
+  font-weight: var(--fsd-font-semibold);
+  font-family: var(--fsd-font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--fsd-tracking-tight);
   line-height: 1;
 }
 
@@ -268,10 +269,11 @@ function handleClick() {
 }
 
 .metric-card--compact .metric-value {
-  font-size: 24px;
-  font-weight: 600;
-  font-family: 'JetBrains Mono', monospace;
-  line-height: 1.2;
+  font-size: var(--fsd-text-2xl);
+  font-weight: var(--fsd-font-semibold);
+  font-family: var(--fsd-font-mono);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--fsd-leading-tight);
 }
 
 // ── Variant: detail (SystemHealth) ────────────────────
@@ -280,10 +282,11 @@ function handleClick() {
 }
 
 .metric-card--detail .metric-value {
-  font-size: 28px;
-  font-weight: 700;
-  font-family: 'JetBrains Mono', monospace;
-  line-height: 1.2;
+  font-size: var(--fsd-text-2xl);
+  font-weight: var(--fsd-font-semibold);
+  font-family: var(--fsd-font-mono);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--fsd-leading-tight);
   margin-top: 4px;
 }
 
@@ -329,8 +332,8 @@ function handleClick() {
   align-items: center;
   gap: 2px;
   font-size: 13px;
-  font-weight: 600;
-  font-family: 'JetBrains Mono', monospace;
+  font-weight: var(--fsd-font-semibold);
+  font-family: var(--fsd-font-mono);
 
   &.trend-up {
     color: var(--fsd-success);

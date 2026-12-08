@@ -79,7 +79,7 @@
           </template>
           <template v-else-if="column.key === 'actions'">
             <a-space>
-              <a-button type="link" size="small" @click="openEdit(record)">编辑</a-button>
+              <a-button type="link" size="small" @click="openEdit(record as DispatchStrategyProfile)">编辑</a-button>
               <a-button
                 v-if="!record.active"
                 type="link"
@@ -130,7 +130,7 @@
           </a-col>
         </a-row>
         <a-form-item label="适用园区（空=全局）">
-          <a-select v-model:value="form.parkId" allow-clear :options="parkOptions" placeholder="全局" />
+          <a-select :value="form.parkId ?? undefined" allow-clear :options="parkOptions" placeholder="全局" @update:value="(v) => (form.parkId = v == null ? null : Number(v))" />
         </a-form-item>
         <a-divider>评分权重</a-divider>
         <a-row :gutter="16">

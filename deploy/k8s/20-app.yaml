@@ -43,7 +43,11 @@ spec:
             - { name: REDIS_DATABASE, value: "0" }
             - { name: RABBITMQ_HOST, value: rabbitmq }
             - { name: RABBITMQ_PORT, value: "5672" }
-            - { name: FLYWAY_ENABLED, value: "true" }     # 建表靠迁移（V21→最新）；地理内容走 seed Job
+            - { name: FLYWAY_ENABLED, value: "true" }     # 建表靠空的 schema 基线 + 后续迁移
+            # P0-01：空库已由 ConfigMap db-baseline 灌到 manifest 里的版本，
+            # 后端首次启动必须按同一版本建 Flyway 基线，不能再从 20 接续。
+            - name: FLYWAY_BASELINE_VERSION
+              valueFrom: { configMapKeyRef: { name: db-baseline-version, key: version } }
             - { name: FSD_PARK_SIMULATION_ENABLED, value: "false" }   # ← run-perf.sh 灌完 seed 后置 true
             - { name: FSD_PARK_SIMULATION_TICK_INTERVAL_MS, value: "500" }  # 与线上 M0 定档一致
             - { name: FSD_PARK_SIMULATION_GEO_VEHICLE_COUNT, value: "35" }

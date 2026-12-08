@@ -1,6 +1,5 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import Antd from 'ant-design-vue'
 import App from './App.vue'
 import router from './router'
 import 'ant-design-vue/dist/reset.css'
@@ -17,10 +16,16 @@ import '@fontsource/geist-mono/600.css'
 import '@fontsource/plus-jakarta-sans/500.css'
 import '@fontsource/plus-jakarta-sans/600.css'
 import '@fontsource/plus-jakarta-sans/700.css'
-import '@fontsource/plus-jakarta-sans/800.css'
+import dayjs from 'dayjs'
+import relativeTime from 'dayjs/plugin/relativeTime'
+import 'dayjs/locale/zh-cn'
 import { stopAllSSEConnections } from '@/utils/sseConnectionRegistry'
 import { initResponsive } from '@/composables/useResponsive'
 import { applyVisualPolicy } from '@/config/visualPolicy'
+
+// dayjs 全局插件与语言只注册一次（原先散落在 BasicLayout，登录页/移动端拿不到）
+dayjs.extend(relativeTime)
+dayjs.locale('zh-cn')
 
 // Make the visual-only contract inspectable without affecting application behavior.
 applyVisualPolicy(document.documentElement)
@@ -62,6 +67,5 @@ window.addEventListener(
 
 app.use(createPinia())
 app.use(router)
-app.use(Antd)
 
 app.mount('#app')

@@ -87,3 +87,47 @@ export function explainFromAssignResponse(res: {
     suggestions: res.suggestions?.length ? res.suggestions : [],
   }
 }
+
+export type AssignOutcomeKind = 'ASSIGNED' | 'MANUAL_PENDING' | 'FAILED'
+
+export interface AssignOutcome extends DispatchFailExplain {
+  kind: AssignOutcomeKind
+  links: { label: string; path: string }[]
+}
+
+/**
+ * 自动派车接口在"无可派车辆"时仍返回 success=true，业务结果在响应体里：
+ * `MANUAL_PENDING` + reasonCode/failReasonCode。只看 HTTP/axios 是否 resolve 就会把
+ * 待人工处理误报成"派车完成"（P0-01）。
+ */
+export function describeAssignOutcome(res: {
+  status?: string | null
+  vehicleId?: number | null
+  reasonCode?: string | null
+  reasonMessage?: string | null
+  failReasonCode?: string | null
+  message?: string | null
+  suggestions?: string[] | null
+}): AssignOutcome {
+  const hasFailureCode = Boolean(res.reasonCode || res.failReasonCode)
+  const manualPending = res.status === 'MANUAL_PENDING' || hasFailureCode
+  const assigned = Boolean(res.vehicleId) && !manualPending
+    && res.status !== 'FAILED'
+    && res.status !== 'ASSIGNING'
+    && res.status !== 'PENDING'
+  if (assigned) {
+    return {
+      kind: 'ASSIGNED',
+      reasonCode: '',
+      reasonMessage: res.message || '派车成功',
+      suggestions: [],
+      links: [],
+    }
+  }
+  const explained = explainFromAssignResponse(res)
+  return {
+    kind: manualPending ? 'MANUAL_PENDING' : 'FAILED',
+    ...explained,
+    links: failActionLinks(explained.reasonCode),
+  }
+}

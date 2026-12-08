@@ -2,7 +2,7 @@
   "name": "dispatchflow-web",
   "description": "DispatchFlow admin console and vehicle monitoring UI",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "scripts": {
     "api:fetch": "node scripts/check-api-contract.mjs --update",
@@ -59,6 +59,7 @@
     "rollup-plugin-visualizer": "^5.14.0",
     "typescript": "~5.7.0",
     "typescript-eslint": "^8.20.0",
+    "unplugin-vue-components": "^0.27.5",
     "vite": "^6.3.5",
     "vue-eslint-parser": "^9.4.3",
     "vue-tsc": "^2.2.0"

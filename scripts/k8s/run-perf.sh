@@ -9,7 +9,7 @@
 #   bash scripts/k8s/run-perf.sh --down         # 只拆
 #
 # 为什么顺序不能动（跳步会得到一个"Pod 全绿但地图是空的"环境）：
-#   空库 → V01–V20 裸基线 → 后端 Flyway V21→最新 → 11 份 seed → 才允许仿真开。
+#   空库 → 单份 schema 基线（ConfigMap）→ 后端 Flyway 建 history → 数据包 → 才允许仿真开。
 #   仿真先于 seed 起来，35 台车会落在 yml 兜底位而不是 STANDBY 泊位；V64 的坐标列还没建时
 #   灌 seed 则是 1054 Unknown column，看起来像 seed 写坏了。
 #
@@ -166,7 +166,7 @@ build_images() {
   log "  构建三个镜像（backend 是容器内冷缓存 mvn，本机实测约 35 分钟）"
   docker build -q -t "dispatchflow-backend:$BUILD_TAG" -f "$REPO_ROOT/back/Dockerfile" "$REPO_ROOT/back"
   docker build -q -t "dispatchflow-frontend:$BUILD_TAG" -f "$REPO_ROOT/front/Dockerfile" "$REPO_ROOT/front"
-  docker build -q -t "dispatchflow-sql:$BUILD_TAG" -f "$KDIR/Dockerfile.sql" "$REPO_ROOT/back/sql"
+  docker build -q -t "dispatchflow-sql:$BUILD_TAG" -f "$KDIR/Dockerfile.sql" "$REPO_ROOT"
 }
 
 # ───────────────────────────── Secret / ConfigMap ─────────────────────────────
@@ -194,21 +194,25 @@ apply_infra_objects() {
     --from-literal=FSD_ADMIN_TOKEN_HMAC_KEY="$(one_time_secret hmac)" \
     --dry-run=client -o yaml | kne apply -f -
   kne create configmap db-init-scripts \
-    --from-file=run-baseline.sh="$KDIR/run-baseline.sh" \
     --from-file=load-seeds.sh="$KDIR/load-seeds.sh" \
     --dry-run=client -o yaml | kne apply -f -
-  kne create configmap seed-order \
-    --from-literal=order="$(seed_order)" \
+  # P0-01：空库结构基线（单份 schema.sql）。直接挂到 MySQL 的
+  # /docker-entrypoint-initdb.d，不再用 db-baseline Job 裸跑 V01–V20。
+  kne create configmap db-baseline \
+    --from-file=schema.sql="$REPO_ROOT/back/sql/baseline/schema.sql" \
+    --dry-run=client -o yaml | kne apply -f -
+  kne create configmap db-baseline-version \
+    --from-literal=version="$(baseline_version)" \
     --dry-run=client -o yaml | kne apply -f -
 }
 
-# seed 顺序的唯一事实来源是 GEO_SEEDS 数组（scripts/dev/verify-geo-init-paths.sh）。
-# 这里抽它而不是再抄一遍文件名 —— 两处清单迟早分叉，而分叉的表现是"seed 报 1054/依赖缺失"。
-seed_order() {
-  local line
-  line=$(grep -m1 '^GEO_SEEDS=(' "$REPO_ROOT/scripts/dev/verify-geo-init-paths.sh") \
-    || die "找不到 GEO_SEEDS，不敢自己猜 seed 顺序"
-  printf '%s' "${line#*=(}" | tr -d '"()' | tr -s ' ' ' ' | sed 's/^ //; s/ $//'
+# 基线版本只认 manifest.json，避免脚本里再抄一个数字。
+baseline_version() {
+  local v
+  v=$(grep -o '"schemaVersion"[[:space:]]*:[[:space:]]*[0-9]*' "$REPO_ROOT/back/sql/baseline/manifest.json" \
+    | grep -o '[0-9]*$' | head -1)
+  [ -n "${v:-}" ] || die "读不到 back/sql/baseline/manifest.json 的 schemaVersion"
+  printf '%s' "$v"
 }
 
 # ───────────────────────────── 与压测库说话 ─────────────────────────────
@@ -338,29 +342,26 @@ main() {
   if [ "$DOWN" = 1 ]; then teardown; return 0; fi
   if [ "$FRESH" = 1 ]; then teardown; fi
 
-  log "1/9 镜像 + Secret + ConfigMap"
+  log "1/8 镜像 + Secret + ConfigMap"
   build_images
   load_all_images
   apply_infra_objects
 
-  log "2/9 依赖三件套（mysql/redis/rabbitmq）"
+  log "2/8 依赖三件套（mysql/redis/rabbitmq，空库由 db-baseline ConfigMap 初始化）"
   kubectl apply -f "$KDIR/10-infra.yaml"
   wait_deploy mysql 600s
   wait_deploy redis 180s
   wait_deploy rabbitmq 300s
 
-  log "3/9 新库基线 V01–V20"
-  run_job db-baseline 900s "$KDIR/15-db-baseline.yaml"
-
-  log "4/9 后端（仿真先关着）+ 前端"
+  log "3/8 后端（仿真先关着）+ 前端"
   kubectl apply -f "$KDIR/20-app.yaml"
   wait_deploy backend 600s
   wait_deploy frontend 300s
 
-  log "5/9 灌 11 份 seed"
+  log "4/8 灌版本化数据包（base → park-default）"
   run_job db-seed 900s "$KDIR/30-db-seed.yaml"
 
-  log "6/9 打开仿真并等车队就位"
+  log "5/8 打开仿真并等车队就位"
   kne set env deployment/backend FSD_PARK_SIMULATION_ENABLED=true >/dev/null
   wait_deploy backend 600s
   sleep 45                          # 首个 tick 在 1s 后，留 45s 给 35 台车各自吸附到 STANDBY 泊位
@@ -371,7 +372,7 @@ main() {
   [ "${v:-0}" -ge 35 ] || die "仿真只造出 ${v:-0} 台车（期望 ≥35）：geo-vehicle-count 或 seed 没生效"
   [ "${b:-0}" -ge 30 ] || echo "  [WARN] 归位 ${b:-0} < 30 —— 车没回完位就压，写路径的争用条件与线上不一致，结论要打折"
 
-  log "7/9 k6 场景与数据"
+  log "6/8 k6 场景与数据"
   gen_od_pairs
   k6_objects
   if [ "$NO_K6" = 1 ]; then
@@ -379,7 +380,7 @@ main() {
     return 0
   fi
 
-  log "8/9 压测（阈值不达标 = Job 红）"
+  log "7/8 压测（阈值不达标 = Job 红）"
   kne delete job k6-order-load --ignore-not-found --wait=true >/dev/null
   kubectl apply -f "$KDIR/40-k6-job.yaml"
   local total=900
@@ -400,7 +401,7 @@ main() {
 # 本机预压实测：order_accepted 99.6%，而库里 966/980 条任务其实是 MANUAL_PENDING。
 # 没有这段读数，那轮压测会被误读成"系统能扛 2 单/秒"。
 readout() {
-  log "9/9 压测后的现场读数"
+  log "8/8 压测后的现场读数"
   local st tk ve err
   st=$(db_scalar "SELECT GROUP_CONCAT(CONCAT(x.status,'=',x.c) SEPARATOR ' ') FROM (SELECT status, COUNT(*) c FROM t_order WHERE deleted=0 GROUP BY status) x")
   tk=$(db_scalar "SELECT GROUP_CONCAT(CONCAT(x.status,'=',x.c) SEPARATOR ' ') FROM (SELECT status, COUNT(*) c FROM t_dispatch_task WHERE deleted=0 GROUP BY status) x")

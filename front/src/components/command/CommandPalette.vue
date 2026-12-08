@@ -128,8 +128,8 @@ function onInput(event: Event) {
 }
 
 .palette-kbd--accent {
-  background: rgba(34, 199, 230, 0.12);
-  border-color: rgba(34, 199, 230, 0.3);
+  background: var(--fsd-accent-selected);
+  border-color: color-mix(in srgb, var(--fsd-accent) 30%, transparent);
   color: var(--fsd-accent);
   font-weight: 600;
 }
@@ -156,7 +156,7 @@ function onInput(event: Event) {
 
 .palette-item.active,
 .palette-item:hover {
-  background: rgba(34, 199, 230, 0.08);
+  background: color-mix(in srgb, var(--fsd-accent) 8%, transparent);
 }
 
 .palette-group {

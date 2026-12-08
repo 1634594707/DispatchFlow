@@ -1,0 +1,10 @@
+{
+  "pack": "base",
+  "version": "1.0.0",
+  "schemaVersion": 67,
+  "description": "默认管理员、园区、派车策略、自动化规则、状态与线路等基础记录",
+  "file": "base-data.sql",
+  "sizeBytes": 6105,
+  "sha256": "05eb7338ddd6366d7a5c1083179ebf8c179841f97dca216c9a6ba5bfced318ec",
+  "generatedAt": "2026-12-03T18:14:02.451Z"
+}

@@ -415,6 +415,14 @@ public class LocalPilotRoadGraphService implements RoadRouteService {
     }
 
     public List<List<GeoPoint>> allRoadSegments() {
+        // 离路校验必须用"寻路用的那张图"：DB 路网覆盖服务范围，
+        // OSM 局部折线只有 3.195 km²，拿它当参照会把正常路线误判成离路几公里。
+        if (dbRoadGraphRouteService != null && dbRoadGraphRouteService.isEnabled()) {
+            List<List<GeoPoint>> dbSegments = dbRoadGraphRouteService.roadSegments();
+            if (!dbSegments.isEmpty()) {
+                return dbSegments;
+            }
+        }
         if (osmPilotGeoRepository.isLoaded()) {
             return osmPilotGeoRepository.roadSegments();
         }

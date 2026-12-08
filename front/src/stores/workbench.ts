@@ -96,55 +96,99 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     return taskFilter.value === 'ALL' ? 'ALL' : taskFilter.value
   }
 
-  async function fetchTaskPool(options?: { append?: boolean; silent?: boolean }) {
-    if (!options?.silent) {
+  /** 当前园区范围键：请求合并与过期响应判定都以"发起时"的这个值为准（P0-04）。 */
+  function scopeKey() {
+    return String(parkScope.selectedParkId ?? 'ALL')
+  }
+
+  /**
+   * P0-04：任务池请求按「园区 + 筛选 + 页码」合并。A 园区的请求在切换后不得被 B 复用，
+   * 写回前也要确认返回时仍是同一范围。
+   */
+  let poolInFlight: { key: string; promise: Promise<void> } | null = null
+
+  function fetchTaskPool(options?: { append?: boolean; silent?: boolean; force?: boolean }) {
+    const parkId = parkScope.selectedParkId
+    const filter = mapPoolFilter()
+    const page = options?.append ? poolPageNo.value + 1 : 1
+    const parkKey = scopeKey()
+    const key = `${parkKey}|${filter}|${page}`
+    if (!options?.force && poolInFlight?.key === key) return poolInFlight.promise
+    const run = loadTaskPool({ append: options?.append, silent: options?.silent, parkId, parkKey, filter, page, key })
+    poolInFlight = { key, promise: run }
+    void run.finally(() => {
+      if (poolInFlight?.promise === run) poolInFlight = null
+    })
+    return run
+  }
+
+  async function loadTaskPool(context: {
+    append?: boolean
+    silent?: boolean
+    parkId: number | undefined
+    parkKey: string
+    filter: WorkbenchTaskFilter
+    page: number
+    key: string
+  }) {
+    if (!context.silent) {
       poolLoading.value = true
     }
     try {
-      const page = options?.append ? poolPageNo.value + 1 : 1
       const res = await queryTaskPool({
-        parkId: parkScope.selectedParkId,
-        poolStatus: mapPoolFilter(),
-        pageNo: page,
+        parkId: context.parkId,
+        poolStatus: context.filter,
+        pageNo: context.page,
         pageSize: poolPageSize.value,
       })
+      // 迟到的上一园区/上一筛选响应直接丢弃，不能覆盖当前范围的任务池。
+      if (scopeKey() !== context.parkKey || mapPoolFilter() !== context.filter) return
       const data = res.data
-      poolPageNo.value = page
+      poolPageNo.value = context.page
       poolTotal.value = data.total
-      poolTasks.value = options?.append
+      poolTasks.value = context.append
         ? [...poolTasks.value, ...data.records]
         : data.records
       poolError.value = null
     } catch (e) {
+      if (scopeKey() !== context.parkKey) return
       console.error('Failed to fetch task pool', e)
       poolError.value = e instanceof Error ? e.message : String(e)
     } finally {
-      poolLoading.value = false
+      if (!context.silent) {
+        poolLoading.value = false
+      }
     }
   }
 
   /**
    * §6.5：布局角标和页面首屏会在同一帧各要一次同样的队列数据，SSE 降级兜底也会再要一次。
    * 并发调用合并成一次请求；`force` 留给"刚改完状态，必须看到新值"的调用方。
+   *
+   * P0-04：合并按「发起时的园区」分桶 —— A 园区在途时切到 B，B 必须发起自己的请求，
+   * 而 A 的迟到响应在写回前会因范围不符被丢弃。
    */
-  let queueInFlight: Promise<void> | null = null
+  let queueInFlight: { key: string; promise: Promise<void> } | null = null
 
   function fetchQueue(options?: { silent?: boolean; force?: boolean }) {
-    if (!options?.force && queueInFlight) return queueInFlight
-    const run = loadQueue(options)
-    queueInFlight = run
+    const key = scopeKey()
+    if (!options?.force && queueInFlight?.key === key) return queueInFlight.promise
+    const run = loadQueue(options, key)
+    queueInFlight = { key, promise: run }
     void run.finally(() => {
-      if (queueInFlight === run) queueInFlight = null
+      if (queueInFlight?.promise === run) queueInFlight = null
     })
     return run
   }
 
-  async function loadQueue(options?: { silent?: boolean }) {
+  async function loadQueue(options: { silent?: boolean } | undefined, key: string) {
+    const parkId = parkScope.selectedParkId
     if (!options?.silent) {
       loading.value = true
     }
     try {
-      const res = await getDispatchWorkbench(parkScope.selectedParkId)
+      const res = await getDispatchWorkbench(parkId)
+      if (scopeKey() !== key) return
       const data = res.data
       const intervention = data.intervention
       openExceptions.value = compactOpenExceptions(intervention?.openExceptions || [])
@@ -162,6 +206,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       queueError.value = null
       await fetchTaskPool({ silent: true })
     } catch (e) {
+      if (scopeKey() !== key) return
       console.error('Failed to fetch intervention queue', e)
       queueError.value = e instanceof Error ? e.message : String(e)
     } finally {
@@ -191,6 +236,29 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   async function resolveOpenException(exceptionId: number, payload: ResolveExceptionRequest) {
     await resolveException(exceptionId, payload)
     await fetchQueue({ force: true })
+  }
+
+  /**
+   * P1-02：SSE 工作台快照只带三个计数。按 snapshot 的 parkId 校验范围后再写入；
+   * 返回 false 表示这份快照不属于当前园区，调用方不得据此结束降级态。
+   * 列表（任务/异常）仍以一次权威读取为准，这里不伪造。
+   */
+  function applyWorkbenchSnapshot(payload: {
+    parkId?: number | null
+    pendingCount?: number
+    manualPendingCount?: number
+    openExceptionCount?: number
+  }) {
+    const payloadPark = payload.parkId ?? undefined
+    if (payloadPark !== (parkScope.selectedParkId ?? undefined)) return false
+    if (typeof payload.pendingCount === 'number') pendingCount.value = payload.pendingCount
+    if (typeof payload.manualPendingCount === 'number') {
+      manualPendingCount.value = payload.manualPendingCount
+    }
+    if (typeof payload.openExceptionCount === 'number') {
+      openExceptionCount.value = payload.openExceptionCount
+    }
+    return true
   }
 
   function selectTask(taskId: number | null) {
@@ -250,6 +318,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     dispatchAuto,
     dispatchManual,
     resolveOpenException,
+    applyWorkbenchSnapshot,
     selectTask,
     selectException,
     reorderTasks,

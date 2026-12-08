@@ -65,7 +65,6 @@
       :row-selection="{
         selectedRowKeys,
         onChange: onSelectionChange,
-        hideDefaultSelections: true,
         selections: [
           { key: 'all', text: '全选' },
           { key: 'none', text: '取消全选' },
@@ -113,7 +112,7 @@
               v-if="authStore.canWrite && record.exceptionStatus === 'OPEN'"
               type="link"
               size="small"
-              @click="openResolveDrawer(record)"
+              @click="openResolveDrawer(record as ExceptionAdminListItem)"
             >
               处理
             </a-button>
@@ -216,6 +215,7 @@
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
+import type { Key } from 'ant-design-vue/es/_util/type'
 import {
   ReloadOutlined,
   SearchOutlined,
@@ -230,6 +230,7 @@ import SkeletonLoader from '@/components/common/SkeletonLoader.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import { useExceptionStore } from '@/stores/exception'
 import { getVehicleList } from '@/api/vehicle'
+import { getExceptionById } from '@/api/exception'
 import { downloadAnalyticsFile, getAnalyticsExportUrl } from '@/api/analytics'
 import { useParkScopeStore } from '@/stores/parkScope'
 import { useAuthStore } from '@/stores/auth'
@@ -386,8 +387,8 @@ const resolveForm = reactive<{
 const selectedRowKeys = ref<number[]>([])
 const batchResolveLoading = ref(false)
 
-function onSelectionChange(keys: number[]) {
-  selectedRowKeys.value = keys
+function onSelectionChange(keys: Key[]) {
+  selectedRowKeys.value = keys as number[]
 }
 
 async function loadAvailableVehicles() {
@@ -454,11 +455,57 @@ function openResolveDrawer(record: ExceptionAdminListItem) {
   if (record.taskId) void loadAvailableVehicles()
 }
 
-function openRouteException() {
+/** 已经处理过（打开或给出状态说明）的深链异常，避免每次列表刷新都重复提示。 */
+let handledRouteExceptionId: number | null = null
+
+function openExceptionOrExplain(record: ExceptionAdminListItem) {
+  if (record.exceptionStatus !== 'OPEN') {
+    const state = record.exceptionStatus === 'RESOLVED' ? '已关闭' : `状态为 ${record.exceptionStatus}`
+    message.info(`该异常${state}，无法继续处置`)
+    return
+  }
+  openResolveDrawer(record)
+}
+
+function errorCodeOf(error: unknown): string | null {
+  if (!error || typeof error !== 'object') return null
+  const candidate = error as { code?: string; response?: { data?: { code?: string } } }
+  return candidate.response?.data?.code ?? candidate.code ?? null
+}
+
+/**
+ * P0-03：从工作台/通知面板深链到指定异常。
+ *
+ * 先看当前页；不在当前页时按 ID 直接读取，能定位第二页及之后的记录。
+ * 关闭、删除、跨园区三种情况都要给出具体状态，不能静默什么都不发生。
+ */
+async function openRouteException() {
   const exceptionId = Number(route.query.exceptionId)
   if (!exceptionId || currentException.value?.id === exceptionId) return
+  if (handledRouteExceptionId === exceptionId) return
+
   const item = store.list.find((record) => record.id === exceptionId)
-  if (item) openResolveDrawer(item)
+  if (item) {
+    handledRouteExceptionId = exceptionId
+    openExceptionOrExplain(item)
+    return
+  }
+  try {
+    const response = await getExceptionById(exceptionId, parkScope.selectedParkId)
+    handledRouteExceptionId = exceptionId
+    if (response.data) openExceptionOrExplain(response.data)
+  } catch (error) {
+    const code = errorCodeOf(error)
+    if (code === 'DISPATCH_EXCEPTION_NOT_FOUND') {
+      handledRouteExceptionId = exceptionId
+      message.warning('该异常记录不存在或已删除，无法打开')
+    } else if (code === 'PARK_SCOPE_DENIED') {
+      handledRouteExceptionId = exceptionId
+      message.warning('该异常不属于当前园区，请切换园区后再试')
+    } else {
+      message.error('异常记录读取失败，请稍后重试')
+    }
+  }
 }
 
 async function handleResolve() {
@@ -510,6 +557,8 @@ watch(
   () => parkScope.scopeVersion,
   () => {
     pageNo.value = 1
+    // 换园区后同一条深链的可见性可能改变，允许重新尝试定位。
+    handledRouteExceptionId = null
     fetchData()
   },
 )

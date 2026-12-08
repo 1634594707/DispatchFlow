@@ -31,6 +31,15 @@ public class MapDataVersionEntity {
 
     private Integer buildingBlockCount;
 
+    /** 可派单围栏条数（P1-01 起纳入摘要：受理判据的一半在围栏上）。 */
+    private Integer geofenceCount;
+
+    /** 充电桩条数（摘要覆盖，只含地图内容不含占用状态）。 */
+    private Integer chargingPileCount;
+
+    /** 换电柜条数（摘要覆盖）。 */
+    private Integer swapCabinetCount;
+
     private LocalDateTime publishedAt;
 
     private String publishedBy;
@@ -39,6 +48,9 @@ public class MapDataVersionEntity {
     private Integer isActive;
 
     private String checksum;
+
+    /** 摘要覆盖范围（{@code MapContentDigest.SCOPE}），事后可解释"这一版算了什么"。 */
+    private String digestScope;
 
     private String remark;
 

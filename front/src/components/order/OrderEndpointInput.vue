@@ -22,7 +22,7 @@
         <span v-if="modelValue" class="row-main" :data-testid="`endpoint-${testId}-picked`">{{ summaryMain }}</span>
         <span v-else class="row-empty">{{ emptyHint }}</span>
       </span>
-      <span class="row-mode-tag" v-if="modelValue">{{ modelValue.kind === 'coord' ? '地图坐标' : '服务点' }}</span>
+      <span v-if="modelValue" class="row-mode-tag">{{ modelValue.kind === 'coord' ? '地图坐标' : '服务点' }}</span>
       <span class="row-chevron" :class="{ 'row-chevron--open': expanded }" aria-hidden="true">⌄</span>
     </button>
 
@@ -257,8 +257,8 @@ function switchMode(next: 'station' | 'coord') {
   emit('update:modelValue', null)
 }
 
-function onStationChange(value: number) {
-  emit('update:modelValue', { kind: 'station', stationId: value })
+function onStationChange(value: unknown) {
+  emit('update:modelValue', { kind: 'station', stationId: Number(value) })
   setOpen(false)
 }
 
@@ -337,7 +337,7 @@ function applyManualCoord() {
   cursor: pointer;
 }
 .endpoint-input--filled .endpoint-row {
-  background: rgba(45, 224, 138, 0.06);
+  background: color-mix(in srgb, var(--fsd-success) 6%, transparent);
 }
 .endpoint-row:disabled {
   cursor: default;
@@ -348,13 +348,13 @@ function applyManualCoord() {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #94a3b8;
+  background: var(--fsd-text-tertiary);
 }
 .row-dot--pickup {
-  background: #2de08a;
+  background: var(--fsd-success);
 }
 .row-dot--dropoff {
-  background: #ff5c7c;
+  background: var(--fsd-error);
 }
 .row-body {
   display: flex;
@@ -365,32 +365,32 @@ function applyManualCoord() {
 .row-title {
   font-size: 11px;
   letter-spacing: 0.4px;
-  color: #8b98a8;
+  color: var(--fsd-text-tertiary);
 }
 .row-main {
   font-size: 15px;
   font-weight: 600;
   line-height: 1.35;
-  color: #e8edf3;
+  color: var(--fsd-text-primary);
   overflow-wrap: anywhere;
 }
 .row-empty {
   font-size: 14px;
-  color: #7d8898;
+  color: var(--fsd-text-tertiary);
 }
 .row-mode-tag {
   flex: none;
   padding: 1px 6px;
   font-size: 11px;
-  color: #9ba8b8;
-  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: var(--fsd-text-secondary);
+  border: 1px solid var(--fsd-border-strong);
   border-radius: 999px;
 }
 .row-chevron {
   flex: none;
   font-size: 16px;
   line-height: 1;
-  color: #8b98a8;
+  color: var(--fsd-text-tertiary);
   transform: rotate(-90deg);
   transition: transform 0.16s ease;
 }

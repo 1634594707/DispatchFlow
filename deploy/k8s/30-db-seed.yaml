@@ -1,10 +1,10 @@
-# 园区地理当前态灌库（§7.5 路径 A 的后半段）：在 backend（Flyway V21→最新）跑完之后灌 11 份 seed。
+# 版本化数据包装载（P0-02）：base → park-default →（可选）demo-business。
 #
-# seed 顺序不在这里：run-perf.sh 从 scripts/dev/verify-geo-init-paths.sh 的 GEO_SEEDS 数组
-# 抽出顺序，写成 ConfigMap `seed-order`（key `order`）。只留一个事实来源，避免"清单分叉"。
+# 顺序与清单在镜像的 /packs/*/manifest.json 里，不在本文件重复；load-seeds.sh 会校验
+# sha256 与 flyway_schema_history 的版本。演示业务默认不装（压测要冷业务库）。
 #
-# 为什么 seed 不能和基线合并成一个 Job：Flyway 是后端启动时才跑的，而 seed 里的列（V64 的
-# pickup_lng 等）必须已经存在；顺序是 基线 → 后端迁移 → seed → 打开仿真，跳不过去。
+# 为什么数据包不能和基线合并成一个 Job：Flyway 是后端启动时才跑的，而数据包里的列
+# （V64 的 pickup_lng 等）必须已经存在；顺序是 基线 → 后端迁移 → 数据包 → 打开仿真。
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -27,10 +27,9 @@ spec:
             - { name: DB_HOST, value: mysql }
             - { name: DB_PORT, value: "3306" }
             - { name: MYSQL_DATABASE, value: fsd_core }
+            - { name: LOAD_DEMO_DATA, value: "0" }
             - name: MYSQL_ROOT_PASSWORD
               valueFrom: { secretKeyRef: { name: dispatchflow-perf, key: MYSQL_ROOT_PASSWORD } }
-            - name: SEED_ORDER
-              valueFrom: { configMapKeyRef: { name: seed-order, key: order } }
           volumeMounts:
             - { name: scripts, mountPath: /scripts, readOnly: true }
           resources:

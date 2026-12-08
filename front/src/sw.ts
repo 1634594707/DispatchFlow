@@ -17,6 +17,23 @@ const navigationRoute = new NavigationRoute(handler, {
 })
 registerRoute(navigationRoute)
 
+// /runtime-config.js 是部署期配置：不进预缓存，也不走静态资源 SWR，
+// 否则改了 Key 之后旧 Service Worker 仍会返回缓存里的空配置。
+// 这里用 NetworkFirst，优先拿线上最新配置，离线时保留 5 分钟兜底。
+registerRoute(
+  ({ url }) => url.pathname === '/runtime-config.js',
+  new NetworkFirst({
+    cacheName: 'runtime-config',
+    networkTimeoutSeconds: 3,
+    plugins: [
+      new ExpirationPlugin({
+        maxEntries: 1,
+        maxAgeSeconds: 60 * 5,
+      }),
+    ],
+  }),
+)
+
 // API cache: NetworkFirst with timeout
 // P1-3 安全加固：仅缓存 GET 只读请求，排除敏感路径，缩短缓存时长
 registerRoute(
@@ -43,13 +60,14 @@ registerRoute(
 )
 
 // Static assets: StaleWhileRevalidate
+// 预缓存只含应用外壳，路由块/字体在首次访问时进入此缓存；拆包后块数增多，上限放宽到 200
 registerRoute(
-  /\.(?:js|css|svg|png|ico|woff2)$/,
+  /\.(?:js|css|svg|png|ico|woff2?)$/,
   new StaleWhileRevalidate({
     cacheName: 'static-assets',
     plugins: [
       new ExpirationPlugin({
-        maxEntries: 100,
+        maxEntries: 200,
         maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
       }),
     ],

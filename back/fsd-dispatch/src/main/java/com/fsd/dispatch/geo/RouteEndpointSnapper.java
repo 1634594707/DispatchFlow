@@ -67,13 +67,7 @@ public class RouteEndpointSnapper {
         if (parkId == null) {
             return null;
         }
-        LambdaQueryWrapper<RoadNodeEntity> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(RoadNodeEntity::getParkId, parkId)
-                .eq(RoadNodeEntity::getStatus, "ACTIVE")
-                .eq(RoadNodeEntity::getDeleted, 0)
-                .isNotNull(RoadNodeEntity::getCoordLng)
-                .isNotNull(RoadNodeEntity::getCoordLat);
-        List<RoadNodeEntity> nodes = roadNodeMapper.selectList(wrapper);
+        List<RoadNodeEntity> nodes = activeNodes(parkId);
         if (nodes.isEmpty()) {
             return null;
         }
@@ -90,6 +84,42 @@ public class RouteEndpointSnapper {
         return new SnapResult(nearest.getNodeCode(),
                 new GeoPoint(nearest.getCoordLng(), nearest.getCoordLat()),
                 distance, distance <= threshold);
+    }
+
+    /** 节点表短 TTL 缓存：路线校验每次两端各吸附一次，不必每次全表扫。 */
+    static final long NODE_CACHE_TTL_MILLIS = 30_000L;
+
+    private record CachedNodes(List<RoadNodeEntity> nodes, long loadedAt) {
+    }
+
+    private final java.util.concurrent.ConcurrentHashMap<Long, CachedNodes> nodeCache =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private List<RoadNodeEntity> activeNodes(Long parkId) {
+        long now = System.currentTimeMillis();
+        CachedNodes cached = nodeCache.get(parkId);
+        if (cached != null && now - cached.loadedAt() < NODE_CACHE_TTL_MILLIS) {
+            return cached.nodes();
+        }
+        LambdaQueryWrapper<RoadNodeEntity> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(RoadNodeEntity::getParkId, parkId)
+                .eq(RoadNodeEntity::getStatus, "ACTIVE")
+                .eq(RoadNodeEntity::getDeleted, 0)
+                .isNotNull(RoadNodeEntity::getCoordLng)
+                .isNotNull(RoadNodeEntity::getCoordLat);
+        List<RoadNodeEntity> loaded = roadNodeMapper.selectList(wrapper);
+        List<RoadNodeEntity> nodes = loaded == null ? List.of() : List.copyOf(loaded);
+        nodeCache.put(parkId, new CachedNodes(nodes, now));
+        return nodes;
+    }
+
+    /** 路网编辑后可主动失效。 */
+    public void invalidate(Long parkId) {
+        if (parkId == null) {
+            nodeCache.clear();
+        } else {
+            nodeCache.remove(parkId);
+        }
     }
 
     private RoadNodeEntity findByCode(Long parkId, String code) {

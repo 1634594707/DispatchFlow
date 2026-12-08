@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # DispatchFlow 生产健康检查（路线图 Phase 5-120）
-# 用法: BASE_URL=https://app.aplicity.online ADMIN_TOKEN=xxx ./scripts/prod-healthcheck.sh
+# 用法: BASE_URL=https://your-domain.example ADMIN_TOKEN=xxx ./scripts/prod-healthcheck.sh
 # 覆盖: 后端健康 / 前端首页 / 登录可达 / SSE ticket / 工作台快照 / 车辆监控端点
 
 set -uo pipefail
 
-BASE_URL="${BASE_URL:-https://app.aplicity.online}"
+BASE_URL="${BASE_URL:-http://127.0.0.1:8081}"
 API_BASE="${API_BASE:-$BASE_URL/api}"
 # The backend health endpoint is intentionally not exposed through public Nginx.
 # On the production host, use the backend container unless a dedicated internal URL is supplied.

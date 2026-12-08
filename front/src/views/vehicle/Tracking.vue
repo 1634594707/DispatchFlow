@@ -115,7 +115,7 @@
                   size="small"
                   checked-children="高峰"
                   un-checked-children="日常"
-                  @change="onPeakModeChange"
+                  @change="(v) => onPeakModeChange(Boolean(v))"
                 />
                 <a-switch
                   v-model:checked="opsMode"
@@ -595,7 +595,6 @@ import {
   PARK_BASE_CHARGE_STATION_CODE,
 } from '@/maps'
 import {
-  filterGeoDeliveryOrders,
   filterGeoDeliverySimVehicles,
   isGeoDeliverySimVehicle,
   isGeoDeliveryStation,
@@ -891,10 +890,7 @@ const geoMarkers = computed((): GeoMapMarker[] => {
 const geoPolygons = computed((): GeoMapPolygon[] => buildGeofencePolygons(parkGeofences.value))
 
 const geoPolylines = computed((): GeoMapPolyline[] =>
-  buildGeoPolylines(geoVehiclesOnRoad.value, filterGeoDeliveryOrders(parkOrders.value), {
-    includeOrderLines: false,
-    focusVehicleId: selectedId.value,
-  }),
+  buildGeoPolylines(geoVehiclesOnRoad.value, { focusVehicleId: selectedId.value }),
 )
 
 const geoCircles = computed((): GeoMapCircle[] => (showL0Circles.value ? L0_COVERAGE_CIRCLES : []))
@@ -1299,7 +1295,7 @@ onUnmounted(() => {
 
 .screen-mode-incident {
   .side-panel .panel-content {
-    border-left-color: rgba(255, 92, 124, 0.35);
+    border-left-color: color-mix(in srgb, var(--fsd-error) 35%, transparent);
   }
 
   .stat-item.low-battery .stat-value,
@@ -1312,8 +1308,8 @@ onUnmounted(() => {
   padding: 10px 14px;
   margin: 0 12px 8px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 92, 124, 0.25);
-  background: rgba(255, 92, 124, 0.08);
+  border: 1px solid color-mix(in srgb, var(--fsd-error) 25%, transparent);
+  background: color-mix(in srgb, var(--fsd-error) 8%, transparent);
 }
 
 .incident-toolbar-head {
@@ -1341,8 +1337,8 @@ onUnmounted(() => {
 }
 
 .ops-panel-incident {
-  border: 1px solid rgba(255, 92, 124, 0.2);
-  background: rgba(255, 92, 124, 0.05);
+  border: 1px solid color-mix(in srgb, var(--fsd-error) 20%, transparent);
+  background: color-mix(in srgb, var(--fsd-error) 5%, transparent);
 }
 
 .map-container {
@@ -1615,8 +1611,8 @@ onUnmounted(() => {
   font-size: 11px;
   font-weight: 600;
   color: var(--fsd-success);
-  background: rgba(45, 224, 138, 0.12);
-  border: 1px solid rgba(45, 224, 138, 0.35);
+  background: var(--fsd-success-bg);
+  border: 1px solid color-mix(in srgb, var(--fsd-success) 35%, transparent);
 }
 
 .map-scope-hint.geo {
@@ -1638,8 +1634,8 @@ onUnmounted(() => {
   gap: 6px;
   padding: 3px 10px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 92, 124, 0.28);
-  background: rgba(255, 92, 124, 0.08);
+  border: 1px solid color-mix(in srgb, var(--fsd-error) 28%, transparent);
+  background: color-mix(in srgb, var(--fsd-error) 8%, transparent);
   color: var(--fsd-error);
   font-size: 10px;
   font-weight: 700;
@@ -1647,14 +1643,14 @@ onUnmounted(() => {
 }
 
 .live-badge.live {
-  border-color: rgba(45, 224, 138, 0.3);
-  background: rgba(45, 224, 138, 0.08);
+  border-color: color-mix(in srgb, var(--fsd-success) 30%, transparent);
+  background: color-mix(in srgb, var(--fsd-success) 8%, transparent);
   color: var(--fsd-success);
 }
 
 .live-badge.stream {
-  border-color: rgba(34, 199, 230, 0.4);
-  background: rgba(34, 199, 230, 0.12);
+  border-color: color-mix(in srgb, var(--fsd-accent) 40%, transparent);
+  background: var(--fsd-accent-selected);
   color: var(--fsd-accent);
 }
 
@@ -1704,7 +1700,7 @@ onUnmounted(() => {
     border-color var(--fsd-transition-base);
 
   &:hover {
-    background: rgba(34, 199, 230, 0.16);
+    background: color-mix(in srgb, var(--fsd-accent) 16%, transparent);
     color: var(--fsd-accent);
   }
 }
@@ -1715,7 +1711,7 @@ onUnmounted(() => {
   height: 34px;
   border: 1px solid var(--fsd-border);
   border-radius: 8px;
-  background: rgba(11, 16, 24, 0.6);
+  background: color-mix(in srgb, var(--fsd-bg-deep) 60%, transparent);
   color: var(--fsd-text-secondary);
   cursor: pointer;
   transition:
@@ -1748,7 +1744,7 @@ onUnmounted(() => {
   padding: 8px 4px;
   border: 1px solid var(--fsd-border);
   border-radius: 10px;
-  background: rgba(11, 16, 24, 0.45);
+  background: color-mix(in srgb, var(--fsd-bg-deep) 45%, transparent);
   color: var(--fsd-text-primary);
   cursor: pointer;
   transition:
@@ -1759,7 +1755,7 @@ onUnmounted(() => {
 
 .stat-item:hover {
   border-color: var(--fsd-border);
-  background: rgba(28, 33, 40, 0.7);
+  background: var(--fsd-bg-hover);
 }
 
 .stat-item.active {
@@ -1768,23 +1764,23 @@ onUnmounted(() => {
 }
 
 .stat-item.online.active {
-  border-color: rgba(45, 224, 138, 0.35);
-  background: rgba(45, 224, 138, 0.08);
+  border-color: color-mix(in srgb, var(--fsd-success) 35%, transparent);
+  background: color-mix(in srgb, var(--fsd-success) 8%, transparent);
 }
 
 .stat-item.busy.active {
-  border-color: rgba(34, 199, 230, 0.35);
-  background: rgba(34, 199, 230, 0.08);
+  border-color: color-mix(in srgb, var(--fsd-accent) 35%, transparent);
+  background: color-mix(in srgb, var(--fsd-accent) 8%, transparent);
 }
 
 .stat-item.charging.active {
-  border-color: rgba(255, 192, 77, 0.35);
-  background: rgba(255, 192, 77, 0.08);
+  border-color: color-mix(in srgb, var(--fsd-warning) 35%, transparent);
+  background: color-mix(in srgb, var(--fsd-warning) 8%, transparent);
 }
 
 .stat-item.low-battery.active {
-  border-color: rgba(255, 92, 124, 0.4);
-  background: rgba(255, 92, 124, 0.08);
+  border-color: color-mix(in srgb, var(--fsd-error) 40%, transparent);
+  background: color-mix(in srgb, var(--fsd-error) 8%, transparent);
 }
 
 .stat-item .stat-value {
@@ -1901,7 +1897,7 @@ onUnmounted(() => {
   height: 20px;
   padding: 0 6px;
   border-radius: 999px;
-  background: rgba(11, 16, 24, 0.8);
+  background: color-mix(in srgb, var(--fsd-bg-deep) 80%, transparent);
   border: 1px solid var(--fsd-border);
   color: var(--fsd-text-tertiary);
   font-size: 11px;
@@ -1924,7 +1920,7 @@ onUnmounted(() => {
   padding: 10px 12px;
   border: 1px solid var(--fsd-border);
   border-radius: 10px;
-  background: rgba(11, 16, 24, 0.45);
+  background: color-mix(in srgb, var(--fsd-bg-deep) 45%, transparent);
   text-align: left;
   color: var(--fsd-text-primary);
   transition:
@@ -1937,7 +1933,7 @@ onUnmounted(() => {
 
   &:hover {
     border-color: var(--fsd-border);
-    background: rgba(28, 33, 40, 0.65);
+    background: var(--fsd-bg-hover);
   }
 }
 
@@ -2028,23 +2024,23 @@ onUnmounted(() => {
 }
 
 .mini-tag {
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--fsd-border-split);
 }
 
 .target-tag {
-  background: rgba(34, 199, 230, 0.1);
+  background: color-mix(in srgb, var(--fsd-accent) 10%, transparent);
   color: var(--fsd-accent);
 }
 
 .charging-tag,
 .detail-flag.active {
-  background: rgba(255, 192, 77, 0.12);
+  background: var(--fsd-warning-bg);
   color: var(--fsd-warning);
 }
 
 .risk-tag,
 .detail-flag.danger {
-  background: rgba(255, 92, 124, 0.14);
+  background: color-mix(in srgb, var(--fsd-error) 14%, transparent);
   color: var(--fsd-error);
 }
 
@@ -2066,23 +2062,23 @@ onUnmounted(() => {
   padding: 1px 6px;
   border-radius: 999px;
   font-size: 9px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.04em;
   vertical-align: middle;
 }
 
 .link-sim {
-  background: rgba(34, 199, 230, 0.14);
+  background: color-mix(in srgb, var(--fsd-accent) 14%, transparent);
   color: var(--fsd-accent);
 }
 
 .link-real {
-  background: rgba(255, 192, 77, 0.16);
+  background: color-mix(in srgb, var(--fsd-warning) 16%, transparent);
   color: var(--fsd-warning);
 }
 
 .link-vda5050 {
-  background: rgba(34, 199, 230, 0.16);
+  background: color-mix(in srgb, var(--fsd-accent) 16%, transparent);
   color: var(--fsd-accent);
 }
 
@@ -2094,32 +2090,32 @@ onUnmounted(() => {
 }
 
 .stage-idle {
-  background: rgba(45, 224, 138, 0.12);
+  background: var(--fsd-success-bg);
   color: var(--fsd-success);
 }
 
 .stage-moving {
-  background: rgba(34, 199, 230, 0.12);
+  background: var(--fsd-accent-selected);
   color: var(--fsd-info);
 }
 
 .stage-loading {
-  background: rgba(255, 192, 77, 0.12);
+  background: var(--fsd-warning-bg);
   color: var(--fsd-warning);
 }
 
 .stage-charging {
-  background: rgba(255, 192, 77, 0.1);
+  background: color-mix(in srgb, var(--fsd-warning) 10%, transparent);
   color: var(--fsd-warning);
 }
 
 .stage-risk {
-  background: rgba(255, 92, 124, 0.12);
+  background: var(--fsd-error-bg);
   color: var(--fsd-error);
 }
 
 .stage-default {
-  background: rgba(107, 119, 135, 0.15);
+  background: var(--fsd-neutral-bg);
   color: var(--fsd-text-secondary);
 }
 
@@ -2282,7 +2278,7 @@ onUnmounted(() => {
 }
 .ops-panel {
   padding: 8px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--fsd-border-split);
   max-height: 220px;
   overflow: auto;
 }
@@ -2430,7 +2426,7 @@ onUnmounted(() => {
 .trend-detail {
   padding: 12px;
   border-radius: 8px;
-  background: rgba(11, 16, 24, 0.45);
+  background: color-mix(in srgb, var(--fsd-bg-deep) 45%, transparent);
   font-size: 13px;
   color: var(--fsd-text-secondary);
 

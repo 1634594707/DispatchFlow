@@ -169,7 +169,7 @@ function formatTime(value: string) {
   gap: 8px;
   padding: 7px 9px;
   border-radius: var(--fsd-radius-sm);
-  background: rgba(255, 176, 32, 0.07);
+  background: color-mix(in srgb, var(--fsd-warning) 7%, transparent);
   color: var(--fsd-text-secondary);
   font-size: 12px;
   line-height: 1.45;
@@ -209,7 +209,7 @@ function formatTime(value: string) {
   padding: 10px 11px;
   border: 1px solid var(--fsd-border);
   border-radius: var(--fsd-radius-sm);
-  background: rgba(18, 24, 33, 0.5);
+  background: color-mix(in srgb, var(--fsd-bg-deep) 50%, transparent);
   text-align: left;
   cursor: pointer;
   transition: border-color var(--fsd-transition-base), background-color var(--fsd-transition-base);
@@ -220,8 +220,8 @@ function formatTime(value: string) {
 }
 
 .notify-item:hover {
-  border-color: rgba(34, 199, 230, 0.35);
-  background: rgba(34, 199, 230, 0.06);
+  border-color: color-mix(in srgb, var(--fsd-accent) 35%, transparent);
+  background: var(--fsd-accent-subtle);
 }
 
 .notify-item-head {

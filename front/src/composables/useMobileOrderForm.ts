@@ -7,6 +7,7 @@
 import { ref, reactive, computed } from 'vue'
 import { message } from 'ant-design-vue'
 import { createParkOrder, getParkStations, listParks } from '@/api/park'
+import { readRuntimeConfigValue } from '@/config/runtime'
 import type { ParkOrderCreateRequest, ParkOrderCreateResponse, ParkSummary, ParkStation } from '@/types/park'
 
 /** 幂等键：每个“下单意图”一个；网络重试复用，仅在下单成功后换新键（路线图 3.3）。 */
@@ -56,7 +57,7 @@ export function useMobileOrderForm() {
   function resolveDefaultMobileApiKey(): string {
     return (
       sessionStorage.getItem('fsd_mobile_api_key')?.trim() ||
-      (import.meta.env.VITE_MOBILE_API_KEY as string | undefined)?.trim() ||
+      readRuntimeConfigValue('VITE_MOBILE_API_KEY') ||
       ''
     )
   }

@@ -26,16 +26,13 @@
         <span class="pulse-label">{{ metric.label }}</span>
         <span class="pulse-note">{{ metric.note }}</span>
       </article>
-      <div class="pulse-status">
-        <span class="live-dot"></span><span>{{ lastUpdatedLabel }}</span>
-      </div>
     </section>
 
     <section class="command-grid">
       <div class="map-shell">
         <div class="map-toolbar">
           <div>
-            <h2>送货范围与补能走廊</h2>
+            <h2>下单范围与车辆路线</h2>
           </div>
           <div class="map-modes" role="tablist" aria-label="地图场景">
             <button
@@ -64,7 +61,7 @@
           role="status"
           style="margin: 0 0 8px"
         >
-          站点图层读取失败，环线与服务点已停止绘制（不退回模块内置副本）：{{ stationsError }}
+          站点图层读取失败，请刷新地图。{{ stationsError }}
         </p>
 
         <p
@@ -76,13 +73,8 @@
           车位层读取失败，待命位与桩位已停止绘制（不退回 application.yml 那组老像素点）：{{ slotsError }}
         </p>
 
-        <p
-          v-if="!stationsError && missingPlanCodes.length"
-          class="scope-hint"
-          role="status"
-          style="margin: 0 0 8px"
-        >
-          场景引用的站点在接口里找不到：{{ missingPlanCodes.join('、') }}（该环线已跳过，不画假连线）
+        <p v-if="geofencesError" class="scope-hint status-stale" role="status">
+          下单范围读取失败，请刷新地图。{{ geofencesError }}
         </p>
 
         <div class="map-stage">
@@ -93,7 +85,6 @@
             :markers="mapMarkers"
             :polygons="mapPolygons"
             :polylines="mapPolylines"
-            :circles="L0_COVERAGE_CIRCLES"
             :fit-view-points="fitViewPoints"
             :fit-view-on-change="true"
             @marker-click="selectMapMarker"
@@ -102,20 +93,11 @@
             <span><i class="legend-dot vehicle"></i>车辆</span>
             <span><i class="legend-dot base"></i>调度基地</span>
             <span><i class="legend-dot station"></i>服务点</span>
-            <span><i class="legend-line service-range"></i>实际运营范围</span>
-            <span><i class="legend-line delivery"></i>配送主线</span>
-            <span><i class="legend-line charge"></i>回充走廊</span>
-            <span><i class="legend-line service-range"></i>运营范围 5.5 × 6.2 km</span>
+            <span><i class="legend-line service-range"></i>可下单范围</span>
+            <span><i class="legend-line delivery"></i>车辆计划路线</span>
+            <span><i class="legend-line restricted"></i>限制区域</span>
           </div>
           <section class="map-status-bar" aria-label="地图数据状态">
-            <div class="status-item">
-              <span class="status-label">坐标系</span>
-              <span class="status-value">GCJ-02</span>
-            </div>
-            <div class="status-item">
-              <span class="status-label">地图版本</span>
-              <span class="status-value">{{ mapVersionLabel }}</span>
-            </div>
             <div class="status-item">
               <span class="status-label">路线来源</span>
               <span class="status-value">{{ routeSourceLabel }}</span>
@@ -131,23 +113,6 @@
           </section>
         </div>
 
-        <div class="scene-rail">
-          <button
-            v-for="scene in visibleScenes"
-            :key="scene.id"
-            type="button"
-            class="scene-card"
-            :class="{ selected: selectedPlanId === scene.id }"
-            @click="selectedPlanId = selectedPlanId === scene.id ? null : scene.id"
-          >
-            <span class="scene-color" :style="{ background: scene.color }"></span>
-            <span class="scene-copy"
-              ><strong>{{ scene.name }}</strong
-              ><small>{{ scene.summary }}</small></span
-            >
-            <span class="scene-target">≤ {{ scene.targetMinutes }} min</span>
-          </button>
-        </div>
       </div>
 
       <aside class="decision-stack">
@@ -193,6 +158,21 @@
                     等待 {{ task.waitMinutes ?? 0 }} 分钟 ·
                     {{ taskStatusLabel(task.status) }}
                   </small>
+                  <div
+                    v-if="assignFailures[task.taskId]"
+                    class="task-dispatch-failure"
+                    role="status"
+                  >
+                    <span>{{ assignFailures[task.taskId].reasonMessage }}</span>
+                    <router-link
+                      v-for="link in assignFailures[task.taskId].links"
+                      :key="link.path"
+                      :to="link.path"
+                      @click.stop
+                      >{{ link.label }}</router-link
+                    >
+                    <router-link :to="`/tasks/${task.taskId}`" @click.stop>任务详情</router-link>
+                  </div>
                 </div>
               </div>
               <div class="task-actions-inline">
@@ -220,20 +200,46 @@
             </button>
           </div>
           <div class="soc-rule safe">
-            <span class="soc-band">45–100%</span>
-            <div><strong>正常派送</strong><small>允许跨分区任务，保留返航电量。</small></div>
-            <b>{{ energyStats.ready }} 辆</b>
+            <span class="soc-band">{{ policyAvailable ? `${minAssignableSoc}–100%` : '—' }}</span>
+            <div>
+              <strong>正常派送</strong>
+              <small>不低于最低可派电量（{{ minAssignableSourceLabel }}）。</small>
+            </div>
+            <b>{{ policyAvailable ? `${energyStats.ready} 辆` : '—' }}</b>
           </div>
           <div class="soc-rule watch">
-            <span class="soc-band">25–45%</span>
-            <div><strong>顺路补能</strong><small>只接短单，目的地优先靠近充电站。</small></div>
-            <b>{{ energyStats.opportunity }} 辆</b>
+            <span class="soc-band"
+              >{{ policyAvailable ? `${returnToChargeSoc}–${minAssignableSoc}%` : '—' }}</span
+            >
+            <div>
+              <strong>待补能</strong>
+              <small>低于可派阈值、尚未触发自动回充。</small>
+            </div>
+            <b>{{ policyAvailable ? `${energyStats.opportunity} 辆` : '—' }}</b>
           </div>
           <div class="soc-rule danger">
-            <span class="soc-band">0–25%</span>
-            <div><strong>强制回充</strong><small>退出派单池，分配最近空闲充电位。</small></div>
-            <b>{{ energyStats.critical }} 辆</b>
+            <span class="soc-band">{{ policyAvailable ? `0–${returnToChargeSoc}%` : '—' }}</span>
+            <div>
+              <strong>强制回充</strong>
+              <small>达到回充触发阈值（{{ returnThresholdSourceLabel }}）。</small>
+            </div>
+            <b>{{ policyAvailable ? `${energyStats.critical} 辆` : '—' }}</b>
           </div>
+          <p class="policy-source">
+            最低可派 {{ policyAvailable ? `${minAssignableSoc}%` : '—' }} ·
+            回充阈值 {{ policyAvailable ? `${returnToChargeSoc}%` : '—' }}
+          </p>
+          <p class="policy-note">
+            后端判定可派 {{ store.assignableVehicleCount }} 辆（与上方电量分布分开统计）；
+            具体任务因电量不足失败时，原因显示在任务旁。
+          </p>
+          <p v-if="policyError" class="policy-error" role="status">
+            策略读取失败：{{ policyError
+            }}<template v-if="policyLastSuccessAt">
+              （显示 {{ policyLastSuccessAt.toLocaleTimeString('zh-CN', { hour12: false }) }}
+              的最后成功值）</template
+            ><template v-else>（当前策略未取得）</template>
+          </p>
         </section>
 
         <section class="decision-panel exception-panel">
@@ -250,7 +256,7 @@
             :key="item.id"
             type="button"
             class="exception-row"
-            @click="router.push(`/exceptions?id=${item.id}`)"
+            @click="router.push(`/exceptions?exceptionId=${item.id}`)"
           >
             <span class="severity" :class="exceptionSeverity(item.exceptionType)"></span>
             <span
@@ -283,25 +289,24 @@ import { useAuthStore } from '@/stores/auth'
 import { useParkScopeStore } from '@/stores/parkScope'
 import { useWorkbenchStore } from '@/stores/workbench'
 import { getParkGeofences, getParkLayout, getParkStations } from '@/api/park'
+import { fetchEffectivePolicy } from '@/api/dispatchStrategy'
+import type { EffectivePolicy } from '@/types/dispatchStrategy'
 import { useParkMetadata } from '@/composables/useParkMetadata'
 import {
   basePositionFromStations,
   buildGeofencePolygons,
+  buildGeoPolylines,
   buildSlotMarkers,
   buildVehicleGeoMarkers,
   splitVehiclesByBasePresence,
+  serviceAreaShape,
   vehicleGeoPosition,
-  L0_COVERAGE_CIRCLES,
 } from '@/maps/parkGeoMapLayers'
 import { filterGeoDeliverySimVehicles } from '@/maps/stationLayers'
-import {
-  DELIVERY_SCENE_PLANS,
-  buildOperationsPlanPolylines,
-  buildOperationsStationMarkers,
-  unresolvedPlanCodes,
-  type DeliverySceneId,
-} from '@/maps/deliveryOperationsPlan'
+import { buildOperationsStationMarkers } from '@/maps/deliveryOperationsPlan'
+import { shouldDrawPlannedRoute } from '@/maps/routeValidation'
 import type { TaskStatus } from '@/constants/enums'
+import { describeAssignOutcome, type AssignOutcome } from '@/constants/dispatchFail'
 import type { GeoMapMarker } from '@/maps'
 import type { ParkGeofence, ParkPoint, ParkStation } from '@/types/park'
 
@@ -314,19 +319,25 @@ const authStore = useAuthStore()
 const parkScope = useParkScopeStore()
 
 const activeScene = ref<SceneMode>('all')
-const selectedPlanId = ref<DeliverySceneId | null>(null)
 const selectedTaskId = ref<number | null>(null)
 const dispatchingTaskId = ref<number | null>(null)
+/** 自动派车返回「待人工处理」时按任务留痕：原因和处理入口要留在任务旁，不能只飘一条 toast。 */
+const assignFailures = ref<Record<number, AssignOutcome>>({})
 const createOrderOpen = ref(false)
 const lastUpdatedAt = ref<Date | null>(null)
 const mapLevel = ref<MapLevel>('L1')
 const parkGeofences = ref<ParkGeofence[]>([])
+const geofencesError = ref('')
 const parkStations = ref<ParkStation[]>([])
 const stationsError = ref('')
 /** 车位层（待命位 + 桩位）。取不到时是空数组 + 一句 slotsError，不退回任何模块副本。 */
 const parkSlots = ref<ParkPoint[]>([])
 const slotsError = ref('')
 const selectedMapMarkerId = ref<string | null>('operations-base')
+/** P1-05：界面必须展示后端正在生效的阈值，而不是前端写死的 45/25 分段。 */
+const effectivePolicy = ref<EffectivePolicy | null>(null)
+const policyError = ref('')
+const policyLastSuccessAt = ref<Date | null>(null)
 
 const parkMeta = useParkMetadata()
 /** 地图中心用 `t_park.anchor_lng/lat`（画布锚点，§13.30 fit_canvas 的产物） */
@@ -338,12 +349,6 @@ const sceneModes: Array<{ label: string; value: SceneMode }> = [
   { label: '配送', value: 'delivery' },
   { label: '充电', value: 'charging' },
 ]
-
-const visibleScenes = computed(() =>
-  DELIVERY_SCENE_PLANS.filter(
-    (scene) => activeScene.value === 'all' || scene.kind === activeScene.value,
-  ),
-)
 
 const operationalVehicles = computed(() => filterGeoDeliverySimVehicles(store.parkVehicles))
 const operationalSplit = computed(() =>
@@ -358,10 +363,6 @@ const stationMarkers = computed(() =>
     basePosition: basePosition.value,
     baseVehicleCount: baseVehicles.value.length,
   }),
-)
-/** 场景引用的站点在接口里查不到（接口少点 / 点没坐标）时要说出来，不能再静默画短线 */
-const missingPlanCodes = computed(() =>
-  unresolvedPlanCodes(parkStations.value, selectedPlanId.value ?? undefined),
 )
 const selectedVehicleId = computed(() => {
   if (!selectedMapMarkerId.value || selectedMapMarkerId.value.startsWith('operations-station-')) {
@@ -382,23 +383,22 @@ const mapMarkers = computed(() => [
   }),
   ...buildVehicleGeoMarkers(roadVehicles.value, { selectedId: selectedVehicleId.value }),
 ])
-const mapPolygons = computed(() => buildGeofencePolygons(parkGeofences.value))
-const mapPolylines = computed(() => {
-  if (selectedPlanId.value) return buildOperationsPlanPolylines(parkStations.value, selectedPlanId.value)
-  return visibleScenes.value.flatMap((scene) =>
-    buildOperationsPlanPolylines(parkStations.value, scene.id),
-  )
-})
+const mapPolygons = computed(() =>
+  buildGeofencePolygons(parkGeofences.value.filter(
+    (fence) => fence.dispatchable === true || fence.fenceType === 'RESTRICTED',
+  )),
+)
+const routeVehicles = computed(() => operationalVehicles.value.filter((vehicle) => {
+  if (!shouldDrawPlannedRoute(vehicle)) return false
+  if (selectedVehicleId.value != null && selectedVehicleId.value !== vehicle.vehicleId) return false
+  if (activeScene.value === 'delivery') return vehicle.currentOrderId != null
+  if (activeScene.value === 'charging') return vehicle.targetType === 'CHARGING' || vehicle.targetType === 'SWAP'
+  return true
+}))
+const mapPolylines = computed(() => buildGeoPolylines(routeVehicles.value, { includeTrails: false }))
 const fitViewPoints = computed<[number, number][]>(() => {
-  if (selectedPlanId.value) return mapPolylines.value.flatMap((line) => line.path)
-  const serviceEnvelope = parkGeofences.value.find(
-    (fence) =>
-      fence.scopeCode === 'L1_CANDIDATE_ENVELOPE' && fence.fenceCode === 'DEFAULT-BOUNDARY',
-  )
-  const servicePolygon = serviceEnvelope?.polygon ?? []
-  if (servicePolygon.length >= 3) {
-    return servicePolygon.map((point) => [Number(point[0]), Number(point[1])])
-  }
+  const servicePolygon = serviceAreaShape(parkGeofences.value).allowed.flat()
+  if (servicePolygon.length) return servicePolygon
   const vehiclePoints = operationalVehicles.value
     .slice(0, 10)
     .map((vehicle) => vehicleGeoPosition(vehicle))
@@ -420,13 +420,28 @@ const metrics = computed(() => [
 ])
 const taskCards = computed(() => store.taskPool.slice(0, 5))
 const exceptionCards = computed(() => store.openExceptions.slice(0, 4))
+const policyAvailable = computed(() => effectivePolicy.value != null)
+const minAssignableSoc = computed(() => effectivePolicy.value?.minAssignableSoc ?? 30)
+const returnToChargeSoc = computed(() => effectivePolicy.value?.returnToChargeSoc ?? 30)
+const minAssignableSourceLabel = computed(() =>
+  effectivePolicy.value?.minAssignableSource === 'PROFILE'
+    ? `策略档案${effectivePolicy.value.profileName ? `「${effectivePolicy.value.profileName}」` : ''}`
+    : '配置文件',
+)
+const returnThresholdSourceLabel = computed(() =>
+  effectivePolicy.value?.returnToChargeSource === 'REDIS' ? 'Redis 热更新' : '配置文件',
+)
+
 const energyStats = computed(() => {
   const online = operationalVehicles.value.filter((vehicle) => vehicle.onlineStatus !== 'OFFLINE')
+  const minAssignable = minAssignableSoc.value
+  const returnToCharge = returnToChargeSoc.value
   return {
-    ready: online.filter((vehicle) => vehicle.batteryLevel >= 45).length,
-    opportunity: online.filter((vehicle) => vehicle.batteryLevel >= 25 && vehicle.batteryLevel < 45)
-      .length,
-    critical: online.filter((vehicle) => vehicle.batteryLevel < 25).length,
+    ready: online.filter((vehicle) => vehicle.batteryLevel >= minAssignable).length,
+    opportunity: online.filter(
+      (vehicle) => vehicle.batteryLevel >= returnToCharge && vehicle.batteryLevel < minAssignable,
+    ).length,
+    critical: online.filter((vehicle) => vehicle.batteryLevel < returnToCharge).length,
   }
 })
 const lastUpdatedLabel = computed(() => {
@@ -442,10 +457,10 @@ const lastUpdatedLabel = computed(() => {
   if (!lastUpdatedAt.value) return '等待首次同步'
   return `态势更新于 ${lastUpdatedAt.value.toLocaleTimeString('zh-CN', { hour12: false })}`
 })
-const mapVersionLabel = computed(() => 'V44 · 2026-07-18')
 const routeSourceLabel = computed(() => {
-  if (selectedPlanId.value) return 'LOCAL_GRAPH'
-  return 'AMAP + LOCAL_GRAPH'
+  const sources = new Set(routeVehicles.value.map((vehicle) => vehicle.routeSource).filter(Boolean))
+  if (!routeVehicles.value.length) return '当前无可显示路线'
+  return [...sources].join(' / ') || '未上报来源'
 })
 
 function taskStatusLabel(status: TaskStatus | string) {
@@ -463,37 +478,65 @@ function exceptionSeverity(type: string) {
   return type === 'VEHICLE_OFFLINE' || type === 'TASK_EXECUTE_FAILED' ? 'critical' : 'warning'
 }
 
+function errorText(err: unknown) {
+  return err instanceof Error ? err.message : String(err)
+}
+
 async function refresh() {
-  const [fenceResponse, stationResponse, layoutResponse] = await Promise.all([
-    getParkGeofences(parkScope.selectedParkId),
-    getParkStations(parkScope.selectedParkId).catch((err: unknown) => {
-      stationsError.value = err instanceof Error ? err.message : String(err)
-      return null
-    }),
-    getParkLayout(parkScope.selectedParkId).catch((err: unknown) => {
-      slotsError.value = err instanceof Error ? err.message : String(err)
-      return null
-    }),
-    store.fetchQueue(),
-    parkMeta.refresh(),
+  // P0-04：先钉住本次刷新属于哪个园区；返回时园区已切换就整份丢弃（含错误文案）。
+  const parkId = parkScope.selectedParkId
+  const fencePromise = getParkGeofences(parkId)
+    .then((res) => ({ data: res.data || ([] as ParkGeofence[]), error: '' }))
+    .catch((err: unknown) => ({ data: [] as ParkGeofence[], error: errorText(err) }))
+  const stationPromise = getParkStations(parkId)
+    .then((res) =>
+      res.success && res.data?.length
+        ? { data: res.data, error: '' }
+        // 读失败或空都不能退回模块副本（那会让图层悄悄少点），必须说出来（§6.3）。
+        : { data: [] as ParkStation[], error: res.message || '站点接口返回空，图层无站点可画' },
+    )
+    .catch((err: unknown) => ({ data: [] as ParkStation[], error: errorText(err) }))
+  const layoutPromise = getParkLayout(parkId)
+    .then((res) =>
+      res?.success
+        ? { spots: res.data?.parkingSpots || ([] as ParkPoint[]), error: '' }
+        : { spots: [] as ParkPoint[], error: res?.message || '园区布局接口返回空，车位层停止绘制' },
+    )
+    // 车位层取不到就什么都不画（不退回 yml 那组老像素点 —— 那正是 §16.11① 的成因）
+    .catch((err: unknown) => ({ spots: [] as ParkPoint[], error: errorText(err) }))
+  const policyPromise = fetchEffectivePolicy(parkId)
+    .then((res) =>
+      res?.data
+        ? { policy: res.data, error: '' }
+        : { policy: null, error: res?.message || '策略接口返回空' },
+    )
+    .catch((err: unknown) => ({ policy: null, error: errorText(err) }))
+
+  // 队列与园区元数据先发起：composable 自带的 onMounted 与页面 refresh 会在首屏同一帧各要一次，
+  // 晚一步再调会让前一次已经落地、合并失效（/park/metadata ×2）。
+  const queuePromise = store.fetchQueue()
+  const metaPromise = parkMeta.refresh()
+  const [fenceResult, stationResult, layoutResult, policyResult] = await Promise.all([
+    fencePromise,
+    stationPromise,
+    layoutPromise,
+    policyPromise,
   ])
-  parkGeofences.value = fenceResponse.data || []
-  // 车位层取不到就什么都不画（不退回 yml 那组老像素点 —— 那正是 §16.11① 的成因）
-  if (layoutResponse?.success) {
-    parkSlots.value = layoutResponse.data?.parkingSpots || []
-    slotsError.value = ''
+  await Promise.all([queuePromise, metaPromise])
+  if (parkScope.selectedParkId !== parkId) return
+  parkGeofences.value = fenceResult.data
+  geofencesError.value = fenceResult.error
+  parkStations.value = stationResult.data
+  stationsError.value = stationResult.error
+  parkSlots.value = layoutResult.spots
+  slotsError.value = layoutResult.error
+  if (policyResult.policy) {
+    effectivePolicy.value = policyResult.policy
+    policyLastSuccessAt.value = new Date()
+    policyError.value = ''
   } else {
-    parkSlots.value = []
-  }
-  if (stationResponse) {
-    if (stationResponse.success && stationResponse.data?.length) {
-      parkStations.value = stationResponse.data
-      stationsError.value = ''
-    } else {
-      // 读失败或空都不能退回模块副本（那会让图层悄悄少点），必须说出来（§6.3）。
-      parkStations.value = []
-      stationsError.value = stationResponse.message || '站点接口返回空，图层无站点可画'
-    }
+    // 读失败时保留最后一次成功的值，并把失败与"最后成功时间"一起说出来。
+    policyError.value = policyResult.error
   }
   lastUpdatedAt.value = new Date()
 }
@@ -506,22 +549,42 @@ async function autoDispatch(taskId: number) {
   if (!authStore.canWrite || dispatchingTaskId.value) return
   dispatchingTaskId.value = taskId
   try {
-    await store.dispatchAuto(taskId)
-    message.success('自动派车完成')
+    const result = await store.dispatchAuto(taskId)
+    const outcome = describeAssignOutcome(result || {})
+    if (outcome.kind === 'ASSIGNED') {
+      delete assignFailures.value[taskId]
+      message.success('自动派车成功')
+    } else {
+      assignFailures.value[taskId] = outcome
+      message.warning(`待人工处理：${outcome.reasonMessage}`)
+    }
     lastUpdatedAt.value = new Date()
-  } catch {
-    message.error('自动派车失败，请查看异常原因')
+  } catch (err) {
+    const reason = err instanceof Error && err.message ? err.message : '自动派车请求失败'
+    assignFailures.value[taskId] = {
+      kind: 'FAILED',
+      reasonCode: 'REQUEST_FAILED',
+      reasonMessage: reason,
+      suggestions: [],
+      links: [{ label: '任务详情', path: `/tasks/${taskId}` }],
+    }
+    message.error(`自动派车请求失败：${reason}`)
   } finally {
     dispatchingTaskId.value = null
   }
 }
 
-watch(activeScene, () => {
-  selectedPlanId.value = null
-})
 watch(
   () => parkScope.selectedParkId,
-  () => refresh(),
+  () => {
+    // 派车失败原因是上一个园区任务上的读法，换园区后必须丢掉。
+    assignFailures.value = {}
+    // 生效阈值按园区解析；不能把 A 园区的值当成 B 园区的"最后成功值"继续显示。
+    effectivePolicy.value = null
+    policyLastSuccessAt.value = null
+    policyError.value = ''
+    refresh()
+  },
 )
 onMounted(() => refresh())
 </script>
@@ -619,13 +682,24 @@ button {
 
 .pulse-strip {
   display: grid;
-  grid-template-columns: repeat(5, minmax(110px, 1fr)) auto;
-  border-block: 1px solid var(--ops-border);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  overflow: hidden;
+  border: 1px solid var(--ops-border);
+  border-radius: var(--fsd-radius-md);
+  background: var(--ops-panel);
 }
 .pulse-metric {
   min-width: 0;
   padding: var(--fsd-space-3) var(--fsd-space-4);
   border-right: 1px solid var(--ops-border);
+}
+.pulse-metric:last-child {
+  border-right: 0;
+}
+.pulse-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .pulse-value {
   display: block;
@@ -676,7 +750,7 @@ button {
 
 .command-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(340px, 0.75fr);
+  grid-template-columns: minmax(0, 1fr) 320px;
   gap: var(--fsd-space-4);
   margin-top: var(--fsd-space-4);
 }
@@ -728,7 +802,7 @@ button {
 }
 .map-stage {
   position: relative;
-  height: 610px;
+  height: clamp(420px, calc(100vh - 300px), 680px);
   border-block: 1px solid var(--ops-border);
   background: var(--fsd-surface-page);
 }
@@ -778,59 +852,13 @@ button {
   height: 2px;
 }
 .legend-line.delivery {
-  background: var(--fsd-warning);
+  background: var(--fsd-accent);
 }
-.legend-line.charge {
-  border-top: 2px dashed var(--fsd-error);
+.legend-line.restricted {
+  background: var(--fsd-error);
 }
 .legend-line.service-range {
-  height: 0;
-  border-top: 2px dashed var(--fsd-accent);
-}
-
-.scene-rail {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  border-top: 1px solid var(--ops-border);
-}
-.scene-card {
-  display: grid;
-  grid-template-columns: 4px 1fr auto;
-  gap: var(--fsd-space-3);
-  align-items: center;
-  min-height: 104px;
-  padding: var(--fsd-space-3);
-  text-align: left;
-  color: inherit;
-  border: 0;
-  border-right: 1px solid var(--ops-border);
-  background: var(--ops-panel);
-  cursor: pointer;
-}
-.scene-card:hover {
-  background: var(--fsd-bg-hover);
-}
-.scene-card.selected {
-  background: var(--fsd-accent-selected);
-}
-.scene-color {
-  width: 4px;
-  height: 54px;
-  border-radius: var(--fsd-radius-sm);
-}
-.scene-copy {
-  display: grid;
-  gap: 7px;
-}
-.scene-copy small {
-  color: var(--ops-muted);
-  line-height: 1.45;
-}
-.scene-target {
-  color: var(--fsd-text-secondary);
-  font:
-    700 11px 'Geist Mono',
-    monospace;
+  background: var(--fsd-success);
 }
 
 .decision-stack {
@@ -839,8 +867,11 @@ button {
   align-content: start;
 }
 .decision-panel {
-  padding: 0 0 var(--fsd-space-4);
-  border-bottom: 1px solid var(--ops-border);
+  min-width: 0;
+  padding: var(--fsd-space-3) var(--fsd-space-4) var(--fsd-space-4);
+  border: 1px solid var(--ops-border);
+  border-radius: var(--fsd-radius-md);
+  background: var(--ops-panel);
 }
 .text-link {
   min-height: var(--fsd-touch-target-min);
@@ -922,6 +953,21 @@ button {
 .task-main small {
   color: var(--ops-muted);
 }
+.task-dispatch-failure {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 4px 6px;
+  border-radius: var(--fsd-radius-sm);
+  color: var(--fsd-warning);
+  background: var(--fsd-warning-bg);
+  font-size: var(--fsd-text-xs);
+  line-height: 1.4;
+}
+.task-dispatch-failure a {
+  color: var(--fsd-accent);
+  text-decoration: underline;
+}
 .dispatch-button {
   flex: 0 0 auto;
   min-height: 32px;
@@ -963,14 +1009,10 @@ button {
   line-height: 1.4;
 }
 .soc-rule b {
-  font:
-    700 12px 'Geist Mono',
-    monospace;
+  font: var(--fsd-font-bold) var(--fsd-text-xs) var(--fsd-font-mono);
 }
 .soc-band {
-  font:
-    700 11px 'Geist Mono',
-    monospace;
+  font: var(--fsd-font-bold) 11px var(--fsd-font-mono);
 }
 .soc-rule.safe .soc-band {
   color: var(--fsd-success);
@@ -980,6 +1022,39 @@ button {
 }
 .soc-rule.danger .soc-band {
   color: var(--fsd-error);
+}
+.policy-source,
+.policy-note {
+  margin: var(--fsd-space-2) 0 0;
+  color: var(--ops-muted);
+  font-size: var(--fsd-text-xs);
+  line-height: 1.5;
+}
+.policy-source {
+  color: var(--fsd-text-secondary);
+  font-family: var(--fsd-font-mono);
+}
+.scope-hint {
+  font-size: var(--fsd-text-xs);
+  line-height: 1.5;
+}
+/* 图层读取失败：与 .policy-error 同一套告警条，避免在暗底上渲染成默认白字 */
+.scope-hint.status-stale {
+  padding: var(--fsd-space-2);
+  border: 1px solid var(--fsd-warning);
+  border-radius: var(--fsd-radius-sm);
+  color: var(--fsd-warning);
+  background: var(--fsd-warning-bg);
+}
+.policy-error {
+  margin: var(--fsd-space-2) 0 0;
+  padding: var(--fsd-space-2);
+  border: 1px solid var(--fsd-warning);
+  border-radius: var(--fsd-radius-sm);
+  color: var(--fsd-warning);
+  background: var(--fsd-warning-bg);
+  font-size: var(--fsd-text-xs);
+  line-height: 1.5;
 }
 
 .exception-row {
@@ -1051,12 +1126,12 @@ button {
   font-weight: var(--fsd-font-medium);
 }
 
-@media (max-width: 1280px) {
+@media (max-width: 1100px) {
   .command-grid {
     grid-template-columns: 1fr;
   }
   .decision-stack {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   }
   .decision-panel {
     min-width: 0;
@@ -1081,18 +1156,11 @@ button {
     min-height: 54px;
   }
   .decision-stack,
-  .scene-rail {
-    grid-template-columns: 1fr;
-  }
   .status-item {
     min-width: 120px;
   }
   .map-stage {
     height: 460px;
-  }
-  .scene-card {
-    border-right: 0;
-    border-bottom: 1px solid var(--ops-border);
   }
 }
 

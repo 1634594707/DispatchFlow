@@ -133,7 +133,7 @@
               type="link"
               size="small"
               :disabled="isActionBusy(record.taskId)"
-              @click="openDispatchModal(record)"
+              @click="openDispatchModal(record as TaskAdminListItem)"
             >
               {{ isActionBusy(record.taskId) ? '处理中…' : '派单' }}
             </a-button>
@@ -142,7 +142,7 @@
               type="link"
               size="small"
               :disabled="isActionBusy(record.taskId)"
-              @click="openReassignModal(record)"
+              @click="openReassignModal(record as TaskAdminListItem)"
             >
               改派
             </a-button>
@@ -151,7 +151,7 @@
               title="确认取消该任务？"
               ok-text="确认"
               cancel-text="取消"
-              @confirm="handleCancel(record)"
+              @confirm="handleCancel(record as TaskAdminListItem)"
             >
               <a-button type="link" size="small" danger :loading="isActionBusy(record.taskId)"
                 >取消</a-button
@@ -212,7 +212,7 @@
       />
       <a-form layout="vertical">
         <a-form-item label="当前车辆">
-          <a-input :value="currentTask?.vehicleId" disabled />
+          <a-input :value="currentTask?.vehicleId ?? undefined" disabled />
         </a-form-item>
         <a-form-item label="新车辆" required>
           <a-select

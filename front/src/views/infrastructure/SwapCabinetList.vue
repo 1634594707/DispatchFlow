@@ -21,7 +21,7 @@
           <StatusBadge :status="record.status" type="infra" />
         </template>
         <template v-else-if="column.key === 'actions'">
-          <a-button type="link" size="small" @click="openEdit(record)">编辑</a-button>
+          <a-button type="link" size="small" @click="openEdit(record as AdminBatterySwapCabinet)">编辑</a-button>
           <a-popconfirm title="确认删除？" @confirm="remove(record.id)">
             <a-button type="link" size="small" danger>删除</a-button>
           </a-popconfirm>

@@ -62,10 +62,10 @@ public class DigitalTwinAdminServiceImpl implements DigitalTwinAdminService {
         List<DispatchTaskListItemResponse> tasks = dispatchAdminQueryService.listTasks().stream()
                 .filter(task -> adminParkScopeService.matchesOrder(task.getOrderId(), parkId))
                 .toList();
-        List<DispatchExceptionListItemResponse> openExceptions = dispatchAdminQueryService.getInterventionQueue()
-                .getOpenExceptions().stream()
-                .filter(ex -> adminParkScopeService.matchesOrder(ex.getOrderId(), parkId))
-                .toList();
+        List<DispatchExceptionListItemResponse> openExceptions =
+                dispatchAdminQueryService.listOpenExceptionItems(parkId).stream()
+                        .filter(ex -> adminParkScopeService.matchesOrder(ex.getOrderId(), parkId))
+                        .toList();
         int pending = (int) tasks.stream()
                 .filter(task -> "PENDING".equals(task.getStatus()) || "MANUAL_PENDING".equals(task.getStatus()))
                 .count();
@@ -193,7 +193,7 @@ public class DigitalTwinAdminServiceImpl implements DigitalTwinAdminService {
             summary = "估算仿真·充电高峰：预计 " + estimatedMinutes + " 分钟内缓解低电量";
             notes.add("低电量车辆 " + lowBattery + " 台");
         } else if ("EXCEPTION_STORM".equals(scenario)) {
-            int openExceptionCount = (int) dispatchAdminQueryService.getInterventionQueue().getOpenExceptions().stream()
+            int openExceptionCount = (int) dispatchAdminQueryService.listOpenExceptionItems(parkId).stream()
                     .filter(ex -> adminParkScopeService.matchesOrder(ex.getOrderId(), parkId))
                     .count();
             estimatedMinutes = Math.max(5, openExceptionCount * 6);

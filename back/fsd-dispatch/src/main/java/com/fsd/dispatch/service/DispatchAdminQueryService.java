@@ -3,6 +3,7 @@ package com.fsd.dispatch.service;
 import com.fsd.common.model.PageResponse;
 import com.fsd.dispatch.dto.DispatchTaskQueryRequest;
 import com.fsd.dispatch.vo.DispatchExceptionListItemResponse;
+import com.fsd.dispatch.vo.DispatchInterventionCountsResponse;
 import com.fsd.dispatch.vo.DispatchInterventionQueueResponse;
 import com.fsd.dispatch.vo.DispatchWorkbenchResponse;
 import com.fsd.dispatch.vo.DispatchSummaryResponse;
@@ -32,9 +33,18 @@ public interface DispatchAdminQueryService {
         return listExceptions();
     }
 
+    /** 按 ID 定位单条异常（P0-03：工作台/通知入口深链，不依赖当前列表页）。 */
+    DispatchExceptionListItemResponse getException(Long exceptionId, Long parkId);
+
     DispatchInterventionQueueResponse getInterventionQueue();
 
     DispatchInterventionQueueResponse getInterventionQueue(Long parkId);
+
+    /** 全量开放异常（按园区过滤、不截断），供数字孪生/异常页使用；工作台预览走 getInterventionQueue。 */
+    List<DispatchExceptionListItemResponse> listOpenExceptionItems(Long parkId);
+
+    /** 只读三个计数：SSE/工作台头部不装配任务预览与异常详情（P1-02）。 */
+    DispatchInterventionCountsResponse getInterventionCounts(Long parkId);
 
     DispatchSummaryResponse getSummary();
 

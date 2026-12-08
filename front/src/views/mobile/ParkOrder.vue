@@ -16,6 +16,48 @@
     </header>
 
     <main class="mobile-main">
+      <p v-if="trackingNotice" class="tracking-notice" role="status">{{ trackingNotice }}</p>
+      <section
+        v-if="pendingSubmission || submissionHistory.length"
+        class="submission-recovery"
+        aria-label="待确认的提交"
+      >
+        <template v-if="pendingSubmission">
+          <p>
+            <strong>上次提交结果未确认</strong>
+            （{{ formatSubmissionTime(pendingSubmission.savedAt) }}）。恢复时会复用原幂等键：
+            服务端已建单则返回原订单，不会重复占用车辆。
+          </p>
+          <div class="submission-actions">
+            <button
+              type="button"
+              class="primary"
+              :disabled="restoringKey !== null"
+              @click="restoreSubmission(pendingSubmission)"
+            >
+              {{ restoringKey ? '恢复中…' : '恢复提交' }}
+            </button>
+            <button type="button" :disabled="restoringKey !== null" @click="startNewSubmission">
+              开始新单
+            </button>
+          </div>
+        </template>
+        <details v-if="submissionHistory.length" class="submission-history">
+          <summary>历史未确认提交（{{ submissionHistory.length }}）</summary>
+          <ul>
+            <li v-for="entry in submissionHistory" :key="entry.key">
+              <span>{{ formatSubmissionTime(entry.savedAt) }} · 键 {{ entry.key.slice(0, 8) }}…</span>
+              <button
+                type="button"
+                :disabled="restoringKey !== null"
+                @click="restoreSubmission(entry)"
+              >
+                恢复核对
+              </button>
+            </li>
+          </ul>
+        </details>
+      </section>
       <QuickOrderPanel
         ref="quickOrderPanelRef"
         :stations="stations"
@@ -65,7 +107,7 @@
         :remaining-label="remainingDeliveryLabel"
         :last-updated-label="trackingLastUpdatedLabel"
         :connection-stale="trackingConnectionStale"
-        @select-order="trackedOrderId = $event"
+        @select-order="selectTrackedOrder"
         @order-again="scrollToQuickOrder"
       />
     </main>
@@ -77,7 +119,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import axios from 'axios'
 import { message } from 'ant-design-vue'
+import { readRuntimeConfigValue } from '@/config/runtime'
 import OrderTrackingPanel from '@/components/mobile/OrderTrackingPanel.vue'
 import QuickOrderPanel from '@/components/mobile/QuickOrderPanel.vue'
 import MobileTabBar from '@/components/mobile/MobileTabBar.vue'
@@ -100,7 +144,6 @@ import {
   filterMobileOrderStations,
   isAmapConfigured,
   isGeoDeliveryTrackRow,
-  MOBILE_SERVICE_FENCE_PREFIX,
   pilotMapCenter,
   serviceAreaShape,
   syncDefaultOrderStations,
@@ -117,6 +160,7 @@ import {
 } from '@/constants/orderEndpoints'
 import type { OrderRejection } from '@/constants/orderEndpoints'
 import { routeAnomalyWarning } from '@/maps/routeValidation'
+import { resolveMobileClientId } from '@/utils/mobileIdentity'
 import type {
   ParkGeofence,
   ParkLayout,
@@ -146,6 +190,8 @@ const activeOrderCount = ref(0)
 const parkLayout = ref<ParkLayout | null>(null)
 const parkGeofences = ref<ParkGeofence[]>([])
 const trackedOrderId = ref<number | null>(null)
+/** ORDER_NOT_FOUND / PARK_SCOPE_DENIED 这类"这一单已经问不到"的明确状态，需要常驻提示。 */
+const trackingNotice = ref('')
 const mobileApiKey = ref('')
 const geoMapAvailable = isAmapConfigured()
 const trackingPanelRef = ref<InstanceType<typeof OrderTrackingPanel> | null>(null)
@@ -158,6 +204,11 @@ const serviceFenceFlash = ref(false)
 let pollTimer: ReturnType<typeof setTimeout> | null = null
 let fenceFlashTimer: ReturnType<typeof setTimeout> | null = null
 let pollingStopped = false
+/** 轮询单飞：同一时刻只有一个追踪请求，避免"页面初始化"和"下单后刷新"各起一条定时器链。 */
+let pollInFlight = false
+let pendingTrackingRefresh = false
+/** 每次钉单/发起请求递增；迟到的旧响应按序号丢弃，防止 A 单结果覆盖刚切换的 B 单。 */
+let trackedRequestSeq = 0
 
 /**
  * 位置轮询基准间隔（§4 T2-e）。原值是散在表达式里的字面量 3000；改成 1500 ms 让追踪页的跳变
@@ -174,9 +225,149 @@ const FENCE_FLASH_MS = 900
 function resolveDefaultMobileApiKey() {
   return (
     sessionStorage.getItem('fsd_mobile_api_key')?.trim() ||
-    (import.meta.env.VITE_MOBILE_API_KEY as string | undefined)?.trim() ||
+    readRuntimeConfigValue('VITE_MOBILE_API_KEY') ||
     ''
   )
+}
+
+/** P1-01：结果未确认的下单请求本地留档，刷新后可按原幂等键恢复，而不是生成新键重下。 */
+interface PendingSubmission {
+  key: string
+  payload: ParkOrderCreateRequest
+  savedAt: string
+}
+
+const PENDING_SUBMISSION_KEY = 'fsd_mobile_pending_order_submission'
+const SUBMISSION_HISTORY_KEY = 'fsd_mobile_order_submission_history'
+const SUBMISSION_HISTORY_LIMIT = 5
+
+function normalizeStoredSubmission(value: unknown): PendingSubmission | null {
+  if (!value || typeof value !== 'object') return null
+  const candidate = value as Partial<PendingSubmission>
+  const payload = candidate.payload as ParkOrderCreateRequest | undefined
+  if (typeof candidate.key !== 'string' || !payload?.idempotencyKey) return null
+  return {
+    key: candidate.key,
+    payload,
+    savedAt: typeof candidate.savedAt === 'string' ? candidate.savedAt : new Date().toISOString(),
+  }
+}
+
+function loadPendingSubmission(): PendingSubmission | null {
+  try {
+    const raw = localStorage.getItem(PENDING_SUBMISSION_KEY)
+    return raw ? normalizeStoredSubmission(JSON.parse(raw)) : null
+  } catch {
+    return null
+  }
+}
+
+function loadSubmissionHistory(): PendingSubmission[] {
+  try {
+    const raw = localStorage.getItem(SUBMISSION_HISTORY_KEY)
+    const parsed: unknown = raw ? JSON.parse(raw) : []
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .map((item) => normalizeStoredSubmission(item))
+      .filter((item): item is PendingSubmission => item !== null)
+  } catch {
+    return []
+  }
+}
+
+const pendingSubmission = ref<PendingSubmission | null>(loadPendingSubmission())
+const submissionHistory = ref<PendingSubmission[]>(loadSubmissionHistory())
+const restoringKey = ref<string | null>(null)
+
+function persistSubmissions() {
+  try {
+    if (pendingSubmission.value) {
+      localStorage.setItem(PENDING_SUBMISSION_KEY, JSON.stringify(pendingSubmission.value))
+    } else {
+      localStorage.removeItem(PENDING_SUBMISSION_KEY)
+    }
+    if (submissionHistory.value.length > 0) {
+      localStorage.setItem(SUBMISSION_HISTORY_KEY, JSON.stringify(submissionHistory.value))
+    } else {
+      localStorage.removeItem(SUBMISSION_HISTORY_KEY)
+    }
+  } catch {
+    // 隐私模式/配额满时退化为仅本次会话可恢复，不能因此阻断下单。
+  }
+}
+
+function archiveSubmission(entry: PendingSubmission) {
+  if (submissionHistory.value.some((item) => item.key === entry.key)) return
+  submissionHistory.value = [entry, ...submissionHistory.value].slice(0, SUBMISSION_HISTORY_LIMIT)
+}
+
+function savePendingSubmission(payload: ParkOrderCreateRequest) {
+  // 上一笔未确认的提交不能被新提交覆盖：先转入历史，保证它仍可独立恢复核对。
+  if (pendingSubmission.value && pendingSubmission.value.key !== payload.idempotencyKey) {
+    archiveSubmission(pendingSubmission.value)
+  }
+  pendingSubmission.value = { key: payload.idempotencyKey, payload, savedAt: new Date().toISOString() }
+  persistSubmissions()
+}
+
+function removeSubmissionRecord(key: string) {
+  if (pendingSubmission.value?.key === key) pendingSubmission.value = null
+  submissionHistory.value = submissionHistory.value.filter((item) => item.key !== key)
+  persistSubmissions()
+}
+
+function formatSubmissionTime(iso: string) {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime())
+    ? iso
+    : date.toLocaleString('zh-CN', { hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+}
+
+/** 结果未知 = 请求没有拿到任何 HTTP 响应（断网/超时）。服务端拒绝属于"结果已知"。 */
+function isUnknownSubmissionError(error: unknown) {
+  return axios.isAxiosError(error) && !error.response
+}
+
+async function restoreSubmission(entry: PendingSubmission) {
+  if (restoringKey.value) return
+  restoringKey.value = entry.key
+  try {
+    const response = await createParkOrder(entry.payload, mobileApiKey.value)
+    removeSubmissionRecord(entry.key)
+    rejection.value = null
+    trackingNotice.value = ''
+    pinTrackedOrder(response.data.orderId)
+    message.success(
+      response.data.replayed
+        ? '已找回上次提交的原订单，不会重复占用车辆'
+        : '上次提交已确认建单，已开始追踪原订单',
+    )
+    form.idempotencyKey = createIdempotencyKey()
+    void refreshTrackingSnapshot()
+    await nextTick()
+    trackingPanelRef.value?.$el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  } catch (err: unknown) {
+    if (isUnknownSubmissionError(err)) {
+      message.error('仍未连接到服务端，提交结果继续保持待确认')
+      return
+    }
+    // 服务端明确拒绝：这笔提交不会建单，移出待确认列表并展示拒因。
+    removeSubmissionRecord(entry.key)
+    const described = describeOrderRejection(err)
+    rejection.value = described
+    message.warning(`上次提交已被服务端拒绝：${described.headline}`)
+  } finally {
+    restoringKey.value = null
+  }
+}
+
+function startNewSubmission() {
+  if (!pendingSubmission.value) return
+  archiveSubmission(pendingSubmission.value)
+  pendingSubmission.value = null
+  persistSubmissions()
+  form.idempotencyKey = createIdempotencyKey()
+  message.info('已开始新单；上次提交保留在「历史未确认提交」中，可恢复核对结果')
 }
 
 const form = reactive<Omit<ParkOrderCreateRequest, 'pickupStationId' | 'dropoffStationId'>>({
@@ -202,6 +393,9 @@ function createIdempotencyKey(): string {
   }
   return 'mob-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10)
 }
+
+/** P2-01：下单归属（浏览器持久 UUID），与「我的订单」共用同一个解析器。 */
+const mobileClientId = ref(resolveMobileClientId())
 
 const parkOptions = computed(() =>
   parks.value.map((park) => ({
@@ -310,15 +504,7 @@ const trackingLayerSummary = computed(() => ({
   facilityPoints: 0,
 }))
 
-const trackingGeoPolylines = computed(() => {
-  const focusVehicle = trackedVehicle.value ? [trackedVehicle.value] : []
-  return buildGeoPolylines(focusVehicle, trackedOrder.value ? [trackedOrder.value] : [], {
-    // 追踪页只显示被追这一单的 OD 连线（`focusOrderId` 在下面锁死），其余单的线不进这张图。
-    includeOrderLines: true,
-    focusVehicleId: trackedVehicle.value?.vehicleId ?? null,
-    focusOrderId: trackedOrder.value?.orderId ?? null,
-  })
-})
+const trackingGeoPolylines = computed(() => buildGeoPolylines(trackedVehicleList.value))
 
 /**
  * 路线异常提示的范围从"整园车队"收到"派给我这一单的这台车"（§16.3 的连带变化）：
@@ -327,15 +513,11 @@ const trackingGeoPolylines = computed(() => {
  */
 const routeAnomalyText = computed(() => routeAnomalyWarning(trackedVehicleList.value))
 
-/**
- * 移动端只画受理围栏 `PARK-ZONE-*`（§4 T2-b）：展示包络 `DEFAULT-BOUNDARY` 不参与受理，
- * 同屏两条边界会被读成"两条服务范围"。PC 工作台/大屏跟车仍按默认全量画，过滤只发生在这一处。
- */
 const trackingGeoPolygons = computed(() =>
-  buildGeofencePolygons(parkGeofences.value, {
-    fenceCodePrefix: MOBILE_SERVICE_FENCE_PREFIX,
-    flashOutline: serviceFenceFlash.value,
-  }),
+  buildGeofencePolygons(
+    parkGeofences.value.filter((fence) => fence.dispatchable === true || fence.fenceType === 'RESTRICTED'),
+    { flashOutline: serviceFenceFlash.value },
+  ),
 )
 
 const orderServiceAreas = computed(() =>
@@ -447,6 +629,36 @@ function applyDefaultStations() {
 }
 
 /**
+ * P2-01：从「我的订单」复用旧单取送点。优先复用真实坐标；坐标缺省时退回站点 ID，
+ * 由提交前的 `ensureValidOrderStations` 再校验一次可下单性。
+ */
+async function applyReuseEndpoints() {
+  const query = route.query
+  const reuseParkId = Number(query.reuseParkId)
+  if (reuseParkId > 0 && form.parkId !== reuseParkId) {
+    // 旧单可能属于另一个园区：先切园区并重取站点/布局，再回填取送点。
+    await handleParkIdUpdate(reuseParkId)
+  }
+  const pickupLng = Number(query.reusePickupLng)
+  const pickupLat = Number(query.reusePickupLat)
+  const dropoffLng = Number(query.reuseDropoffLng)
+  const dropoffLat = Number(query.reuseDropoffLat)
+  if ([pickupLng, pickupLat, dropoffLng, dropoffLat].every(Number.isFinite)) {
+    pickupEndpoint.value = { kind: 'coord', lng: pickupLng, lat: pickupLat }
+    dropoffEndpoint.value = { kind: 'coord', lng: dropoffLng, lat: dropoffLat }
+    return
+  }
+  const pickupStationId = Number(query.reusePickupStationId)
+  const dropoffStationId = Number(query.reuseDropoffStationId)
+  if (pickupStationId > 0) {
+    pickupEndpoint.value = { kind: 'station', stationId: pickupStationId }
+  }
+  if (dropoffStationId > 0) {
+    dropoffEndpoint.value = { kind: 'station', stationId: dropoffStationId }
+  }
+}
+
+/**
  * 一键填回默认取货点。⚠ 不再宣称"送货点也填好了"—— 设施 v2 之后没有可下单的送货服务点，
  * 送货端必须由用户在地图上点（或手输坐标），所以没填上时要**明说还缺什么**。
  */
@@ -533,46 +745,113 @@ async function handleParkIdUpdate(parkId: number) {
   await Promise.all([fetchStations(), fetchLayout(), fetchGeofences()])
 }
 
+/** 业务错误码在 `response.data.code`；网络错误看 axios 自己的 code（不能拿来当业务码用）。 */
+function errorCodeOf(error: unknown): string | null {
+  if (!error || typeof error !== 'object') return null
+  const candidate = error as { response?: { data?: { code?: string } } }
+  return candidate.response?.data?.code ?? null
+}
+
+/** 钉住要追踪的单：递增序号让在途的旧响应失效（A→B 快速切换时 A 的结果不能覆盖 B）。 */
+function pinTrackedOrder(orderId: number | null) {
+  trackedOrderId.value = orderId
+  trackedRequestSeq += 1
+}
+
+function selectTrackedOrder(orderId: number) {
+  if (trackedOrderId.value === orderId) return
+  trackingNotice.value = ''
+  trackingFailureCount.value = 0
+  pinTrackedOrder(orderId)
+  void refreshTrackingSnapshot()
+}
+
 /**
- * 一次追踪读：order + vehicle + 最近几单（§16.3）。失败时如果带着 orderId 去问的，
- * 就把钉住的单号放开 —— 服务端下一拍会自动改问"最新一条还在跑的"，
- * 免得一个已经消失的历史单把整页永久钉在错误态。
+ * 一次追踪读：order + vehicle + 最近几单（§16.3）。
+ *
+ * <p>网络失败时**保留**原单号与最后更新时间：断线只意味着这一拍没读到，恢复后继续问原单；
+ * 只有服务端明确回答 ORDER_NOT_FOUND / PARK_SCOPE_DENIED 才放开钉子并提示用户重新选择。
+ * 返回 false 表示这次响应已过期（用户已切换订单），调用方不得更新"最后更新时间"。
  */
-async function fetchTrack() {
-  try {
-    const response = await getParkTrack({
-      silent: true,
-      parkId: form.parkId,
-      orderId: trackedOrderId.value,
-      recentLimit: RECENT_ORDER_LIMIT,
-    })
-    const data = response.data
-    trackedOrder.value = data?.order ?? null
-    trackedVehicle.value = data?.vehicle ?? null
-    recentOrders.value = data?.recentOrders ?? []
-    activeOrderCount.value = data?.activeCount ?? 0
-    if (data?.order) trackedOrderId.value = data.order.orderId
-  } catch (error) {
-    if (trackedOrderId.value != null) trackedOrderId.value = null
-    throw error
+async function fetchTrack(): Promise<boolean> {
+  const requestedOrderId = trackedOrderId.value
+  const seq = ++trackedRequestSeq
+  const response = await getParkTrack({
+    silent: true,
+    parkId: form.parkId,
+    orderId: requestedOrderId,
+    recentLimit: RECENT_ORDER_LIMIT,
+  })
+  if (seq !== trackedRequestSeq || (requestedOrderId != null && trackedOrderId.value !== requestedOrderId)) {
+    return false
   }
+  const data = response.data
+  trackedOrder.value = data?.order ?? null
+  trackedVehicle.value = data?.vehicle ?? null
+  recentOrders.value = data?.recentOrders ?? []
+  activeOrderCount.value = data?.activeCount ?? 0
+  if (data?.order) {
+    trackedOrderId.value = data.order.orderId
+    trackingNotice.value = ''
+  }
+  return true
 }
 
 function scheduleTrackingRefresh() {
   if (pollingStopped) return
   const delay = Math.min(TRACKING_POLL_BASE_MS * 2 ** trackingFailureCount.value, 30000)
-  pollTimer = setTimeout(refreshTrackingSnapshot, delay)
+  if (pollTimer) clearTimeout(pollTimer)
+  pollTimer = setTimeout(() => {
+    pollTimer = null
+    void refreshTrackingSnapshot()
+  }, delay)
 }
 
 async function refreshTrackingSnapshot() {
+  if (pollingStopped) return
+  // 已有请求在飞：记一个"尽快补一拍"，不另起定时器。
+  if (pollInFlight) {
+    pendingTrackingRefresh = true
+    return
+  }
+  pollInFlight = true
+  if (pollTimer) {
+    clearTimeout(pollTimer)
+    pollTimer = null
+  }
+  const requestedOrderId = trackedOrderId.value
+  const seqAtStart = trackedRequestSeq
   try {
-    await fetchTrack()
-    trackingFailureCount.value = 0
-    lastTrackingUpdatedAt.value = new Date()
-  } catch {
+    const applied = await fetchTrack()
+    if (applied) {
+      trackingFailureCount.value = 0
+      lastTrackingUpdatedAt.value = new Date()
+    }
+  } catch (error) {
+    // 用户已经切换订单：这次失败属于上一单，不计数也不改提示。
+    if (seqAtStart !== trackedRequestSeq) return
     trackingFailureCount.value += 1
+    const code = errorCodeOf(error)
+    if (code === 'ORDER_NOT_FOUND' || code === 'PARK_SCOPE_DENIED') {
+      // 这一单确实问不到了：明确告诉用户重新选择，并放开钉子避免整页永久停在错误态。
+      pinTrackedOrder(null)
+      trackedOrder.value = null
+      trackedVehicle.value = null
+      trackingNotice.value = code === 'ORDER_NOT_FOUND'
+        ? '原订单不存在或已被删除，请重新选择要追踪的订单'
+        : '原订单不属于当前园区，请重新选择要追踪的订单'
+    } else if (requestedOrderId != null && trackedOrderId.value !== requestedOrderId) {
+      // 旧单的失败同样不能覆盖刚切换的订单提示。
+      trackingNotice.value = ''
+    }
   } finally {
-    scheduleTrackingRefresh()
+    pollInFlight = false
+    if (pendingTrackingRefresh) {
+      pendingTrackingRefresh = false
+      void refreshTrackingSnapshot()
+    } else {
+      scheduleTrackingRefresh()
+    }
   }
 }
 
@@ -600,6 +879,7 @@ function validateForm() {
 function buildOrderPayload(): ParkOrderCreateRequest {
   return {
     idempotencyKey: form.idempotencyKey,
+    clientId: mobileClientId.value,
     parkId: form.parkId,
     externalOrderNo: form.externalOrderNo?.trim() || undefined,
     ...endpointPayload('pickup', pickupEndpoint.value),
@@ -619,10 +899,14 @@ async function submitOrder() {
   if (!ensureValidOrderStations()) return
   submitting.value = true
   const payload = buildOrderPayload()
+  // 发请求前先留档：浏览器/网络在响应前中断时，刷新后还能按原键恢复这次提交。
+  savePendingSubmission(payload)
   try {
     const response = await createParkOrder(payload, mobileApiKey.value)
+    removeSubmissionRecord(payload.idempotencyKey)
     rejection.value = null
-    trackedOrderId.value = response.data.orderId
+    trackingNotice.value = ''
+    pinTrackedOrder(response.data.orderId)
     if (response.data.replayed) {
       message.success('检测到重复提交：已为您返回原订单，不会重复占用车辆')
     } else {
@@ -635,6 +919,13 @@ async function submitOrder() {
     await nextTick()
     trackingPanelRef.value?.$el.scrollIntoView({ behavior: 'smooth', block: 'start' })
   } catch (err: unknown) {
+    if (isUnknownSubmissionError(err)) {
+      // 响应没回来：键与请求体留在本地，刷新后由"恢复提交"用原键确认结果。
+      message.warning('网络中断，提交结果未确认；刷新页面后可恢复这次提交')
+    } else {
+      // 服务端已明确答复（成功或拒绝），这笔提交不再需要待确认记录。
+      removeSubmissionRecord(payload.idempotencyKey)
+    }
     // 拒单原因常驻显示（toast 会飘走）：范围外/吸附不到/连不通是三件不同的事，必须让用户看见是哪件。
     const described = describeOrderRejection(err)
     if (described.detail.includes('X-Mobile-Api-Key')) {
@@ -668,19 +959,18 @@ function scrollToQuickOrder() {
 
 onMounted(async () => {
   mobileApiKey.value = resolveDefaultMobileApiKey()
+  // 从订单页跳转时先确定目标单，首个追踪请求就带着它（否则首拍会先追服务端默认那一单）。
+  const queryOrderId = Number(route.query.orderId)
+  const hasQueryOrder = Number.isFinite(queryOrderId) && queryOrderId > 0
+  if (hasQueryOrder) pinTrackedOrder(queryOrderId)
   await fetchParks()
   await Promise.all([fetchStations(), fetchLayout(), fetchGeofences()])
+  await applyReuseEndpoints()
   await refreshTrackingSnapshot()
-  // 支持从订单页跳转时指定追踪订单
-  const queryOrderId = route.query.orderId
-  if (queryOrderId) {
-    const orderId = Number(queryOrderId)
-    if (orderId > 0) {
-      trackedOrderId.value = orderId
-      void nextTick(() =>
-        trackingPanelRef.value?.$el.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-      )
-    }
+  if (hasQueryOrder) {
+    void nextTick(() =>
+      trackingPanelRef.value?.$el.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    )
   }
 })
 
@@ -726,6 +1016,8 @@ onUnmounted(() => {
   --fsd-text-on-action: #071014;
 
   --fsd-success: #4a9a75;
+  --fsd-success-bg: rgba(74, 154, 117, 0.1);
+  --fsd-success-border: rgba(74, 154, 117, 0.3);
   --fsd-warning: #c29440;
   --fsd-error: #c45868;
   --fsd-info: #5f6c76;
@@ -773,7 +1065,7 @@ onUnmounted(() => {
   height: 42px;
   flex: 0 0 auto;
   border-radius: var(--fsd-radius-sm);
-  background: #e9eef0;
+  background: var(--fsd-bg-hover);
   color: var(--fsd-text-primary);
   font-size: 20px;
   font-weight: var(--fsd-font-semibold);
@@ -785,7 +1077,7 @@ onUnmounted(() => {
   gap: 4px;
   margin-bottom: 12px;
   padding: 4px 0;
-  color: #666;
+  color: var(--fsd-text-secondary);
   font-size: 12px;
   font-weight: 500;
   text-decoration: none;
@@ -840,8 +1132,8 @@ onUnmounted(() => {
 }
 
 .header-stats .service-open {
-  border-color: rgba(74, 154, 117, 0.3);
-  background: rgba(74, 154, 117, 0.1);
+  border-color: var(--fsd-success-border);
+  background: var(--fsd-success-bg);
   color: var(--fsd-success);
 }
 
@@ -852,6 +1144,81 @@ onUnmounted(() => {
   width: min(100%, var(--fsd-mobile-max-width));
   margin: 0 auto;
   padding: var(--fsd-space-4) var(--fsd-space-4) calc(96px + env(safe-area-inset-bottom, 0px));
+}
+
+.tracking-notice {
+  margin: 0;
+  padding: var(--fsd-space-2) var(--fsd-space-3);
+  border: 1px solid var(--fsd-warning);
+  border-radius: var(--fsd-radius-sm);
+  color: var(--fsd-warning);
+  background: var(--fsd-warning-bg);
+  font-size: var(--fsd-text-sm);
+}
+
+.submission-recovery {
+  display: grid;
+  gap: var(--fsd-space-2);
+  padding: var(--fsd-space-3);
+  border: 1px solid var(--fsd-warning);
+  border-radius: var(--fsd-radius-md);
+  background: var(--fsd-warning-bg);
+  font-size: var(--fsd-text-sm);
+
+  p {
+    margin: 0;
+    color: var(--fsd-text-secondary);
+    line-height: 1.5;
+  }
+
+  .submission-actions {
+    display: flex;
+    gap: var(--fsd-space-2);
+  }
+
+  button {
+    min-height: var(--fsd-touch-target-min);
+    padding: 6px 12px;
+    border: 1px solid var(--fsd-border);
+    border-radius: var(--fsd-radius-sm);
+    background: var(--fsd-bg-base);
+    color: var(--fsd-text-primary);
+    cursor: pointer;
+  }
+
+  button.primary {
+    border-color: transparent;
+    background: var(--fsd-action-primary);
+    color: var(--fsd-text-on-action);
+    font-weight: var(--fsd-font-semibold);
+  }
+
+  button:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+
+  .submission-history {
+    summary {
+      cursor: pointer;
+      color: var(--fsd-text-secondary);
+    }
+
+    ul {
+      display: grid;
+      gap: var(--fsd-space-1);
+      margin: var(--fsd-space-2) 0 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--fsd-space-2);
+    }
+  }
 }
 
 @media (max-width: 420px) {

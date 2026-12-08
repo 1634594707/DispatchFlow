@@ -1,9 +1,11 @@
 package com.fsd.dispatch.geo;
 
 import com.fsd.dispatch.geo.ParkGeoTransformService.GeoPoint;
+import com.fsd.dispatch.geo.local.DbRoadGraphRouteService;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
@@ -19,6 +21,7 @@ public class ChainedRoadRouteService implements RoadRouteService {
     private final RoadRouteCollisionValidator collisionValidator;
     /** W2-b：路线门禁。setter 注入 ⇒ 不接它时本类的行为逐字不变。 */
     private RoadRouteGate routeGate;
+    private DbRoadGraphRouteService dbRoadGraph;
 
     public ChainedRoadRouteService(@Qualifier("amap") RoadRouteService amapService,
                                    @Qualifier("localGraph") RoadRouteService localGraphService,
@@ -31,6 +34,11 @@ public class ChainedRoadRouteService implements RoadRouteService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setRouteGate(RoadRouteGate routeGate) {
         this.routeGate = routeGate;
+    }
+
+    @Autowired
+    public void setDbRoadGraph(DbRoadGraphRouteService dbRoadGraph) {
+        this.dbRoadGraph = dbRoadGraph;
     }
 
     /**
@@ -79,8 +87,15 @@ public class ChainedRoadRouteService implements RoadRouteService {
         if (localGraphService.isAvailable()) {
             RoadRouteResult result = collisionValidator.applyValidation(
                     localGraphService.planDrivingRoute(origin, destination));
-            if (result.fromLocalGraph() && result.polyline().size() >= 4 && !result.invalid()) {
+            if (result.fromLocalGraph() && result.polyline().size() >= 3 && !result.invalid()) {
                 return gated(result, "localGraph");
+            }
+            if ((result.crossesBuilding() || result.crossesRiver()) && dbRoadGraph != null && dbRoadGraph.isEnabled()) {
+                RoadRouteResult detour = collisionValidator.applyValidation(
+                        dbRoadGraph.plan(origin, destination, collisionValidator.blockedRoadEdge()));
+                if (detour != null && detour.polyline().size() >= 3 && !detour.invalid()) {
+                    return gated(detour, "localGraphDetour");
+                }
             }
             log.debug("Local graph returned {} vertices (invalid={}), no straight-line fallback",
                     result.polyline().size(), result.invalid());

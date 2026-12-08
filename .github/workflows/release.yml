@@ -44,21 +44,26 @@ jobs:
         run: |
           VERSION="${{ github.event.release.tag_name }}"
           OUT="dist/release/${VERSION}"
-          mkdir -p "${OUT}/backend" "${OUT}/frontend" "${OUT}/sql/migrations" "${OUT}/deploy"
+          mkdir -p "${OUT}/backend" "${OUT}/frontend" "${OUT}/sql/baseline" "${OUT}/sql/migrations" "${OUT}/data-packs"
           cp back/fsd-bootstrap/target/fsd-bootstrap-0.1.0-SNAPSHOT.jar "${OUT}/backend/fsd-core-server.jar"
           cp -r front/dist/. "${OUT}/frontend/"
+          cp -r back/sql/baseline/. "${OUT}/sql/baseline/"
           cp back/sql/migrations/*.sql "${OUT}/sql/migrations/"
-          cp back/docker-compose.yml "${OUT}/deploy/docker-compose.yml"
-          cp back/Dockerfile .env.example "${OUT}/deploy/"
+          cp -r deploy/data-packs/. "${OUT}/data-packs/"
+          cp deploy/release/docker-compose.release.yml "${OUT}/docker-compose.yml"
+          cp deploy/release/.env.release.example "${OUT}/.env.example"
+          cp front/nginx.conf "${OUT}/nginx.conf"
           cp -r docs "${OUT}/docs"
           cp "docs/releases/${VERSION}.md" "${OUT}/RELEASE_NOTES.md" 2>/dev/null || true
           cat > "${OUT}/PACKAGE_README.txt" <<EOF
           DispatchFlow ${VERSION}
           - backend/fsd-core-server.jar
           - frontend/ (static)
-          - sql/migrations/
-          - deploy/
-          See docs/ (部署整改任务路线图 与 已完成工作记录) 与仓库根 README 的「生产部署」段
+          - sql/baseline/ (empty-database schema baseline + VERSION)
+          - sql/migrations/ (historical upgrade chain)
+          - data-packs/ (base + park-default; load-all.sh / apply-pack.sh)
+          - docker-compose.yml + nginx.conf + .env.example (prebuilt JAR entry)
+          See docs/ 与仓库根 README 的「生产部署」段
           EOF
           cd dist/release
           zip -r "DispatchFlow-${VERSION}-bundle.zip" "${VERSION}"

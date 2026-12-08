@@ -38,7 +38,7 @@
               <a-switch
                 :checked="pushEnabled"
                 :disabled="!pushSupported"
-                @change="togglePushNotification"
+                @change="(v) => togglePushNotification(Boolean(v))"
               />
               <span class="notification-status">
                 <template v-if="!pushSupported">浏览器不支持推送功能</template>

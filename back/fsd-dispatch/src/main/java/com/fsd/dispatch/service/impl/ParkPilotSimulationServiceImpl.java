@@ -3,6 +3,7 @@ package com.fsd.dispatch.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fsd.common.enums.DispatchTaskStatus;
+import com.fsd.common.enums.StationType;
 import com.fsd.common.enums.VehicleDispatchStatus;
 import com.fsd.common.enums.VehicleLinkMode;
 import com.fsd.common.enums.VehicleOnlineStatus;
@@ -21,6 +22,7 @@ import com.fsd.dispatch.service.DispatchAutomationRuleService;
 import com.fsd.dispatch.service.DispatchStrategyRuntimeService;
 import com.fsd.dispatch.fleet.simulation.SimulationMotionState;
 import com.fsd.dispatch.fleet.simulation.SimulationMotionStore;
+import com.fsd.dispatch.infra.DistributedJobLock;
 import com.fsd.dispatch.mapper.DispatchTaskMapper;
 import com.fsd.dispatch.service.ParkingFacilityService;
 import com.fsd.dispatch.fleet.model.FleetRuntime;
@@ -48,6 +50,7 @@ import com.fsd.vehicle.service.VehicleReportService;
 import com.fsd.vehicle.service.VehicleService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -59,9 +62,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @Service
@@ -79,6 +82,12 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
             DispatchTaskStatus.EXECUTING.name());
     /** 画布像素意义上的"已经到位"容差（1 px ≈ 2 m），只用于避免到位后每 tick 重规划零长度路线。 */
     private static final java.math.BigDecimal POSITION_EPS = new java.math.BigDecimal("2");
+    /** 多实例作业锁名：同一时刻只允许一个实例推进仿真 tick。 */
+    static final String TICK_JOB_LOCK = "park-simulation-tick";
+    /** 多实例作业锁名：车队初始化（PARK-AV-* 插入）只允许一个实例执行。 */
+    static final String FLEET_INIT_JOB_LOCK = "park-simulation-fleet-init";
+    private static final double DELIVERY_ROUTE_ENDPOINT_TOLERANCE_METERS = 45D;
+    private static final double DELIVERY_ARRIVAL_TOLERANCE_METERS = 0.5D;
 
     private final ParkPilotProperties parkPilotProperties;
     private final FleetEnergyProperties fleetEnergyProperties;
@@ -104,6 +113,16 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
     private final ParkGeoTransformService parkGeoTransformService;
     private final StationRoadSnapService stationRoadSnapService;
     private final com.fsd.dispatch.service.EnergyForecastService energyForecastService;
+    /** P2-02：多实例下仿真 tick / 车队初始化的实例归属。 */
+    private final DistributedJobLock jobLock;
+    /**
+     * 本实例是否是当前仿真 tick 的持有者。
+     *
+     * <p>{@code buildSnapshots} 是 HTTP 读路径，却会 publishTelemetry（把本地运动状态写回 Redis/库）。
+     * 多实例下非持有者的本地状态已经陈旧，再回写就会覆盖持有者的真实位移 ——
+     * 只有当前 tick 持有者允许从读路径回写。
+     */
+    private volatile boolean simulationOwner;
     private boolean dispatchDemandActive;
 
     private List<ParkPointResponse> parkChargingSpots;
@@ -131,7 +150,8 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
                                           RoadRouteService roadRouteService,
                                           ParkGeoTransformService parkGeoTransformService,
                                           StationRoadSnapService stationRoadSnapService,
-                                          com.fsd.dispatch.service.EnergyForecastService energyForecastService) {
+                                          com.fsd.dispatch.service.EnergyForecastService energyForecastService,
+                                          DistributedJobLock jobLock) {
         this.parkPilotProperties = parkPilotProperties;
         this.fleetEnergyProperties = fleetEnergyProperties;
         this.fleetChargePolicy = fleetChargePolicy;
@@ -156,17 +176,28 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         this.parkGeoTransformService = parkGeoTransformService;
         this.stationRoadSnapService = stationRoadSnapService;
         this.energyForecastService = energyForecastService;
+        this.jobLock = jobLock;
     }
 
     @Override
-    @Transactional
     public void initializeVehiclesIfNeeded() {
         if (!parkPilotProperties.isEnabled() || !parkPilotProperties.getSimulation().isEnabled()) {
             return;
         }
-        ensurePilotFleet(
-                PilotFleetSupport.GEO_VEHICLE_PREFIX,
-                parkPilotProperties.getSimulation().getGeoVehicleCount());
+        // 读路径（/park/vehicles 首次加载）和 tick 都会走到这里：用独立锁串行化车队插入，
+        // 避免两个实例同时对 PARK-AV-01 做"先查后插"。
+        String token = jobLock.tryAcquire(FLEET_INIT_JOB_LOCK,
+                Duration.ofSeconds(Math.max(1, parkPilotProperties.getSimulation().getFleetInitLockTtlSeconds())));
+        if (token == null) {
+            return;
+        }
+        try {
+            ensurePilotFleet(
+                    PilotFleetSupport.GEO_VEHICLE_PREFIX,
+                    parkPilotProperties.getSimulation().getGeoVehicleCount());
+        } finally {
+            jobLock.release(FLEET_INIT_JOB_LOCK, token);
+        }
     }
 
     private void ensurePilotFleet(String prefix, int targetCount) {
@@ -188,7 +219,13 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
             vehicle.setLastReportTime(LocalDateTime.now());
             vehicle.setRemark("park-pilot-geo");
             vehicle.setDeleted(0);
-            vehicleMapper.insert(vehicle);
+            try {
+                vehicleMapper.insert(vehicle);
+            } catch (DuplicateKeyException ex) {
+                // 兜底：滚动升级/外部初始化可能已经插入同编码车辆。跳过即可，下一轮计数会自动对齐。
+                log.info("Simulation fleet already contains {}, skip insert", vehicle.getVehicleCode());
+                continue;
+            }
             simulationMotionStore.put(vehicle.getId(), createIdleState(vehicle, i));
             simulationFleetAdapter.publishTelemetry(vehicle, simulationMotionStore.get(vehicle.getId()));
         }
@@ -200,7 +237,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
                 .sorted(Comparator.comparing(VehicleEntity::getVehicleCode))
                 .map(vehicle -> {
                     SimulationMotionState motion = simulationMotionStore.get(vehicle.getId());
-                    if (motion != null) {
+                    if (motion != null && simulationOwner) {
                         simulationFleetAdapter.publishTelemetry(vehicle, motion);
                     }
                     return fleetSnapshotAssembler.assemble(vehicle,
@@ -224,21 +261,34 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         if (!parkPilotProperties.isEnabled() || !parkPilotProperties.getSimulation().isEnabled()) {
             return;
         }
-        initializeVehiclesIfNeeded();
-        dispatchDemandActive = hasDispatchDemand();
-        for (VehicleEntity vehicle : listPilotVehicles()) {
-            try {
-                tickVehicle(vehicle);
-            } catch (RuntimeException e) {
-                // 一台坏车不许带走整园：但要说是谁，否则这条只剩下每秒一次的匿名堆栈
-                log.warn("Simulation tick skipped vehicle {} (taskId={}): {}",
-                        vehicle.getVehicleCode(), vehicle.getCurrentTaskId(), e.getMessage());
-            }
+        // P2-02：仿真是"实例内运动状态 + 写库"的单一所有者作业。多实例下必须抢到租约才推进，
+        // 否则两个 tick 会各持一份 SimulationMotionStore，互相覆盖同一辆车的位移与阶段。
+        String tickToken = jobLock.tryAcquire(TICK_JOB_LOCK,
+                Duration.ofSeconds(Math.max(1, parkPilotProperties.getSimulation().getTickLockTtlSeconds())));
+        if (tickToken == null) {
+            simulationOwner = false;
+            return;
         }
-        if (dispatchDemandActive
-                && hasGeoDispatchDemand()
-                && !fleetHasAssignableVehicle(PilotFleetSupport.GEO_VEHICLE_PREFIX)) {
-            recoverFleetUnderDispatchPressure(PilotFleetSupport.GEO_VEHICLE_PREFIX);
+        simulationOwner = true;
+        try {
+            initializeVehiclesIfNeeded();
+            dispatchDemandActive = hasDispatchDemand();
+            for (VehicleEntity vehicle : listPilotVehicles()) {
+                try {
+                    tickVehicle(vehicle);
+                } catch (RuntimeException e) {
+                    // 一台坏车不许带走整园：但要说是谁，否则这条只剩下每秒一次的匿名堆栈
+                    log.warn("Simulation tick skipped vehicle {} (taskId={}): {}",
+                            vehicle.getVehicleCode(), vehicle.getCurrentTaskId(), e.getMessage());
+                }
+            }
+            if (dispatchDemandActive
+                    && hasGeoDispatchDemand()
+                    && !fleetHasAssignableVehicle(PilotFleetSupport.GEO_VEHICLE_PREFIX)) {
+                recoverFleetUnderDispatchPressure(PilotFleetSupport.GEO_VEHICLE_PREFIX);
+            }
+        } finally {
+            jobLock.release(TICK_JOB_LOCK, tickToken);
         }
     }
 
@@ -302,21 +352,10 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         switch (state.stage) {
             case "TO_PICKUP" -> {
                 if (isToPickupTimedOut(state)) {
-                    submitVehicleReport(vehicle, "TASK_FAILED", "TO_PICKUP stage timed out");
-                    VehicleEntity latest = vehicleMapper.selectById(vehicle.getId());
-                    vehicle.setDispatchStatus(latest.getDispatchStatus());
-                    vehicle.setCurrentTaskId(latest.getCurrentTaskId());
-                    vehicle.setCurrentOrderId(latest.getCurrentOrderId());
-                    state.taskId = null;
-                    state.orderId = null;
-                    state.stage = "EMERGENCY_PARKING";
-                    state.stageStartedAt = LocalDateTime.now();
-                    state.route = List.of();
-                    state.routeIndex = 0;
+                    failDelivery(vehicle, state, "前往取货点超时");
                     break;
                 }
-                moveVehicleAlongRoute(vehicle, state);
-                if (state.routeIndex >= state.route.size()) {
+                if (advanceDeliveryLeg(vehicle, state)) {
                     submitVehicleReport(vehicle, "START_EXECUTE", "Arrived at pickup station");
                     state.stage = "LOADING";
                     state.stageStartedAt = LocalDateTime.now();
@@ -331,8 +370,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
                 }
             }
             case "TO_DROPOFF" -> {
-                moveVehicleAlongRoute(vehicle, state);
-                if (state.routeIndex >= state.route.size()) {
+                if (advanceDeliveryLeg(vehicle, state)) {
                     state.stage = "UNLOADING";
                     state.stageStartedAt = LocalDateTime.now();
                     state.holdUntil = LocalDateTime.now().plusSeconds(3);
@@ -360,6 +398,40 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         vehicle.setLastReportTime(LocalDateTime.now());
         vehicleMapper.updateById(vehicle);
         recordPoint(state, vehicle);
+    }
+
+    private boolean advanceDeliveryLeg(VehicleEntity vehicle, SimulationMotionState state) {
+        if (!PilotFleetSupport.isGeoPilotVehicle(vehicle)) {
+            moveVehicleAlongRoute(vehicle, state);
+            return state.routeIndex >= state.route.size();
+        }
+        if (state.routeInvalid) {
+            failDelivery(vehicle, state, "无法规划到 " + state.targetCode + " 的可执行道路路线");
+            return false;
+        }
+        if (state.geoFollower == null) {
+            return state.routeIndex == 1;
+        }
+        advanceGeoAlongRoute(state);
+        syncParkCoordsFromGeo(vehicle, state);
+        return state.geoFollower.isComplete();
+    }
+
+    private void failDelivery(VehicleEntity vehicle, SimulationMotionState state, String message) {
+        submitVehicleReport(vehicle, "TASK_FAILED", message);
+        VehicleEntity latest = vehicleMapper.selectById(vehicle.getId());
+        vehicle.setDispatchStatus(latest.getDispatchStatus());
+        vehicle.setCurrentTaskId(latest.getCurrentTaskId());
+        vehicle.setCurrentOrderId(latest.getCurrentOrderId());
+        state.taskId = null;
+        state.orderId = null;
+        state.stage = "EMERGENCY_PARKING";
+        state.stageStartedAt = LocalDateTime.now();
+        state.nextDeliveryStation = null;
+        state.route = List.of();
+        state.routeIndex = 0;
+        state.geoFollower = null;
+        state.plannedGeoPolyline = List.of();
     }
 
     private boolean isToPickupTimedOut(SimulationMotionState state) {
@@ -508,30 +580,18 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         OrderEntity order = orderStateService.getOrder(vehicle.getCurrentOrderId());
         ParkStationResponse pickup = getStation(order.getPickupPointId());
         ParkStationResponse dropoff = getStation(order.getDropoffPointId());
-        state.stage = "TO_PICKUP";
+        DispatchTaskEntity task = vehicle.getCurrentTaskId() == null
+                ? null : dispatchTaskMapper.selectById(vehicle.getCurrentTaskId());
+        // P2-02 接管恢复：EXECUTING 表示车辆已在上车点完成装货（START_EXECUTE 之后），
+        // 新持有者不能再从 TO_PICKUP 重跑，否则同一单会被重复取货并卡在取货段。
+        boolean pickedUp = task != null && DispatchTaskStatus.EXECUTING.name().equals(task.getStatus());
+        ParkStationResponse activeTarget = pickedUp ? dropoff : pickup;
+        state.stage = pickedUp ? "TO_DROPOFF" : "TO_PICKUP";
         state.stageStartedAt = LocalDateTime.now();
         state.taskId = vehicle.getCurrentTaskId();
         state.orderId = vehicle.getCurrentOrderId();
-        state.targetX = pickup.getX();
-        state.targetY = pickup.getY();
-        state.targetCode = pickup.getStationCode();
-        state.targetType = "PICKUP";
-        state.nextTargetX = dropoff.getX();
-        state.nextTargetY = dropoff.getY();
-        state.nextTargetCode = dropoff.getStationCode();
-        state.nextTargetType = "DROPOFF";
-        state.route = planRoute(vehicle.getId(),
-                vehicle.getCurrentLongitude(), vehicle.getCurrentLatitude(),
-                pickup.getX(), pickup.getY());
-        state.routeIndex = 1;
-        if (PilotFleetSupport.isGeoPilotVehicle(vehicle)) {
-            beginGeoRoute(vehicle, state, resolveGeo(vehicle), resolveStationGeo(pickup));
-        } else {
-            state.geoFollower = null;
-            state.plannedGeoPolyline = List.of();
-            state.routeSource = null;
-            state.routeInvalid = false;
-        }
+        state.nextDeliveryStation = pickedUp ? null : dropoff;
+        setDeliveryTarget(vehicle, state, activeTarget, pickedUp ? "DROPOFF" : "PICKUP");
         state.holdUntil = null;
         state.offlineUntil = null;
         state.busyMoveTicks = 0;
@@ -540,15 +600,22 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
     }
 
     private void rotateDropoffTarget(SimulationMotionState state, VehicleEntity vehicle) {
-        state.targetX = state.nextTargetX;
-        state.targetY = state.nextTargetY;
-        state.targetCode = state.nextTargetCode;
-        state.targetType = state.nextTargetType;
-        state.route = planRoute(vehicle.getId(), state.lastX, state.lastY, state.targetX, state.targetY);
-        state.routeIndex = 1;
+        setDeliveryTarget(vehicle, state, state.nextDeliveryStation, "DROPOFF");
+        state.nextDeliveryStation = null;
+    }
+
+    private void setDeliveryTarget(VehicleEntity vehicle, SimulationMotionState state,
+                                   ParkStationResponse station, String targetType) {
+        state.targetX = station.getX();
+        state.targetY = station.getY();
+        state.targetCode = station.getStationCode();
+        state.targetType = targetType;
         if (PilotFleetSupport.isGeoPilotVehicle(vehicle)) {
-            beginGeoRouteForTarget(state, state.lastX, state.lastY, state.targetX, state.targetY);
+            planDeliveryLeg(vehicle, state, deliveryEndpoint(station));
         } else {
+            state.route = planRoute(vehicle.getId(), vehicle.getCurrentLongitude(), vehicle.getCurrentLatitude(),
+                    state.targetX, state.targetY);
+            state.routeIndex = 1;
             state.geoFollower = null;
             state.plannedGeoPolyline = List.of();
             state.routeSource = null;
@@ -1131,6 +1198,11 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
     }
 
     private double geoMetersPerTick() {
+        ParkPilotProperties.SimulationConfig sim = parkPilotProperties.getSimulation();
+        if (sim.getVehicleSpeedKmh() > 0D) {
+            double tickSeconds = Math.max(100L, sim.getTickIntervalMs()) / 1000D;
+            return sim.getVehicleSpeedKmh() / 3.6D * tickSeconds;
+        }
         int mapWidth = parkPilotProperties.getWidth() == null ? 1200 : parkPilotProperties.getWidth();
         double widthMeters = parkPilotProperties.getGeo().getParkWidthMeters() == null
                 ? 960D : parkPilotProperties.getGeo().getParkWidthMeters().doubleValue();
@@ -1146,14 +1218,51 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
                 .orElse(null));
     }
 
-    private GeoPoint resolveStationGeo(ParkStationResponse station) {
-        GeoPoint raw;
-        if (station.getCoordLng() != null && station.getCoordLat() != null) {
-            raw = new GeoPoint(station.getCoordLng(), station.getCoordLat());
-        } else {
-            raw = parkGeoTransformService.toGcj02(station.getX(), station.getY()).orElse(null);
+    private GeoPoint deliveryEndpoint(ParkStationResponse station) {
+        // 坐标单的示意坐标来自受理时选定的路网节点，原始经纬度保留给下单和追踪展示。
+        if (!StationType.GEO_POINT.name().equals(station.getStationType())
+                && station.getCoordLng() != null && station.getCoordLat() != null) {
+            return new GeoPoint(station.getCoordLng(), station.getCoordLat());
         }
-        return snapGeo(raw);
+        return parkGeoTransformService.toGcj02(station.getX(), station.getY()).orElse(null);
+    }
+
+    private void planDeliveryLeg(VehicleEntity vehicle, SimulationMotionState state, GeoPoint to) {
+        state.route = List.of();
+        state.routeIndex = 0;
+        state.geoFollower = null;
+        state.plannedGeoPolyline = List.of();
+        state.routeSource = null;
+        state.routeInvalid = false;
+        GeoPoint from = state.geoLongitude != null && state.geoLatitude != null
+                ? new GeoPoint(state.geoLongitude, state.geoLatitude)
+                : parkGeoTransformService.toGcj02(vehicle.getCurrentLongitude(), vehicle.getCurrentLatitude())
+                        .orElse(null);
+        if (from == null || to == null) {
+            state.routeInvalid = true;
+            return;
+        }
+        if (GeoPolygonUtils.haversineMeters(from, to) <= DELIVERY_ARRIVAL_TOLERANCE_METERS) {
+            state.routeIndex = 1;
+            return;
+        }
+        RoadRouteResult route = roadRouteService.planDrivingRoute(from, to);
+        state.routeSource = route.source().name();
+        List<GeoPoint> path = route.polyline();
+        if (route.invalid() || route.isForbiddenFallback() || path.size() < 2
+                || GeoPolygonUtils.haversineMeters(from, path.getFirst()) > DELIVERY_ROUTE_ENDPOINT_TOLERANCE_METERS
+                || GeoPolygonUtils.haversineMeters(to, path.getLast()) > DELIVERY_ROUTE_ENDPOINT_TOLERANCE_METERS) {
+            state.routeInvalid = true;
+            return;
+        }
+        RoadRouteFollower follower = RoadRouteFollower.fromPolyline(path);
+        if (follower.isEmpty()) {
+            state.routeInvalid = true;
+            return;
+        }
+        state.geoFollower = follower;
+        state.plannedGeoPolyline = path;
+        state.geoTraveledAtLastDrain = 0D;
     }
 
     private GeoPoint snapGeo(GeoPoint point) {
@@ -1165,6 +1274,15 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
 
     private SimulationMotionState createIdleState(VehicleEntity vehicle, int index) {
         SimulationMotionState state = new SimulationMotionState();
+        if (hasActiveAssignment(vehicle)) {
+            parkGeoTransformService.toGcj02(vehicle.getCurrentLongitude(), vehicle.getCurrentLatitude())
+                    .ifPresent(point -> {
+                        state.geoLongitude = point.longitude();
+                        state.geoLatitude = point.latitude();
+                    });
+            recordPoint(state, vehicle);
+            return state;
+        }
         state.standbyPoint = getGeoStandbySpot(vehicle, index);
         state.chargingPoint = getChargingSpot(vehicle, index);
         state.stage = "STANDBY";

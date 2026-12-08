@@ -200,7 +200,8 @@ export function usePWAInstall(): PWAInstallState {
     window.addEventListener('beforeinstallprompt', handleBeforeInstall)
     window.addEventListener('appinstalled', onAppInstalled)
 
-    if ('serviceWorker' in navigator) {
+    // 开发模式下 /sw.js 不存在（会回落成 index.html → MIME 报错），dev SW 由 vite-plugin-pwa 自行注册
+    if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       try {
         const registration = await navigator.serviceWorker.register('/sw.js')
         onSWUpdate(registration)

@@ -121,11 +121,11 @@ function draw() {
 
   for (const point of props.points) {
     ctx.beginPath()
-    ctx.fillStyle = dragging?.code === point.code ? '#FFC04D' : (point.color || '#22C7E6')
+    ctx.fillStyle = dragging?.code === point.code ? '#E3B65B' : (point.color || '#56B9C8')
     ctx.arc(tx(point.x), ty(point.y), 6, 0, Math.PI * 2)
     ctx.fill()
     if (point.label) {
-      ctx.fillStyle = '#9BA8B8'
+      ctx.fillStyle = '#A3ADBA'
       ctx.font = '11px sans-serif'
       ctx.fillText(point.label, tx(point.x) + 8, ty(point.y) + 4)
     }

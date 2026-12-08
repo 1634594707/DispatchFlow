@@ -201,6 +201,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import type { MenuInfo } from 'ant-design-vue/es/menu/src/interface'
 import { useRouter } from 'vue-router'
 import PageContainer from '@/components/common/PageContainer.vue'
 import TrendBarChart from '@/components/analytics/TrendBarChart.vue'
@@ -439,7 +440,8 @@ async function exportPdf() {
   )
 }
 
-async function handleExport({ key }: { key: string }) {
+async function handleExport(info: MenuInfo) {
+  const key = String(info.key)
   await downloadAnalyticsFile(getAnalyticsExportUrl(key, period.value, parkScope.selectedParkId))
 }
 

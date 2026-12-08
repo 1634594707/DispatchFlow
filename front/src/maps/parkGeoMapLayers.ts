@@ -1,6 +1,5 @@
 import type {
   ParkGeofence,
-  ParkOrderSnapshot,
   ParkPoint,
   ParkStation,
   ParkVehicleSnapshot,
@@ -123,18 +122,18 @@ export function stationGeoPosition(station: ParkStation): [number, number] | nul
 }
 
 export function markerColor(vehicle: ParkVehicleSnapshot): string {
-  if (vehicle.onlineStatus === 'OFFLINE') return '#FF5C7C'
-  if (vehicle.charging) return '#FFC04D'
-  if (vehicle.lowBattery) return '#FF5C7C'
-  if (vehicle.dispatchStatus === 'BUSY') return '#22C7E6'
-  return '#2DE08A'
+  if (vehicle.onlineStatus === 'OFFLINE') return '#EB7474'
+  if (vehicle.charging) return '#E3B65B'
+  if (vehicle.lowBattery) return '#EB7474'
+  if (vehicle.dispatchStatus === 'BUSY') return '#56B9C8'
+  return '#67C587'
 }
 
 export function orderColor(stage: string): string {
-  if (stage === 'COMPLETED') return '#2DE08A'
-  if (stage === 'FAILED' || stage === 'MANUAL_PENDING') return '#FF5C7C'
-  if (stage === 'LOADING' || stage === 'UNLOADING' || stage === 'CHARGING') return '#FFC04D'
-  return '#22C7E6'
+  if (stage === 'COMPLETED') return '#67C587'
+  if (stage === 'FAILED' || stage === 'MANUAL_PENDING') return '#EB7474'
+  if (stage === 'LOADING' || stage === 'UNLOADING' || stage === 'CHARGING') return '#E3B65B'
+  return '#56B9C8'
 }
 
 export function shortVehicleCode(code: string): string {
@@ -263,21 +262,11 @@ function slotIconUrl(spot: ParkPoint): string {
 
 export function buildGeoPolylines(
   vehicles: ParkVehicleSnapshot[],
-  orders: ParkOrderSnapshot[] = [],
-  options?: {
-    includeOrderLines?: boolean
-    focusVehicleId?: number | null
-    focusOrderId?: number | null
-  },
+  options?: { includeTrails?: boolean; focusVehicleId?: number | null },
 ): GeoMapPolyline[] {
   const lines: GeoMapPolyline[] = []
-  const focusVehicleId = options?.focusVehicleId
-  const focusOrderId = options?.focusOrderId
-  const includeOrderLines = options?.includeOrderLines ?? true
-
   vehicles.forEach((vehicle) => {
-    const isFocused = focusVehicleId == null || focusVehicleId === vehicle.vehicleId
-    if (!isFocused) return
+    if (options?.focusVehicleId != null && options.focusVehicleId !== vehicle.vehicleId) return
 
     if (shouldDrawPlannedRoute(vehicle) && vehicle.plannedRouteGeo) {
       lines.push({
@@ -285,13 +274,14 @@ export function buildGeoPolylines(
         path: vehicle.plannedRouteGeo.map(
           (p) => [Number(p.longitude ?? p.x), Number(p.latitude ?? p.y)] as [number, number],
         ),
-        strokeColor: '#22C7E6',
+        strokeColor: '#56B9C8',
         strokeWeight: 5,
         strokeOpacity: 0.55,
         zIndex: 40,
       })
     }
     if (
+      options?.includeTrails !== false &&
       vehicle.geoTrajectory &&
       vehicle.geoTrajectory.length >= 2 &&
       !vehicle.routeInvalid &&
@@ -310,28 +300,6 @@ export function buildGeoPolylines(
       })
     }
   })
-
-  if (includeOrderLines) {
-    orders.forEach((order) => {
-      if (focusOrderId != null && focusOrderId !== order.orderId) return
-      const pickup = order.pickupStation
-      const dropoff = order.dropoffStation
-      if (pickup?.coordLng != null && dropoff?.coordLng != null) {
-        lines.push({
-          id: `order-${order.orderId}`,
-          path: [
-            [Number(pickup.coordLng), Number(pickup.coordLat)],
-            [Number(dropoff.coordLng), Number(dropoff.coordLat)],
-          ],
-          strokeColor: orderColor(order.runtimeStage),
-          strokeWeight: 2,
-          strokeOpacity: 0.35,
-          lineDash: [4, 10],
-          zIndex: 30,
-        })
-      }
-    })
-  }
 
   return lines
 }
@@ -363,20 +331,13 @@ export interface ServiceAreaShape {
   excluded: [number, number][][]
 }
 
-/**
- * 从围栏表算"能在哪儿下单"。
- *
- * 判据只认 `dispatchable === true` —— 那是后端 `OrderEndpointResolver.assertInsideServiceArea`
- * 用的同一个字段。这里若改成"按前缀筛"或"排除 RESTRICTED"，就是自造第二套口径，
- * 表现是"地图上亮着、点下去被后端拒"或反过来；两套几何一旦分叉，用户看到的永远是界面的错。
- */
+/** 受理围栏与禁区使用后端返回的同一批有效围栏。 */
 export function serviceAreaShape(geofences: ParkGeofence[]): ServiceAreaShape {
   const ringsOf = (fence: ParkGeofence) =>
     (fence.polygon ?? []).map((point) => [Number(point[0]), Number(point[1])] as [number, number])
   const usable = (fence: ParkGeofence) => fence.status === 'ACTIVE' && (fence.polygon?.length ?? 0) >= 3
   return {
     allowed: geofences.filter((fence) => usable(fence) && fence.dispatchable === true).map(ringsOf),
-    // 禁区不是范围：后端不看它，所以这里也**不拿它拦人**，只负责画出来让人别走进去
     excluded: geofences.filter((fence) => usable(fence) && fence.fenceType === 'RESTRICTED').map(ringsOf),
   }
 }
@@ -384,12 +345,11 @@ export function serviceAreaShape(geofences: ParkGeofence[]): ServiceAreaShape {
 /**
  * 这个点能不能下单。
  *
- * `allowed` 为空时返回 true：围栏没读到**不能**把用户挡在门外（那是取数故障，不是范围问题），
- * 让后端在提交时按同一套几何拒，前端只负责"看得见"。
+ * 受理围栏未加载时由后端判定，已加载的禁区仍用于挡点。
  */
 export function isOrderablePoint(shape: ServiceAreaShape, point: [number, number]): boolean {
-  if (!shape.allowed.length) return true
-  return shape.allowed.some((ring) => pointInRing(point, ring))
+  return !shape.excluded.some((ring) => pointInRing(point, ring))
+    && (!shape.allowed.length || shape.allowed.some((ring) => pointInRing(point, ring)))
 }
 
 export function buildGeofencePolygons(
@@ -407,17 +367,17 @@ export function buildGeofencePolygons(
       const strokeColor =
         zoneColor?.stroke ??
         (fence.fenceType === 'RESTRICTED'
-          ? '#FF5C7C'
+          ? '#EB7474'
           : isServiceEnvelope
-            ? '#13C2C2'
-            : '#2DE08A')
+            ? '#56B9C8'
+            : '#67C587')
       const fillColor =
         zoneColor?.fill ??
         (fence.fenceType === 'RESTRICTED'
-          ? 'rgba(255, 92, 124, 0.15)'
+          ? 'rgba(235, 116, 116, 0.15)'
           : isServiceEnvelope
             ? 'rgba(19, 194, 194, 0.06)'
-            : 'rgba(45, 224, 138, 0.12)')
+            : 'rgba(103, 197, 135, 0.12)')
       const flash = options?.flashOutline === true && !isServiceEnvelope
       return {
         id: String(fence.id),

@@ -95,7 +95,7 @@
               title="确认取消该订单？"
               ok-text="确认"
               cancel-text="取消"
-              @confirm="handleCancel(record)"
+              @confirm="handleCancel(record as OrderAdminListItem)"
             >
               <a-button type="link" size="small" danger>取消</a-button>
             </a-popconfirm>

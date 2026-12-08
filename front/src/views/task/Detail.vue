@@ -171,9 +171,9 @@
                 <a-descriptions-item label="候选漏斗" :span="2">
                   在线空闲 {{ latestDecision.funnel?.candidateTotal ?? '-' }} → 遥测新鲜
                   {{ latestDecision.funnel?.freshTelemetry ?? '-' }} → SOC 达标
-                  {{ latestDecision.funnel?.socEligible ?? '-' }} → 全链路达标
-                  {{ latestDecision.funnel?.socChainEligible ?? '-' }} → 可达
-                  {{ latestDecision.funnel?.reachable ?? '-' }}
+                  {{ latestDecision.funnel?.socEligible ?? '-' }} · 路网可达
+                  {{ latestDecision.funnel?.reachable ?? '-' }} · 全链路电量达标
+                  {{ latestDecision.funnel?.socChainEligible ?? '-' }}
                 </a-descriptions-item>
                 <a-descriptions-item label="选车耗时">
                   {{ latestDecision.durationMicros != null ? latestDecision.durationMicros + ' µs' : '-' }}
@@ -227,6 +227,25 @@
               <a-popconfirm v-if="canCancel" title="确认取消该任务？" @confirm="handleCancel">
                 <a-button danger :loading="actionLoading">取消任务</a-button>
               </a-popconfirm>
+            </div>
+            <div
+              v-if="assignOutcome"
+              class="assign-outcome"
+              :class="assignOutcome.kind === 'MANUAL_PENDING' ? 'manual' : 'failed'"
+              role="status"
+            >
+              <strong>{{
+                assignOutcome.kind === 'MANUAL_PENDING'
+                  ? '自动派车未完成，已转人工处理'
+                  : '自动派车请求失败'
+              }}</strong>
+              <span>{{ assignOutcome.reasonMessage }}</span>
+              <router-link
+                v-for="link in assignOutcome.links"
+                :key="link.path"
+                :to="link.path"
+                >{{ link.label }}</router-link
+              >
             </div>
           </section>
 
@@ -348,6 +367,7 @@ import { useParkScopeStore } from '@/stores/parkScope'
 import { getVehicleDetail, queryVehicles } from '@/api/vehicle'
 import { autoAssignTask, manualAssignTask, cancelTask, reassignTask, getTaskDecisions } from '@/api/task'
 import type { DecisionExplain } from '@/api/task'
+import { describeAssignOutcome, type AssignOutcome } from '@/constants/dispatchFail'
 import { fetchTaskOperateLogs } from '@/api/operateLog'
 import { TaskStatus, DispatchStatus } from '@/constants/enums'
 import { buildGeoTrackingLink } from '@/constants/parkDelivery'
@@ -370,6 +390,8 @@ const assignForm = reactive({ vehicleId: undefined as number | undefined, remark
 const vehicleOptions = ref<{ label: string; value: number }[]>([])
 const decisions = ref<DecisionExplain[]>([])
 const decisionError = ref<string | null>(null)
+/** 自动派车返回「待人工处理」或请求失败时的常驻说明（P0-01），toast 只用于即时反馈。 */
+const assignOutcome = ref<AssignOutcome | null>(null)
 
 /** 最近一次决策：一次任务可能先自动派单失败再改派成功，倒序展示所以取第一条为主。 */
 const latestDecision = computed<DecisionExplain | null>(() => decisions.value[0] ?? null)
@@ -535,9 +557,26 @@ async function handleAutoAssign() {
   const taskId = Number(route.params.taskId)
   actionLoading.value = true
   try {
-    await autoAssignTask(taskId, parkScope.selectedParkId)
-    message.success('自动派车已提交')
+    const response = await autoAssignTask(taskId, parkScope.selectedParkId)
+    const outcome = describeAssignOutcome(response.data || {})
+    if (outcome.kind === 'ASSIGNED') {
+      assignOutcome.value = null
+      message.success('自动派车成功')
+    } else {
+      assignOutcome.value = outcome
+      message.warning(`待人工处理：${outcome.reasonMessage}`)
+    }
     await fetchData()
+  } catch (err) {
+    const reason = err instanceof Error && err.message ? err.message : '自动派车请求失败'
+    assignOutcome.value = {
+      kind: 'FAILED',
+      reasonCode: 'REQUEST_FAILED',
+      reasonMessage: reason,
+      suggestions: [],
+      links: [{ label: '异常队列', path: '/exceptions?status=OPEN' }],
+    }
+    message.error(`自动派车请求失败：${reason}`)
   } finally {
     actionLoading.value = false
   }
@@ -763,6 +802,34 @@ watch(() => parkScope.selectedParkId, fetchData)
   display: flex;
   gap: var(--fsd-space-2);
   flex-wrap: wrap;
+}
+
+.assign-outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fsd-space-2);
+  margin-top: var(--fsd-space-3);
+  padding: var(--fsd-space-2) var(--fsd-space-3);
+  border-radius: var(--fsd-radius-sm);
+  font-size: var(--fsd-text-sm);
+
+  &.manual {
+    color: var(--fsd-warning);
+    border: 1px solid var(--fsd-warning);
+    background: var(--fsd-warning-bg);
+  }
+
+  &.failed {
+    color: var(--fsd-error);
+    border: 1px solid var(--fsd-error);
+    background: var(--fsd-error-bg);
+  }
+
+  a {
+    color: var(--fsd-accent);
+    text-decoration: underline;
+  }
 }
 
 .link {

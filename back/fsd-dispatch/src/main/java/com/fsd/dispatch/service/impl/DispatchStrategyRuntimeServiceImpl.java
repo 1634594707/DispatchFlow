@@ -66,6 +66,18 @@ public class DispatchStrategyRuntimeServiceImpl implements DispatchStrategyRunti
                 production.getId(), production.getProfileType(), production.getGrayPercent(), bucket, true);
     }
 
+    @Override
+    public EffectiveEnergyPolicy effectiveEnergyPolicy(Long parkId) {
+        DispatchStrategyProfileEntity production = pickActive("PRODUCTION", parkId);
+        FleetEnergyProperties energy = toEnergy(production);
+        return new EffectiveEnergyPolicy(
+                energy.getMinAssignableSoc(),
+                energy.getFullSoc(),
+                production == null ? "YAML" : "PROFILE",
+                production == null ? null : production.getId(),
+                production == null ? null : production.getProfileName());
+    }
+
     /**
      * 分桶键用稳定哈希而非随机数：同一单重放必须落进同一侧，否则影子对照与决策快照无法复现。
      * {@code bucketKey} 缺失时固定落 0 号桶（即偏向实验侧），而不是每次重新掷随机数。

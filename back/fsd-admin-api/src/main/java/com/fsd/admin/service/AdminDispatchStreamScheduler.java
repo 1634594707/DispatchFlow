@@ -2,7 +2,7 @@ package com.fsd.admin.service;
 
 import com.fsd.admin.vo.AdminDashboardSummaryResponse;
 import com.fsd.dispatch.service.DispatchAdminQueryService;
-import com.fsd.dispatch.vo.DispatchInterventionQueueResponse;
+import com.fsd.dispatch.vo.DispatchInterventionCountsResponse;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.Map;
@@ -44,7 +44,9 @@ public class AdminDispatchStreamScheduler {
             dashboard.put("openExceptionCount", summary.getOpenExceptionCount());
             streamService.broadcast("dashboard", dashboard, parkId);
 
-            DispatchInterventionQueueResponse intervention = dispatchAdminQueryService.getInterventionQueue(parkId);
+            // P1-02：SSE 只推三个计数，不再每 3 s 装配任务预览 + 异常详情。
+            DispatchInterventionCountsResponse intervention =
+                    dispatchAdminQueryService.getInterventionCounts(parkId);
             Map<String, Object> workbench = envelope("dispatch.workbench.snapshot", parkId, eventTime);
             workbench.put("pendingCount", intervention.getPendingCount());
             workbench.put("manualPendingCount", intervention.getManualPendingCount());

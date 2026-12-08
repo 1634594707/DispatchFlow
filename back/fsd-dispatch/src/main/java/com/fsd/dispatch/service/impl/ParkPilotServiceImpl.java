@@ -36,6 +36,7 @@ import com.github.benmanes.caffeine.cache.LoadingCache;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -447,6 +448,63 @@ public class ParkPilotServiceImpl implements ParkPilotService {
                 .build();
     }
 
+    /**
+     * P2-01：个人订单历史分页。读取范围是"该 clientId 的全部订单"，
+     * 不受整园快照的 20 条 / 24 小时窗口限制。
+     */
+    @Override
+    public com.fsd.common.model.PageResponse<ParkOrderSnapshotResponse> listOrderHistoryByClient(
+            String clientId, Long parkId, int pageNo, int pageSize) {
+        String owner = clientId == null ? "" : clientId.trim();
+        if (!owner.matches("^[A-Za-z0-9._:-]{8,64}$")) {
+            throw new BusinessException("ORDER_CLIENT_ID_INVALID",
+                    "clientId 格式非法：仅允许字母数字与 . _ : -，长度 8-64");
+        }
+        int page = Math.max(1, pageNo);
+        int size = Math.min(Math.max(1, pageSize), 50);
+        var wrapper = Wrappers.<OrderEntity>lambdaQuery()
+                .eq(OrderEntity::getDeleted, 0)
+                .eq(OrderEntity::getCreatedBy, owner)
+                .orderByDesc(OrderEntity::getId);
+        if (parkId != null) {
+            wrapper.eq(OrderEntity::getParkId, parkId);
+        }
+        var orderPage = orderMapper.selectPage(
+                new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(page, size), wrapper);
+        List<OrderEntity> orders = orderPage.getRecords();
+        Map<Long, DispatchTaskEntity> taskById = loadTasksFor(orders);
+        // 历史可能跨园区：按订单所属园区分别加载站点表，避免拿错园区的标签。
+        Map<Long, Map<Long, ParkStationResponse>> stationsByPark = orders.stream()
+                .map(OrderEntity::getParkId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toMap(Function.identity(), this::stationMapOfPark));
+        Map<Long, ParkVehicleSnapshotResponse> vehicleByTaskId = snapshotVehiclesByTask(taskById.values());
+        List<ParkOrderSnapshotResponse> records = orders.stream()
+                .map(order -> toOrderSnapshot(order, order.getDispatchTaskId() == null
+                        ? null
+                        : taskById.get(order.getDispatchTaskId()), vehicleByTaskId,
+                        stationsByPark.getOrDefault(order.getParkId(), Map.of())))
+                .toList();
+        return com.fsd.common.model.PageResponse.<ParkOrderSnapshotResponse>builder()
+                .total(orderPage.getTotal())
+                .pageNo(page)
+                .pageSize(size)
+                .records(records)
+                .build();
+    }
+
+    private Map<Long, ParkStationResponse> stationMapOfPark(Long parkId) {
+        try {
+            return parkStationService.listStations(parkId).stream()
+                    .collect(Collectors.toMap(ParkStationResponse::getStationId, Function.identity(),
+                            (left, right) -> left, LinkedHashMap::new));
+        } catch (RuntimeException ex) {
+            // 园区被删/站点读取失败只影响该页的站点标签，不应让整页历史 500。
+            return Map.of();
+        }
+    }
+
     /** 一次批量取候选订单对应的任务，避免按行回查（候选最多 20 条）。 */
     private Map<Long, DispatchTaskEntity> loadTasksFor(List<OrderEntity> orders) {
         Set<Long> taskIds = orders.stream()
@@ -459,6 +517,53 @@ public class ParkPilotServiceImpl implements ParkPilotService {
         return dispatchTaskMapper.selectBatchIds(taskIds).stream()
                 .filter(task -> task.getDeleted() == null || task.getDeleted() == 0)
                 .collect(Collectors.toMap(DispatchTaskEntity::getId, Function.identity(), (left, right) -> left));
+    }
+
+    /**
+     * P1-03：一页历史里的车辆按页批读。
+     *
+     * <p>之前逐任务 {@code snapshotOfTrackedVehicle}：每条任务一次 t_vehicle 回查，SIM 车还要各自
+     * 走一遍 buildSnapshots（含 Redis 运行态读）。一页 50 条就是 50 次车辆读；这里收成一次
+     * {@code selectBatchIds} + 一次仿真快照装配。</p>
+     */
+    private Map<Long, ParkVehicleSnapshotResponse> snapshotVehiclesByTask(Collection<DispatchTaskEntity> tasks) {
+        List<Long> vehicleIds = tasks.stream()
+                .map(DispatchTaskEntity::getVehicleId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (vehicleIds.isEmpty()) {
+            return Map.of();
+        }
+        List<VehicleEntity> vehicles = vehicleMapper.selectBatchIds(vehicleIds).stream()
+                .filter(vehicle -> vehicle.getDeleted() == null || vehicle.getDeleted() == 0)
+                .filter(vehicle -> isMonitorVehicle(vehicle.getVehicleCode()))
+                .toList();
+        if (vehicles.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, ParkVehicleSnapshotResponse> byVehicleId = new LinkedHashMap<>();
+        List<VehicleEntity> simVehicles = vehicles.stream().filter(this::isSimulationVehicle).toList();
+        if (!simVehicles.isEmpty()) {
+            for (ParkVehicleSnapshotResponse snapshot : parkPilotSimulationService.buildSnapshots(simVehicles)) {
+                byVehicleId.put(snapshot.getVehicleId(), snapshot);
+            }
+        }
+        for (VehicleEntity realVehicle : vehicles.stream().filter(this::isRealVehicle).toList()) {
+            FleetRuntime runtime = fleetRuntimeService.get(realVehicle.getId()).orElse(null);
+            ParkVehicleSnapshotResponse snapshot = fleetSnapshotAssembler.assemble(realVehicle, runtime);
+            byVehicleId.put(realVehicle.getId(), snapshot);
+        }
+        Map<Long, ParkVehicleSnapshotResponse> byTaskId = new LinkedHashMap<>();
+        for (DispatchTaskEntity task : tasks) {
+            ParkVehicleSnapshotResponse snapshot = task.getVehicleId() == null
+                    ? null
+                    : byVehicleId.get(task.getVehicleId());
+            if (snapshot != null) {
+                byTaskId.put(task.getId(), snapshot);
+            }
+        }
+        return byTaskId;
     }
 
     /**
@@ -585,8 +690,10 @@ public class ParkPilotServiceImpl implements ParkPilotService {
                 .vehicleCode(vehicleSnapshot == null ? null : vehicleSnapshot.getVehicleCode())
                 .vehicleName(vehicleSnapshot == null ? null : vehicleSnapshot.getVehicleName())
                 .runtimeStage(resolveRuntimeStage(order, task, vehicleSnapshot))
-                .pickupStation(stationById.get(order.getPickupPointId()))
-                .dropoffStation(stationById.get(order.getDropoffPointId()))
+                .pickupStation(order.getPickupPointId() == null
+                        ? null : stationById.get(order.getPickupPointId()))
+                .dropoffStation(order.getDropoffPointId() == null
+                        ? null : stationById.get(order.getDropoffPointId()))
                 .assignTime(task == null ? null : task.getAssignTime())
                 .startTime(task == null ? null : task.getStartTime())
                 .finishTime(task == null ? null : task.getFinishTime())

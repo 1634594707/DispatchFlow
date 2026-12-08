@@ -1,0 +1,168 @@
+# DispatchFlow release bundle compose (prebuilt JAR + static frontend)
+#
+# Layout expected (same directory as this file):
+#   backend/fsd-core-server.jar
+#   frontend/...                 static files from npm run build
+#   nginx.conf                   front/nginx.conf
+#   sql/baseline/schema.sql      empty-database schema baseline
+#   sql/migrations/*.sql         historical upgrade chain
+#   data-packs/                  base + park-default (+ optional demo-business)
+#
+# Usage:
+#   cp .env.example .env          # set MYSQL_ROOT_PASSWORD / FSD_ADMIN_TOKEN_HMAC_KEY
+#   docker compose up -d
+#
+# 空库路径：MySQL initdb 只跑 sql/baseline/schema.sql；seed 服务导入 base + park-default；
+# 后端启动时从 jar 内 db/baseline/VERSION 读取 Flyway 基线版本。已有园区数据时 seed 会跳过。
+name: dispatchflow-release
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: fsd-release-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: fsd_core
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:${MYSQL_PORT:-3307}:3306"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_general_ci
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./sql/baseline:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  seed:
+    image: mysql:8.4
+    container_name: fsd-release-seed
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: fsd_core
+      DB_USERNAME: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      ALLOW_NO_HISTORY: "1"
+      LOAD_DEMO_DATA: "0"
+      PACK_UPDATE: ${PACK_UPDATE:-0}
+    volumes:
+      - ./data-packs:/packs:ro
+    command: ["bash", "/packs/load-all.sh"]
+    restart: "no"
+
+  redis:
+    image: redis:7.4
+    container_name: fsd-release-redis
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6380}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: fsd-release-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-fsd}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-fsd}
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15673}:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  backend:
+    image: eclipse-temurin:21-jre
+    container_name: fsd-release-backend
+    depends_on:
+      mysql:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
+    volumes:
+      - ./backend/fsd-core-server.jar:/app/app.jar:ro
+    command: ["java", "-Xms512m", "-Xmx1536m", "-jar", "/app/app.jar"]
+    environment:
+      TZ: Asia/Shanghai
+      SERVER_PORT: "8080"
+      SERVER_SHUTDOWN: graceful
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: fsd_core
+      DB_USERNAME: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      DB_USE_SSL: "false"
+      DB_REQUIRE_SSL: "false"
+      DB_VERIFY_SERVER_CERT: "false"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-fsd}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-fsd}
+      FLYWAY_ENABLED: "true"
+      FSD_ADMIN_TOKEN_HMAC_KEY: ${FSD_ADMIN_TOKEN_HMAC_KEY:-}
+      FSD_FIELD_ENCRYPTION_ENABLED: "false"
+      FSD_ADMIN_AUTH_ENABLED: "true"
+      FSD_ADMIN_SSE_TIMEOUT_MS: "90000"
+      MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
+      MOBILE_ORDER_REQUIRE_KEY: ${MOBILE_ORDER_REQUIRE_KEY:-true}
+      FSD_MOBILE_ORDER_UNSAFE_NO_AUTH: ${FSD_MOBILE_ORDER_UNSAFE_NO_AUTH:-false}
+      FSD_PARK_SIMULATION_ENABLED: ${FSD_PARK_SIMULATION_ENABLED:-true}
+      FSD_PARK_SIMULATION_TICK_INTERVAL_MS: "500"
+      FSD_PARK_VEHICLE_SPEED_PX_PER_SECOND: "8"
+      FSD_AMAP_DRIVING_ENABLED: "false"
+      FSD_AMAP_WEB_SERVICE_KEY: ${FSD_AMAP_WEB_SERVICE_KEY:-}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080'"]
+      interval: 15s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    restart: unless-stopped
+
+  frontend:
+    image: nginx:alpine
+    container_name: fsd-release-frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8081}:80"
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped
+
+volumes:
+  mysql-data:
+  redis-data:
+  rabbitmq-data:

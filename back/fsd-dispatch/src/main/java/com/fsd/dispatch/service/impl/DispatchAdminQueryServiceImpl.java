@@ -22,6 +22,7 @@ import com.fsd.dispatch.vo.DispatchFleetMetricsResponse;
 import com.fsd.dispatch.vo.DispatchWorkbenchResponse;
 import com.fsd.dispatch.vo.ParkVehicleSnapshotResponse;
 import com.fsd.dispatch.vo.DispatchExceptionListItemResponse;
+import com.fsd.dispatch.vo.DispatchInterventionCountsResponse;
 import com.fsd.dispatch.vo.DispatchInterventionQueueResponse;
 import com.fsd.dispatch.vo.DispatchOpenExceptionBrief;
 import com.fsd.dispatch.vo.DispatchSummaryResponse;
@@ -47,6 +48,9 @@ import org.springframework.stereotype.Service;
 public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService {
 
     private static final int INTERVENTION_TASK_PREVIEW_SIZE = 50;
+
+    /** 异常预览条数上限（P1-02）：计数仍是全量，列表只给工作台实际展示的这一屏。 */
+    private static final int INTERVENTION_EXCEPTION_PREVIEW_SIZE = 20;
 
     private final DispatchTaskMapper dispatchTaskMapper;
     private final DispatchExceptionRecordMapper exceptionRecordMapper;
@@ -263,31 +267,74 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
     }
 
     @Override
+    public DispatchExceptionListItemResponse getException(Long exceptionId, Long parkId) {
+        DispatchExceptionRecordEntity exception = exceptionRecordMapper.selectById(exceptionId);
+        if (exception == null) {
+            throw new com.fsd.common.exception.BusinessException(
+                    "DISPATCH_EXCEPTION_NOT_FOUND", "异常记录不存在或已删除");
+        }
+        // 与列表同一套园区判据：指定园区时必须能看到这单才允许打开，不能让深链绕过园区范围。
+        if (!matchesParkOrder(exception.getOrderId(), parkId)) {
+            throw new com.fsd.common.exception.BusinessException(
+                    "PARK_SCOPE_DENIED", "记录不属于当前园区");
+        }
+        return toExceptionListItem(exception, loadTask(exception.getTaskId()));
+    }
+
+    @Override
     public DispatchInterventionQueueResponse getInterventionQueue() {
         return getInterventionQueue(null);
     }
 
     @Override
     public DispatchInterventionQueueResponse getInterventionQueue(Long parkId) {
-        long pendingCount = countPoolTasks(parkId, DispatchTaskStatus.PENDING.name());
-        long manualPendingCount = countPoolTasks(parkId, DispatchTaskStatus.MANUAL_PENDING.name());
+        DispatchInterventionCountsResponse counts = getInterventionCounts(parkId);
 
         DispatchTaskQueryRequest pendingPreview = poolPreviewRequest(parkId, DispatchTaskStatus.PENDING.name());
         DispatchTaskQueryRequest manualPreview = poolPreviewRequest(parkId, DispatchTaskStatus.MANUAL_PENDING.name());
 
-        List<DispatchExceptionListItemResponse> openExceptions = dispatchExceptionService.listOpenExceptions().stream()
-                .filter(exception -> matchesParkOrder(exception.getOrderId(), parkId))
-                .map(exception -> toExceptionListItem(exception, loadTask(exception.getTaskId())))
+        // 园区过滤下推到 SQL，异常关联任务按页批读：原来每条异常一次 loadTask + 一次订单 selectById。
+        List<DispatchExceptionRecordEntity> openExceptionRows = dispatchExceptionService
+                .listOpenExceptions(parkId, INTERVENTION_EXCEPTION_PREVIEW_SIZE);
+        Map<Long, DispatchTaskEntity> taskById = loadTasksByIds(openExceptionRows.stream()
+                .map(DispatchExceptionRecordEntity::getTaskId)
+                .filter(taskId -> taskId != null)
+                .distinct()
+                .toList());
+        List<DispatchExceptionListItemResponse> openExceptions = openExceptionRows.stream()
+                .map(exception -> toExceptionListItem(exception, taskById.get(exception.getTaskId())))
                 .toList();
 
         return DispatchInterventionQueueResponse.builder()
-                .pendingCount((int) pendingCount)
-                .manualPendingCount((int) manualPendingCount)
-                .openExceptionCount(openExceptions.size())
+                .pendingCount(counts.getPendingCount())
+                .manualPendingCount(counts.getManualPendingCount())
+                .openExceptionCount(counts.getOpenExceptionCount())
                 .pendingTasks(queryTasks(pendingPreview).getRecords())
                 .manualPendingTasks(queryTasks(manualPreview).getRecords())
                 .openExceptions(openExceptions)
                 .build();
+    }
+
+    @Override
+    public DispatchInterventionCountsResponse getInterventionCounts(Long parkId) {
+        return DispatchInterventionCountsResponse.builder()
+                .pendingCount((int) countPoolTasks(parkId, DispatchTaskStatus.PENDING.name()))
+                .manualPendingCount((int) countPoolTasks(parkId, DispatchTaskStatus.MANUAL_PENDING.name()))
+                .openExceptionCount((int) dispatchExceptionService.countOpenExceptions(parkId))
+                .build();
+    }
+
+    @Override
+    public List<DispatchExceptionListItemResponse> listOpenExceptionItems(Long parkId) {
+        List<DispatchExceptionRecordEntity> rows = dispatchExceptionService.listOpenExceptions(parkId, 0);
+        Map<Long, DispatchTaskEntity> taskById = loadTasksByIds(rows.stream()
+                .map(DispatchExceptionRecordEntity::getTaskId)
+                .filter(taskId -> taskId != null)
+                .distinct()
+                .toList());
+        return rows.stream()
+                .map(exception -> toExceptionListItem(exception, taskById.get(exception.getTaskId())))
+                .toList();
     }
 
     @Override
@@ -297,22 +344,28 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
 
     @Override
     public DispatchSummaryResponse getSummary(Long parkId) {
+        Map<String, Object> counts = dispatchTaskMapper.countStatusSummary(parkId);
         return DispatchSummaryResponse.builder()
-                .pendingCount(countByStatus(parkId, DispatchTaskStatus.PENDING.name()))
-                .assigningCount(countByStatus(parkId, DispatchTaskStatus.ASSIGNING.name()))
-                .manualPendingCount(countByStatus(parkId, DispatchTaskStatus.MANUAL_PENDING.name()))
-                .executingCount(countByStatus(parkId, DispatchTaskStatus.EXECUTING.name()))
-                .failedCount(countByStatus(parkId, DispatchTaskStatus.FAILED.name()))
+                .pendingCount(countValue(counts, "pending_count"))
+                .assigningCount(countValue(counts, "assigning_count"))
+                .manualPendingCount(countValue(counts, "manual_pending_count"))
+                .executingCount(countValue(counts, "executing_count"))
+                .failedCount(countValue(counts, "failed_count"))
                 .build();
     }
 
-    private long countByStatus(Long parkId, String status) {
-        LambdaQueryWrapper<DispatchTaskEntity> wrapper = new LambdaQueryWrapper<DispatchTaskEntity>()
-                .eq(DispatchTaskEntity::getDeleted, 0)
-                .eq(DispatchTaskEntity::getStatus, status);
-        applyParkFilter(wrapper, parkId);
-        Long count = dispatchTaskMapper.selectCount(wrapper);
-        return count == null ? 0L : count;
+    /** JDBC 驱动/Map 键大小写不保证一致，取值时统一按小写+下划线归一。 */
+    private long countValue(Map<String, Object> counts, String key) {
+        if (counts == null) {
+            return 0L;
+        }
+        for (Map.Entry<String, Object> entry : counts.entrySet()) {
+            String normalized = entry.getKey().toLowerCase(Locale.ROOT);
+            if (normalized.equals(key) && entry.getValue() instanceof Number number) {
+                return number.longValue();
+            }
+        }
+        return 0L;
     }
 
     @Override

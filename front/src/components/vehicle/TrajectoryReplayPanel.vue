@@ -118,7 +118,7 @@ function draw() {
   const scale = Math.min((width - pad * 2) / (maxX - minX || 1), (height - pad * 2) / (maxY - minY || 1))
   const tx = (x: number) => pad + (x - minX) * scale
   const ty = (y: number) => height - pad - (y - minY) * scale
-  ctx.strokeStyle = '#22C7E6'
+  ctx.strokeStyle = '#56B9C8'
   ctx.lineWidth = 2
   ctx.beginPath()
   pts.forEach((p, i) => {
@@ -129,15 +129,15 @@ function draw() {
   })
   ctx.stroke()
   for (const dwell of dwellPoints.value) {
-    ctx.fillStyle = 'rgba(255, 170, 0, 0.35)'
-    ctx.strokeStyle = '#FFC04D'
+    ctx.fillStyle = 'rgba(227, 182, 91, 0.35)'
+    ctx.strokeStyle = '#E3B65B'
     ctx.beginPath()
     ctx.arc(tx(dwell.x), ty(dwell.y), 10, 0, Math.PI * 2)
     ctx.fill()
     ctx.stroke()
   }
   const last = pts[pts.length - 1]
-  ctx.fillStyle = '#FF5C7C'
+  ctx.fillStyle = '#EB7474'
   ctx.beginPath()
   ctx.arc(tx(last.x!), ty(last.y!), 5, 0, Math.PI * 2)
   ctx.fill()
@@ -174,7 +174,7 @@ defineExpose({ reload: load })
 .replay-canvas {
   width: 100%;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--fsd-border);
 }
 .replay-hint {
   font-size: 12px;

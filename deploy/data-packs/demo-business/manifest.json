@@ -1,0 +1,10 @@
+{
+  "pack": "demo-business",
+  "version": "1.0.0",
+  "schemaVersion": 67,
+  "description": "可选演示业务：12 单/10 任务/3 异常/4 报表历史，固定标识与时间",
+  "file": "demo-business.sql",
+  "sizeBytes": 10854,
+  "sha256": "94c49cf3e393fec35533d5648b53f9035b6a9c6ca04e282ef33789ebb329cb23",
+  "generatedAt": "2026-12-03T18:14:02.454Z"
+}

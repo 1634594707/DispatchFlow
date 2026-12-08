@@ -8,7 +8,7 @@
  * 青色仅用于选中、可执行操作和实时连接。
  */
 
-import { theme } from 'ant-design-vue'
+import theme from 'ant-design-vue/es/theme'
 import {
   bg,
   text,
@@ -311,12 +311,12 @@ export const themeConfig = {
       borderRadiusLG: parseInt(radius.lg),
     },
 
+    // antd 4 的 Layout token 名（bodyBg/headerBg 是 antd 5 命名，4.x 不识别）；
+    // 侧栏背景由 global.less 的 .ant-layout-sider 控制
     Layout: {
-      bodyBg: bg.deep,
-      headerBg: bg.base,
-      siderBg: bg.base,
-      triggerBg: bg.elevated,
-      triggerColor: text.secondary,
+      colorBgBody: bg.deep,
+      colorBgHeader: bg.base,
+      colorBgTrigger: bg.elevated,
     },
   },
 }

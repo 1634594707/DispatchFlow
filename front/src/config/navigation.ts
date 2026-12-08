@@ -67,16 +67,8 @@ export const NAVIGATION_TREE: NavItem[] = [
     children: [
       { key: 'vehicle-tracking', label: '车辆监控大屏', path: '/vehicle-tracking', icon: 'tracking' },
       { key: 'park-overview', label: '多园区总览', path: '/gis/park-overview', icon: 'tracking' },
-      { key: 'vehicles', label: '车辆管理', path: '/vehicles', icon: 'vehicles' },
-      {
-        key: 'exceptions',
-        label: '异常任务',
-        path: '/exceptions',
-        icon: 'exceptions',
-        badge: 'exceptions',
-      },
-      // 数字孪生由一级入口降级为监控台二级项：同一份回放能力，少一个主导航位（§6.2）
-      { key: 'digital-twin', label: '轨迹回放（数字孪生）', path: '/digital-twin', icon: 'digitalTwin' },
+      // P2-01：监控台只留实时车辆与地图；车辆管理是配置类 CRUD，异常任务属于处置动作，
+      // 分别下移到「配置 → 基础设施」和「处置台」，避免在监控台里做配置/处置。
     ],
   },
   {
@@ -87,6 +79,14 @@ export const NAVIGATION_TREE: NavItem[] = [
     commandGroup: '处置台',
     children: [
       { key: 'workbench', label: '调度工作台', path: '/workbench', icon: 'workbench', badge: 'workbench' },
+      // P2-01：异常处理属于处置动作，和待派/派车/改派放在同一入口组。
+      {
+        key: 'exceptions',
+        label: '异常任务',
+        path: '/exceptions',
+        icon: 'exceptions',
+        badge: 'exceptions',
+      },
       { key: 'tasks', label: '调度任务', path: '/tasks', icon: 'tasks' },
       { key: 'orders', label: '订单管理', path: '/orders', icon: 'orders' },
       {
@@ -110,6 +110,8 @@ export const NAVIGATION_TREE: NavItem[] = [
       { key: 'analytics-charging', label: '充电报表', path: '/analytics/charging', icon: 'charging' },
       { key: 'analytics-custom-report', label: '自定义报表', path: '/analytics/custom-report', icon: 'report' },
       { key: 'analytics-report-history', label: '报表历史', path: '/analytics/report-history', icon: 'logs' },
+      // P2-01：轨迹回放是历史复盘，归分析台；监控台只保留实时地图。
+      { key: 'digital-twin', label: '轨迹回放（数字孪生）', path: '/digital-twin', icon: 'digitalTwin' },
       { key: 'vertical-ops', label: '运维快照', path: '/vertical/ops-snapshot', icon: 'monitor' },
     ],
   },
@@ -126,11 +128,13 @@ export const NAVIGATION_TREE: NavItem[] = [
         icon: 'infrastructure',
         children: [
           { key: 'infra-parks', label: '园区管理', path: '/infrastructure/parks' },
+          { key: 'vehicles', label: '车辆管理', path: '/vehicles', icon: 'vehicles' },
           { key: 'infra-stations', label: '站点管理', path: '/infrastructure/stations' },
           { key: 'infra-parking-slots', label: '停车位管理', path: '/infrastructure/parking-slots' },
           { key: 'infra-charging-piles', label: '充电桩管理', path: '/infrastructure/charging-piles' },
           { key: 'infra-swap-cabinets', label: '换电柜管理', path: '/infrastructure/swap-cabinets' },
           { key: 'infra-road-network', label: '路网管理', path: '/infrastructure/road-network' },
+          { key: 'infra-map-release', label: '地图发布版本', path: '/infrastructure/map-releases' },
           { key: 'infra-traffic', label: '交通态势', path: '/infrastructure/traffic' },
           { key: 'infra-geofences', label: '地理围栏', path: '/infrastructure/geofences' },
         ],
