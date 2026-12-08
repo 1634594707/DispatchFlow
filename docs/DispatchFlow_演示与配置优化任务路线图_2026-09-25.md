@@ -29,7 +29,7 @@
 | 围栏内吸附成功率 | **85.1%**（闸门 ≥95% **未达**，缺口 ≈28–29 个洞、7.33 km²） |
 | ACTIVE 设施 | 1 总仓库（`PARK-IDLE-01`＝基地点 121.080681,31.960337）+ 35 换电柜 + 6 充电桩；35 柜覆盖：中位 572 m / P90 855 m / 最远 1,210 m，100% ≤1.5 km |
 | 车队 | **20 台** `PARK-AV-01..20`，`vehicle_type='L4_DELIVERY'`，启动时 `ensurePilotFleet()` 补建（`ParkPilotSimulationServiceImpl.java:161-193`），初始电量 80–100 **只在首次创建时随机** |
-| 生产 | 设施 v2 + 匿名下单（密钥两开关只在服务器 .env）；域名 aplicity.online（admin. 返回 410） |
+| 生产 | 设施 v2 + 匿名下单（密钥两开关只在服务器 .env）；域名 dispatchflow.example.com（admin. 返回 410） |
 
 ### 0.3 仿真/能量常数现值 [库]（本路线图改动前的实测）
 
@@ -318,7 +318,7 @@ M3 ──┘   M4 独立，可插队
 | 4 | 生产库备份 | 首次拿到 **20 字节**——mysqldump 漏了 `-uroot -p` 且 `2>/dev/null` 把报错吞了，gzip 了个空文件。补凭据后重做：14.9 MB SQL ⇒ 1.6 MB gz、50 张 `CREATE TABLE`、46 段 `INSERT`、尾部 `Dump completed` 在，与上一份已知可用备份（1.53 MB）同量级 |
 | 5 | 解包 | 先解到 `/tmp/x` 空跑一遍，确认 `TICK_INTERVAL` 命中 2、yml 回补线 30、Java 默认 30、M2 helper 命中 2，再 `cp -a` 落位（`.env` 不在包里 ⇒ mtime 仍是 Sep 24 22:13，未被覆盖） |
 | 6 | `bash scripts/deploy.sh` | 两镜像重建成功、`[6/8] 后端已就绪`、`docker ps` 里 fsd-backend `Up (healthy)`、后端日志 `Started FsdCoreApplication in 28.611 s` 无 ERROR/Exception |
-| 7 | 落地取证 | 容器 env：`FSD_PARK_SIMULATION_TICK_INTERVAL_MS=500`；无任何 `FSD_FLEET_ENERGY_*` ⇒ 新 yml 默认值生效；`/internal/actuator/health` 从容器内取到 `{"status":"UP"}`；线上 bundle `ParkOrder-CYslWLZ3.js` 含三个 M2 痕迹；`https://aplicity.online` 与 `/mobile/order` 均 200 |
+| 7 | 落地取证 | 容器 env：`FSD_PARK_SIMULATION_TICK_INTERVAL_MS=500`；无任何 `FSD_FLEET_ENERGY_*` ⇒ 新 yml 默认值生效；`/internal/actuator/health` 从容器内取到 `{"status":"UP"}`；线上 bundle `ParkOrder-CYslWLZ3.js` 含三个 M2 痕迹；`https://dispatchflow.example.com` 与 `/mobile/order` 均 200 |
 | 8 | 真单端到端 | 匿名 `POST /api/admin/park/orders`（坐标入口）⇒ orderId=28 立即 `ASSIGNED / Auto assign success`，15 s 时 `HEADING_TO_PICKUP`、105 s 起 `HEADING_TO_DROPOFF`、**180 s `COMPLETED`**（与本机 500 ms 档实测 157 s 同量级） |
 
 **顺手修掉的一个假警报**：`deploy.sh` 第 7 步的健康探针 curl 宿主机 `127.0.0.1:8080`，
@@ -545,7 +545,7 @@ greedy farthest-point sampling（k-center 的 2-近似，从基地节点起步�
 CI 在 `bcfa1a4` 三项全绿；第三轮部署后容器内 `find / -name park-map.svg` 为空、
 `/usr/share/nginx/html/assets/*.js` 无 `park-map` 引用。
 
-> 排查这条时踩到一个**仪表假信号**：`curl https://aplicity.online/park-map.svg` 返回 200 且
+> 排查这条时踩到一个**仪表假信号**：`curl https://dispatchflow.example.com/park-map.svg` 返回 200 且
 > `Content-Type: image/svg+xml`、正文是旧图 —— 看着像"没删干净"。实际本机 curl 走的是环境里的 HTTP 代理缓存；
 > 直连容器 `127.0.0.1:8081` 取到的是 `text/html` / 1693 B / 与首页同尺寸，即 nginx `try_files … /index.html` 的 SPA 兜底。
 > 结论：**判"资源是否还在"要看到容器内的文件系统与响应 Content-Type，不能只看 HTTP 状态码**（200 也可能是兜底页）。

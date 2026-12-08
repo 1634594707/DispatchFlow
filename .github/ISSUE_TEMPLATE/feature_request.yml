@@ -1,0 +1,41 @@
+name: 功能建议
+description: 提出新功能、改进建议或使用场景
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 要解决的问题
+      description: 当前遇到什么困难？谁会遇到？
+      placeholder: 请描述场景，而不是直接给出实现方案。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案
+      description: 你希望系统如何表现？是否有替代方案？
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 相关模块
+      options:
+        - 订单与任务
+        - 调度工作台
+        - 车辆与车队
+        - 园区基础设施 / 地图
+        - 路线安全与预检
+        - 运营分析
+        - 系统管理
+        - 移动端 / PWA
+        - 部署与工程化
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充信息
+      description: 原型、参考系统、约束条件或验收标准

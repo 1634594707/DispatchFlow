@@ -1,25 +1,51 @@
-# Security Policy
+# 安全策略
 
-## Supported versions
+## 支持版本
 
-| Version | Supported |
-|---------|-----------|
-| 0.2.x   | Yes       |
-| 0.1.x   | Best effort |
+| 版本 | 安全更新 |
+| --- | --- |
+| 0.7.x | 支持 |
+| 0.6.x | 仅关键修复 |
+| 0.5.x 及更早 | 不再支持 |
 
-## Reporting a vulnerability
+## 报告安全问题
 
-If you discover a security issue, please **do not** open a public GitHub issue.
+请**不要**通过公开 Issue 报告安全漏洞。
 
-Instead, contact the repository maintainer privately with:
+推荐方式：在 GitHub 仓库的 **Security → Report a vulnerability** 中提交私密安全公告，
+并尽量包含以下信息：
 
-- A description of the vulnerability
-- Steps to reproduce
-- Potential impact assessment
-- Suggested fix (if available)
+- 漏洞描述与影响范围
+- 复现步骤或最小复现样例
+- 受影响的版本、提交或部署方式
+- 建议的修复方向（如有）
 
-We aim to acknowledge reports within 7 days and provide a remediation plan where applicable.
+维护者会在 7 天内确认收到报告，并在评估后给出修复计划。修复发布前，请避免公开细节。
 
-## Scope notes
+## 部署安全基线
 
-DispatchFlow is intended for development, demonstration, and learning environments. The default deployment does **not** include authentication or authorization. Do not expose an unmodified instance to the public internet without adding appropriate access controls.
+仓库中的默认配置只用于本地开发与演示：
+
+- **修改默认账号**：演示数据包含 `admin / admin123`、`operator / operator123`、
+  `viewer / viewer123`，生产环境必须更换密码。
+- **启用鉴权**：生产环境保持 `FSD_ADMIN_AUTH_ENABLED=true`，并通过
+  `FSD_ADMIN_TOKEN_HMAC_KEY` 设置独立的会话签名密钥。
+- **替换全部占位密钥**：数据库、Redis、RabbitMQ、MQTT、字段加密与高德 Web 服务 Key
+  均通过环境变量注入，`.env` 不进入版本库。
+- **收紧跨域**：`FSD_CORS_ALLOWED_ORIGINS` 只填写实际前端域名，不要使用通配符。
+- **限制管理端点**：`/internal/actuator/**` 只在内网或本机暴露，不要直接对公网开放。
+- **保护地图 Key**：高德 JS API Key 必须在控制台配置域名白名单；Web 服务 Key 只放在后端。
+- **启用 TLS**：生产入口由 Nginx 终止 TLS，并开启 HSTS、CSP 等安全响应头。
+
+## 依赖与供应链
+
+- Dependabot 每周检查 Maven、npm 与 GitHub Actions 依赖。
+- CI 会执行后端测试、Checkstyle、SpotBugs、JaCoCo 质量门禁，以及前端类型检查、构建与
+  Playwright 端到端测试。
+- 提交前请确认没有把真实密钥、令牌、证书或生产环境地址写入受版本控制的文件。
+
+## 安全研究范围
+
+欢迎在授权范围内进行安全测试。请勿进行拒绝服务、批量扫描、数据破坏或影响他人实例的
+测试；测试产生的数据请在结束后清理。对于遵守本策略的研究者，维护者不会就其善意研究
+采取法律行动。

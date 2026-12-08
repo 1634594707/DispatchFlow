@@ -1,0 +1,58 @@
+name: Bug 报告
+description: 报告可复现的功能异常、构建失败或性能问题
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。请先搜索已有 Issue，并确认问题可以复现。
+        如果是安全漏洞，请不要公开提交，改用 Security → Report a vulnerability。
+  - type: textarea
+    id: summary
+    attributes:
+      label: 问题描述
+      description: 发生了什么？期望行为是什么？
+      placeholder: 简要说明现象与影响。
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      description: 请给出最小、稳定的复现路径。
+      placeholder: |
+        1. 启动 ...
+        2. 打开 ...
+        3. 点击 ...
+        4. 看到 ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 影响范围
+      options:
+        - 后端（订单 / 调度 / 车辆 / 地图）
+        - 前端（管理端 / 移动端 / 监控大屏）
+        - 数据库 / 迁移 / 数据包
+        - 部署 / CI / 脚本
+        - 文档
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本或提交
+      description: 例如 v0.7.0、main@9c826b8
+  - type: textarea
+    id: environment
+    attributes:
+      label: 运行环境
+      description: 操作系统、JDK / Node 版本、Docker 服务、部署方式
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志与截图
+      description: 后端日志、浏览器控制台、网络请求或截图（请先脱敏）
+      render: shell

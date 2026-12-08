@@ -2,9 +2,12 @@
 
 Thank you for your interest in contributing to DispatchFlow.
 
+By participating in this project, you agree to abide by the
+[Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Development setup
 
-1. Clone the repository and install prerequisites (JDK 21, Maven 3.9+, Node.js 18+).
+1. Clone the repository and install prerequisites (JDK 21, Maven 3.9+, Node.js 20+).
 2. Start infrastructure:
 
    ```bash
@@ -39,29 +42,34 @@ See [README.md](README.md) for environment, startup, and quality gate details.
 ## Branch workflow
 
 1. Create a feature branch from `main`: `feat/your-topic` or `fix/your-topic`.
-2. Keep commits focused and write clear commit messages (`feat:`, `fix:`, `docs:`, `refactor:`).
+2. Keep commits focused and write clear commit messages. Use a type prefix such as
+   `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `perf:` or `chore:`.
 3. Run tests before opening a pull request:
 
    ```bash
    cd back && mvn -pl fsd-bootstrap -am test
-   cd front && npm run build
+   cd front && npm run lint && npm run build
    ```
 
-4. Open a pull request against `main` with a concise summary and test plan.
+4. Open a pull request against `main` with a concise summary and a **test plan that lists
+   the commands you actually ran**. The repository PR template contains the full checklist.
+5. Do not commit real credentials, tokens, certificates, production domains or customer
+   data. Use the placeholder keys documented in `.env.example` and `.env.production`.
 
 ## Code conventions
 
 - **Backend:** Follow existing module boundaries (`fsd-order`, `fsd-dispatch`, `fsd-vehicle`). Domain logic belongs in service layers, not controllers.
 - **Frontend:** Vue 3 Composition API, TypeScript, Ant Design Vue. Match existing naming in `src/views/` and `src/api/`.
-- **SQL:** Flyway migrations are numbered `V{n}__description.sql` under `back/sql/migrations/`; `back/sql/init/` only holds the container entry-point script that seeds the pre-Flyway baseline.
+- **SQL:** Empty databases use the single generated baseline `back/sql/baseline/schema.sql` (version in `VERSION`, checksums in `manifest.json`); never hand-edit it — regenerate with `node scripts/db/build-baseline.js` and verify with `node scripts/db/verify-baseline.js`. The backend reads the packaged `db/baseline/VERSION` unless `FLYWAY_BASELINE_VERSION` is explicitly set.
 - **Environment variables:** anything carrying a real credential or per-environment value (keys, passwords, tokens) needs a placeholder line in both `.env.example` and `.env.production`; the real value goes only into a local `.env` and the server's `.env`, never into a tracked file. Pure tuning knobs stay YAML-only with their default in `application.yml`.
 - **Scope:** Prefer minimal, focused changes. Do not refactor unrelated code in the same PR.
 
 ### Migration discipline
 
-Flyway baselines this schema at V20 (`baseline-version: 20` in `application.yml`), so V21 and above are ordinary applied migrations with recorded checksums.
+Flyway's empty-database baseline version comes from the packaged `db/baseline/VERSION` (currently V67); `FLYWAY_BASELINE_VERSION` can override it for K8s/CLI. V01–V67 are the frozen historical upgrade chain; they are never replayed for empty databases.
 
-- **Never edit an applied migration.** Changing one makes `flyway.validate` fail with *"Migration checksum mismatch"* and the backend refuses to start (`FLYWAY_ENABLED=true`). Express the change as a new migration instead; use `back/sql/init/00-run-migrations.sh`'s V01–V20 range only for the baseline, never for content later than that.
+- **Never edit an applied migration.** Changing one makes `flyway.validate` fail with *"Migration checksum mismatch"* and the backend refuses to start (`FLYWAY_ENABLED=true`). Express the change as a new migration instead; the V01–V67 range is frozen in the empty-database baseline and must never receive new content.
+- **Name new migrations with a date version**, not a bare sequence: `V2026.12.04.01__add_dispatch_task_retry_index.sql`. See `back/sql/README.md` and run `node scripts/db/check-migration-names.js` before pushing.
 - **Migrations are DDL only.** Park geometry (fences, stations, slots, road network) is seeded content and belongs in `back/sql/seed/` as idempotent upserts keyed on business codes, not in `V*.sql`. Iterating map content through migrations is what produced four rounds of "fix/snap/recalibrate/reset" over the same coordinates.
 - Verify before pushing:
 

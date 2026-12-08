@@ -8,7 +8,9 @@ Thumbs.db
 .agents/
 .claude/
 .workbuddy/
+.workbuddy-ai/
 .golutra/
+.screenshots/
 project/
 DISPATCHFLOW/
 README.original.md
@@ -65,6 +67,11 @@ __pycache__/
 reports/**
 !reports/**/
 !reports/**/*.md
+# P0-01 / P0-03 的机器可读证据：路线图要求「用相同输入复现测算结果」，
+# 只有结论没有输入摘要就复现不了。只放行这两类按日期命名的证据文件，不放行整个目录。
+!reports/service-area-baseline-*.json
+!reports/door-pair-check-*.json
+!reports/deliverable-matrix-*.json
 
 # Logs
 *.log
@@ -82,3 +89,22 @@ geo-py/.ruff_cache/
 geo-py/**/*.egg-info/
 geo-py/**/__pycache__/
 tmp/
+
+# 内部运营资料：含真实地址、门点台账与失败订单明细，不随公开仓库分发。
+# 通用工具与脱敏后的结论可以提交，原始台账只留在运营环境。
+docs/ops/
+docs/DispatchFlow_园区配送运营范围与履约优化方案_*.md
+docs/DispatchFlow_运营范围与履约优化任务路线图_*.md
+reports/P0-*.md
+reports/P1-02-*.md
+reports/door-pair-check-*.md
+reports/door-pair-check-*.json
+reports/deliverable-matrix-*.md
+reports/deliverable-matrix-*.json
+reports/service-area-baseline-*.md
+reports/service-area-baseline-*.json
+
+# 运营侧审计工具依赖内部门点台账，不随公开仓库分发。
+scripts/geo/amap_link_audit.py
+scripts/geo/deliverable_matrix.py
+scripts/geo/door_pair_check.py

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全问题
+    url: https://github.com/1634594707/DispatchFlow/security/advisories/new
+    about: 请通过私密安全公告报告漏洞，不要公开提交 Issue。
+  - name: 使用与部署文档
+    url: https://github.com/1634594707/DispatchFlow#readme
+    about: 启动、配置、数据库与部署说明。

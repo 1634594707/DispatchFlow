@@ -5,24 +5,77 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.7.0] - 2026-12-08
+
+本版本把园区地图收敛为**可发布、可预览、可回滚**的版本化资源，把下单地址校验前移到
+提交之前，并把空库初始化、数据装载与演示启动收敛为可复现流程。
+
+### Added
+
+- **地图发布版本**：`MapContentDigest` 对路网节点、路段（含方向与封路时段）、围栏、
+  站点（含服务时段）、楼块、充电桩与换电柜逐字段生成摘要；`MapReleaseService` 提供
+  预览、发布（内容未变时幂等）与回滚；`MapReleaseGuard` 在受理入口拦截未发布园区。
+  管理端新增 `/api/admin/park/map-releases/*` 与工作台页面 `/infrastructure/map-releases`。
+- **地址预检**：`OrderEndpointResolver` 支持只读 `dryRun`，与正式受理共用判据但不落站点；
+  `ParkOrderPrecheckService` 返回实际交接点、服务时段、地图版本与拒绝原因。下单请求可回传
+  预检结果，提交前复核交接点与地图版本（`ORDER_ENDPOINT_CHANGED_RECONFIRM`）。
+- **运营范围基线工具**：新增 `scripts/geo/service_area_baseline.py`，把种子 sha256、围栏、
+  运行参数与测算结果写入同一份 JSON，支持覆盖范围复算与输入追溯。门点台账、可达矩阵与
+  在线路线审计依赖现场运营数据，保留在运营环境，不随公开仓库分发。
+- **一键演示与数据包**：新增 `docker-compose.demo.yml`、`scripts/demo/up.sh|ps1` 与
+  `scripts/demo/smoke.js`；`deploy/data-packs/` 提供 `base`、`park-default`、
+  `demo-business` 三个带 `manifest.json` 校验和的版本化数据包。
+- **空库基线**：新增 `back/sql/baseline/schema.sql`、`VERSION` 与 `manifest.json`，
+  空库只执行一份结构基线；`scripts/db/` 提供基线重建、结构比对与数据包校验工具。
+- **分布式任务锁**：调度器与仿真 tick 通过 Redis 锁避免多实例重复执行。
+- **RabbitMQ 发布确认**：Outbox 事件在 Broker confirm 后才标记发布成功，不可路由或
+  确认超时会进入既有重试流程。
+- **移动端历史与身份**：新增本地身份、历史订单与分享追踪入口，断线后保留当前订单。
+- **SSE 恢复与工作台改进**：补齐断线重连、事件重放与快照兜底；工作台统一失败原因展示，
+  异常入口可按 ID 定位并自动打开处置抽屉。
 
 ### Changed
 
-- **品牌中立化**：原试点品牌与地名标识全部收敛为 `PARK-*` / 园区通用口径，项目定位为纯粹的园区无人车调度平台
-  - 站点/围栏/车辆编码 `ZJF-* → PARK-*`，站点区域 `ZJF → PARK`，场景码 `ZJF_DIESHIQIAO_PILOT / ZJF_CHUANJIANG_PILOT → PARK_PILOT`
-  - Flyway 迁移更名：`V21__park_geo_textile → V21__park_geo`、`V23__zjf_chuanjiang_pilot → V23__park_south_pilot`、`V24__fix_zfj_station_coordinates → V24__fix_park_station_coordinates`、`V25/V26/V28/V29/V30/V32/V44` 去 `zjf` 前缀、`V27__zjf_dieshiqiao_pilot → V27__park_north_pilot`
-  - seed 更名：`zjf_*.sql → park_*.sql`（geo / facility_v2 / road_network / charging_points / energy_sites / standby_slots / service_area / swap_cabinets / zone_east_input / amap_terminal_links / retire_*）
-  - 前端 maps 更名与常量重命名：`textileParkGeo.ts → parkGeo.ts`（`TEXTILE_PARK_GEO → PARK_GEO`）、`zjfPilotGeo.ts → parkPilotGeo.ts`（`ZJF_PILOT_GEO → PARK_PILOT_GEO`、`ZJF_L0_COVERAGE.south/north`）、`zjfStationAnchors.ts → parkStationAnchors.ts`（`ZJF_* → PARK_*`）
-  - 后端类更名：`ZjfStationGeoAdminService → ParkStationGeoAdminService`、`ZjfDeliveryFlowAcceptanceTest → ParkDeliveryFlowAcceptanceTest`、`ZjfStationGeoAdminServiceTest → ParkStationGeoAdminServiceTest`
-  - CARLA 产物与脚本：`zjf_pilot.net.xml/xodr → park_pilot.*`、`ZjfDieshiqiaoPilot` 导入包 → `ParkPilot`
-- **新增迁移 `V66__brand_neutral_rename.sql`**：对已部署库幂等改写存量编码与名称（`t_park / t_park_geofence / t_station / t_vehicle / t_parking_slot / t_charging_pile`）
-- **文档收敛**：删除品牌化与面试侧文档（演示任务路线图保留并按通用口径整理）；README 重写为纯调度平台说明；根目录游离文件 `decoded.txt`、`.gh-check.js` 删除
+- **数据库交付方式**：空库改为「基线 + 数据包」，存量库继续使用 V01–V67 Flyway 链；
+  新迁移统一使用日期版本（`V<YYYY.MM.DD.NN>__<snake_case>.sql`）。
+- **品牌中立化**：站点、围栏、车辆、场景码与文档全部收敛为 `PARK-*` / 园区通用口径；
+  迁移 `V66__brand_neutral_rename.sql` 对存量库幂等改写编码与名称。
+- **部署入口**：生产 Compose 统一使用数据包与健康检查；K8s 移除独立基线 Job；
+  Nginx 模板移除与项目无关的站点，域名改为占位符。
+- **文档与仓库规范**：重写根目录、后端与前端 README；新增行为准则、Issue / PR 模板、
+  Dependabot 与安全策略；内部运营台账不再随公开仓库分发。
+
+### Fixed
+
+- **地图计划线异常**：拦截单段超过 3 km 的跳跃与 `STRAIGHT_LINE` 来源的计划线，
+  避免把历史残留的低顶点审计行画成道路路线，并在顶栏给出异常原因。
+- **仿真 tick 容错**：单台车辆异常不再冻结整个园区的仿真推进。
+- **调度查询性能**：整园订单读取收进候选窗口，消除重复站点回查；整园快照按 tick 合流；
+  管理端 SSE 无订阅时跳过快照组装。
+- **前端请求与缓存**：生产 Nginx 开启 gzip；SSE 断线后的兜底刷新改为单链路，
+  避免重复轮询和过期响应覆盖新订单。
+- **派车结果一致性**：自动派车返回 `MANUAL_PENDING` 时，工作台展示真实原因与处置入口，
+  不再统一提示「派车完成」。
+
+### Security
+
+- 移除仓库与数据包中第三方地图返回的可再分发路线几何，在线路线仅按需调用；
+  本地 OSM 路网可独立支撑调度与追踪。
+- 默认口令、消息账号、管理端密钥与地图 Key 全部改为环境变量占位值；`.env` 不进入版本库。
+- 生产模板默认开启管理端鉴权、字段加密与 CORS 白名单，管理端点仅限内网访问。
+
+### Removed
+
+- 删除 `back/sql/init/00-run-migrations.sh`、K8s 独立基线 Job 与旧基线脚本。
+- 删除前端未使用的 `styles/theme.less`。
+- 删除 Nginx 模板中与 DispatchFlow 无关的站点配置。
 
 ### Deploy Notes
 
-- **已部署环境升级步骤**：历史迁移文件描述变更会使 Flyway 校验失败，需先执行 `flyway repair`（修复校验和与描述），再启动应用让 V66 幂等改写存量数据；新库直接全量迁移即可
-- 升级后请确认 `t_station` 编码前缀为 `PARK-`、`t_park.scenario_code = 'PARK_PILOT'`、`t_station.area = 'PARK'`
+- 已部署环境若曾修改历史迁移文件，请先执行 `flyway repair`，再启动应用。
+- 新库由 `back/sql/baseline/schema.sql`（V67）初始化，随后按需应用日期版本迁移。
+- 升级后确认 `t_park.scenario_code = 'PARK_PILOT'`、站点编码前缀为 `PARK-`。
+- 演示环境可执行 `bash scripts/demo/up.sh --reset` 从空库重建。
 
 ## [0.6.0] - 2026-07-19
 
@@ -132,7 +185,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 4 个新表创建：`t_building_block / t_dispatch_pause_state / t_route_audit / t_route_health_metric`
 - 7 个建筑块初始化：PARK-BLD-001~007
 - V43 迁移成功（success=1, execution_time=546ms）
-- 外部 HTTPS 访问正常（`https://www.aplicity.online`，状态码 200）
+- 外部 HTTPS 访问正常（自有域名，状态码 200）
 - 前端工作台页面、后端健康检查均通过
 
 ## [0.4.0] - 2026-07-18
@@ -205,7 +258,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - CSP 策略：新增 `worker-src 'self' blob:` 修复高德地图矢量瓦片 Worker 创建
-- CSP 策略：`connect-src` 中 `wss: ws:` 收紧为 `wss://*.aplicity.online`
+- CSP 策略：`connect-src` 中 `wss: ws:` 收紧为自有域名
 - Vite 构建配置：新增 `target: 'es2020'`、`chunkSizeWarningLimit: 1000`、`sourcemap` 按 analyze 模式开启
 - iOS 状态栏：`apple-mobile-web-app-status-bar-style` 由 `black-translucent` 改为 `black`
 
