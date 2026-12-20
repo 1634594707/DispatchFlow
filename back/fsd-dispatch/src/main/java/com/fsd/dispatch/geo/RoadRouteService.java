@@ -24,4 +24,9 @@ public interface RoadRouteService {
     default ProviderStatus status() {
         return ProviderStatus.unknown(providerName());
     }
+
+    /** 本地路网图片段数；非图类 provider 默认 0，供健康端点中性上报。 */
+    default int segmentCount() {
+        return 0;
+    }
 }

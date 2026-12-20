@@ -6,6 +6,7 @@ import com.fsd.dispatch.geo.spi.DispatchDistanceProvider;
 import com.fsd.dispatch.geo.spi.DistanceMatrixResult;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,7 +45,7 @@ public class DistanceProviderChain {
         }
         List<DispatchDistanceProvider> matched = new ArrayList<>();
         for (DispatchDistanceProvider provider : providers) {
-            if (selected.equalsIgnoreCase(provider.providerName())) {
+            if (matchesDistanceProvider(selected, provider.providerName())) {
                 matched.add(provider);
             }
         }
@@ -52,6 +53,21 @@ public class DistanceProviderChain {
             log.warn("fsd.geo.dispatch.distance-provider={} 未匹配到任何已注册距离 provider，距离链为空", selected);
         }
         return matched;
+    }
+
+    /**
+     * 配置 token 与注册名归一匹配：大小写不敏感，忽略连字符、下划线与空白。
+     * 例：{@code local-park} 匹配 {@code localPark}，与路由链归一规则保持一致。
+     */
+    static boolean matchesDistanceProvider(String token, String providerName) {
+        if (token == null || providerName == null) {
+            return false;
+        }
+        return normalize(token).equals(normalize(providerName));
+    }
+
+    private static String normalize(String value) {
+        return value.toLowerCase(Locale.ROOT).replaceAll("[-_\\s]", "");
     }
 
     /** 选中的 provider 中是否存在可用者。 */
