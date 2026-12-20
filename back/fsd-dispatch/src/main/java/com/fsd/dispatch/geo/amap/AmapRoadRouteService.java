@@ -6,8 +6,10 @@ import com.fsd.dispatch.config.AmapProperties;
 import com.fsd.dispatch.geo.ParkGeoTransformService.GeoPoint;
 import com.fsd.dispatch.geo.RoadRouteFollower;
 import com.fsd.dispatch.geo.RoadRouteResult;
-import com.fsd.dispatch.geo.RoadRouteService;
 import com.fsd.dispatch.geo.RoadRouteSource;
+import com.fsd.dispatch.geo.spi.CoordinateBasis;
+import com.fsd.dispatch.geo.spi.ProviderStatus;
+import com.fsd.dispatch.geo.spi.RouteProvider;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.io.IOException;
@@ -20,26 +22,30 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 
 @Service
-@Qualifier("amap")
-public class AmapRoadRouteService implements RoadRouteService {
+@Order(10)
+public class AmapRoadRouteService implements RouteProvider {
 
     private static final Logger log = LoggerFactory.getLogger(AmapRoadRouteService.class);
 
     private final AmapProperties amapProperties;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
-    private final Map<String, CacheEntry> cache = new ConcurrentHashMap<>();
+    /** access-order LRU：get 刷新访问序；超容淘汰最久未访问条目。线程安全由同步包装保证。 */
+    private final Map<String, CacheEntry> cache;
+    private final int cacheMaxEntries;
     private final AtomicLong fallbackCount = new AtomicLong(0);
     private final AtomicLong amapSuccessCount = new AtomicLong(0);
 
@@ -47,6 +53,8 @@ public class AmapRoadRouteService implements RoadRouteService {
         this.amapProperties = amapProperties;
         this.objectMapper = objectMapper;
         AmapProperties.DrivingConfig cfg = amapProperties.getDriving();
+        this.cacheMaxEntries = Math.max(1, cfg.getCacheMaxEntries());
+        this.cache = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true));
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(Math.max(500, cfg.getTimeoutMs())))
                 .build();
@@ -72,7 +80,7 @@ public class AmapRoadRouteService implements RoadRouteService {
         }
         if (!isAvailable()) {
             RoadRouteResult fallback = fallbackStraightLine(origin, destination);
-            cache.put(cacheKey, new CacheEntry(fallback, Instant.now().plusSeconds(300)));
+            putCache(cacheKey, new CacheEntry(fallback, Instant.now().plusSeconds(300)));
             return fallback;
         }
         try {
@@ -81,7 +89,7 @@ public class AmapRoadRouteService implements RoadRouteService {
                 amapSuccessCount.incrementAndGet();
                 RoadRouteResult result = fromApi.get();
                 long ttl = amapProperties.getDriving().getCacheTtlSeconds();
-                cache.put(cacheKey, new CacheEntry(result, Instant.now().plusSeconds(Math.max(60, ttl))));
+                putCache(cacheKey, new CacheEntry(result, Instant.now().plusSeconds(Math.max(60, ttl))));
                 return result;
             }
         } catch (IOException | InterruptedException ex) {
@@ -91,8 +99,19 @@ public class AmapRoadRouteService implements RoadRouteService {
             log.warn("Amap driving route failed: {}", ex.getMessage());
         }
         RoadRouteResult fallback = fallbackStraightLine(origin, destination);
-        cache.put(cacheKey, new CacheEntry(fallback, Instant.now().plusSeconds(300)));
+        putCache(cacheKey, new CacheEntry(fallback, Instant.now().plusSeconds(300)));
         return fallback;
+    }
+
+    @Override
+    public String providerName() {
+        return "amap";
+    }
+
+    @Override
+    public ProviderStatus status() {
+        return new ProviderStatus(providerName(), ProviderStatus.CAPABILITY_ROUTING, isAvailable(),
+                amapSuccessCount.get(), fallbackCount.get(), null, CoordinateBasis.GCJ02);
     }
 
     public long getFallbackCount() {
@@ -190,6 +209,24 @@ public class AmapRoadRouteService implements RoadRouteService {
         double meters = RoadRouteFollower.fromPolyline(line).totalMeters();
         fallbackCount.incrementAndGet();
         return new RoadRouteResult(line, meters, RoadRouteSource.STRAIGHT_LINE);
+    }
+
+    private void putCache(String key, CacheEntry entry) {
+        synchronized (cache) {
+            cache.put(key, entry);
+            while (cache.size() > cacheMaxEntries) {
+                Iterator<Map.Entry<String, CacheEntry>> iterator = cache.entrySet().iterator();
+                iterator.next();
+                iterator.remove();
+            }
+        }
+    }
+
+    /** 测试辅助：当前缓存条目数；TTL 过期条目仍按既有语义在读路径惰性清除。 */
+    int cacheSize() {
+        synchronized (cache) {
+            return cache.size();
+        }
     }
 
     private static String cacheKey(GeoPoint origin, GeoPoint destination) {
