@@ -20,7 +20,6 @@ import com.fsd.dispatch.geo.RoadRouteCollisionValidator;
 import com.fsd.dispatch.geo.RoadRouteResult;
 import com.fsd.dispatch.geo.RoadRouteSource;
 import com.fsd.dispatch.geo.local.LocalParkDistanceProvider;
-import com.fsd.dispatch.geo.local.LocalPilotRoadGraphService;
 import com.fsd.dispatch.geo.spi.CoordinateBasis;
 import com.fsd.dispatch.geo.spi.DispatchDistanceProvider;
 import com.fsd.dispatch.geo.spi.ProviderStatus;
@@ -68,6 +67,7 @@ class GeoSpiOfflineDemoTest {
         when(provider.status()).thenReturn(new ProviderStatus(name, ProviderStatus.CAPABILITY_ROUTING,
                 available, success, fallback, lastError, basis));
         when(provider.planDrivingRoute(any(GeoPoint.class), any(GeoPoint.class))).thenReturn(result);
+        when(provider.segmentCount()).thenReturn(0);
         return provider;
     }
 
@@ -129,6 +129,7 @@ class GeoSpiOfflineDemoTest {
                 CoordinateBasis.GCJ02, routeResult(RoadRouteSource.AMAP, 4));
         RouteProvider localGraph = routeProvider("localGraph", true, 5L, 1L, null,
                 CoordinateBasis.GCJ02, routeResult(RoadRouteSource.LOCAL_GRAPH, 3));
+        when(localGraph.segmentCount()).thenReturn(18);
         RouteProvider openrouting = routeProvider("openrouting", false, 0L, 0L,
                 "placeholder not configured", CoordinateBasis.WGS84,
                 routeResult(RoadRouteSource.STRAIGHT_LINE, 0));
@@ -165,12 +166,8 @@ class GeoSpiOfflineDemoTest {
         DistanceProviderChain localDistanceChain =
                 new DistanceProviderChain(distanceProviders, localDistanceProperties);
 
-        // —— 健康服务（真实 admin 服务，桩 provider 列表 + 桩本地图服务） ——
-        LocalPilotRoadGraphService localGraphService = mock(LocalPilotRoadGraphService.class);
-        when(localGraphService.isAvailable()).thenReturn(true);
-        when(localGraphService.segmentCount()).thenReturn(18);
-        RoadRouteHealthAdminService healthService =
-                new RoadRouteHealthAdminService(routeProviders, localGraphService);
+        // —— 健康服务（真实 admin 服务，桩 provider 列表，经中性 SPI 读取本地图状态） ——
+        RoadRouteHealthAdminService healthService = new RoadRouteHealthAdminService(routeProviders);
         RoadRouteHealthResponse health = healthService.getHealth();
 
         // —— 行为断言（与既有单测口径一致） ——
