@@ -501,10 +501,21 @@ fsd:
       ca-cert-path: ${FSD_VDA5050_MQTT_CA_CERT_PATH:}
       client-cert-path: ${FSD_VDA5050_MQTT_CLIENT_CERT_PATH:}
       client-key-path: ${FSD_VDA5050_MQTT_CLIENT_KEY_PATH:}
+  geo:
+    dispatch:
+      # 派单距离混合权重（中性配置，与服务商解耦）。0=仅园区路网；1=完全采用外部矩阵距离。
+      blend-weight: ${FSD_GEO_DISPATCH_BLEND_WEIGHT:0.3}
+      # 距离 provider 选择：auto=按 @Order 逐级降级（高德矩阵→本地 haversine）；
+      # amap=仅高德；local-park=仅本地 haversine（不发起外部请求）。
+      distance-provider: ${FSD_GEO_DISPATCH_DISTANCE_PROVIDER:auto}
+      # 路线 provider 选择：auto=按 @Order 逐级降级；amap=仅外部路网；
+      # local-graph=仅本地路网图；openrouting=预留开源路由（当前不可用占位）。
+      route-provider: ${FSD_GEO_DISPATCH_ROUTE_PROVIDER:auto}
   amap:
     web-service-key: ${FSD_AMAP_WEB_SERVICE_KEY:}
     logistics:
       enabled: ${FSD_AMAP_LOGISTICS_ENABLED:false}
+      # 历史兼容项：权重已迁移至 fsd.geo.dispatch.blend-weight，本键不再参与运行时评分。
       blend-weight: ${FSD_AMAP_LOGISTICS_BLEND_WEIGHT:0.3}
       timeout-ms: ${FSD_AMAP_LOGISTICS_TIMEOUT_MS:3000}
     driving:
@@ -512,6 +523,8 @@ fsd:
       timeout-ms: ${FSD_AMAP_DRIVING_TIMEOUT_MS:4000}
       base-url: ${FSD_AMAP_DRIVING_BASE_URL:https://restapi.amap.com/v3/direction/driving}
       cache-ttl-seconds: ${FSD_AMAP_DRIVING_CACHE_TTL:3600}
+      # 路线缓存上限条目数；超出后按最久未访问（LRU）淘汰，不引入额外缓存依赖。
+      cache-max-entries: ${FSD_AMAP_DRIVING_CACHE_MAX_ENTRIES:512}
   # 高峰档（§7.2）：t_peak_mode_state 的两条 cron 都是 NULL 时调度器永不翻档 —— 高峰分支等于没有。
   # 而手工开过 PEAK 的园区若没有 schedule_end_cron 就没有出口，所以给一个兜底上限时长。
   peak-mode:
