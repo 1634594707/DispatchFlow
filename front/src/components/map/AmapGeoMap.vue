@@ -219,7 +219,7 @@ async function mountMap() {
   const provider = resolveGeoMapProvider()
   if (!provider || !hostRef.value) {
     loading.value = false
-    error.value = provider ? '地图容器未就绪' : '高德 Key 未配置或 VITE_MAP_PROVIDER 不是 AMAP'
+    error.value = provider ? '地图容器未就绪' : '地图底图未配置或当前 provider 不可用'
     return
   }
 
@@ -241,17 +241,26 @@ async function mountMap() {
       handle.value.fitViewToPoints(initialFit)
     }
   } catch (err) {
-    error.value = err instanceof Error ? err.message : '高德地图加载失败'
+    error.value = err instanceof Error ? err.message : '地图加载失败'
   } finally {
     loading.value = false
   }
 }
 
+let resizeObserver: ResizeObserver | null = null
+
 onMounted(() => {
+  // 容器尺寸变化（面板折叠/展开、窗口缩放）时通知底层地图重排；示意图适配器内部 no-op。
+  resizeObserver = new ResizeObserver(() => {
+    handle.value?.resize()
+  })
+  if (hostRef.value) resizeObserver.observe(hostRef.value)
   void mountMap()
 })
 
 onUnmounted(() => {
+  resizeObserver?.disconnect()
+  resizeObserver = null
   handle.value?.destroy()
   handle.value = null
 })
