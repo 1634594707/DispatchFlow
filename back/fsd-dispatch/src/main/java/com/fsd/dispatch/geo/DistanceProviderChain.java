@@ -83,11 +83,16 @@ public class DistanceProviderChain {
             if (!provider.isAvailable()) {
                 continue;
             }
-            Optional<DistanceMatrixResult> matrix = provider.batchDistance(origins, destination);
-            if (matrix.isPresent()) {
-                return matrix;
+            try {
+                Optional<DistanceMatrixResult> matrix = provider.batchDistance(origins, destination);
+                if (matrix.isPresent()) {
+                    return matrix;
+                }
+                log.warn("Distance provider {} 未返回矩阵，降级到下一跳", provider.providerName());
+            } catch (RuntimeException ex) {
+                log.warn("Distance provider {} 调用失败，降级到下一跳: {}",
+                        provider.providerName(), ex.getMessage());
             }
-            log.warn("Distance provider {} 未返回矩阵，降级到下一跳", provider.providerName());
         }
         return Optional.empty();
     }

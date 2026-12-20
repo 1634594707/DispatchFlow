@@ -39,13 +39,14 @@ import org.junit.jupiter.api.Test;
  * 离线无头演示快照：纯测试上下文装配路由链 / 距离链 / 健康映射 / 缓存上限配置，
  * 不启动 Spring Boot，不访问 MySQL / Redis / MQTT，不发起任何外部 HTTP 请求。
  *
- * <p>快照 JSON 写入 {@code scratch/build-logs/geo-spi-demo-snapshot.json}；完整服务启动、
+ * <p>快照 JSON 默认写入当前模块的 {@code target/geo-spi-demo-snapshot.json}，可用
+ * {@code fsd.geo.demo.snapshot} 系统属性覆盖；完整服务启动、
  * 后端控制器鉴权与前端 GUI 页面不属于本测试演示范围。
  */
 class GeoSpiOfflineDemoTest {
 
-    private static final Path SNAPSHOT = Paths.get(
-            "/home/user/Doubao/chats/38456630089071362/scratch/build-logs/geo-spi-demo-snapshot.json");
+    private static final Path SNAPSHOT = Paths.get(System.getProperty(
+            "fsd.geo.demo.snapshot", "target/geo-spi-demo-snapshot.json"));
 
     private GeoPoint point(int index) {
         return new GeoPoint(new BigDecimal("121.0" + index), new BigDecimal("31.9" + index));

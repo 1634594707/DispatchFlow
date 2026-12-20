@@ -45,6 +45,13 @@ export class LeafletProvider implements MapProvider {
       attributionControl: true,
     })
 
+    const paneFor = (zIndex: number | undefined, name: string): string => {
+      const paneName = `geo-${name}-${zIndex ?? 0}`
+      const pane = map.getPane(paneName) ?? map.createPane(paneName)
+      pane.style.zIndex = String(400 + (zIndex ?? 0))
+      return paneName
+    }
+
     const tileUrl = readRuntimeConfigValue('VITE_MAP_TILE_URL')
     if (tileUrl) {
       const attribution = readRuntimeConfigValue('VITE_MAP_ATTRIBUTION')
@@ -92,14 +99,19 @@ export class LeafletProvider implements MapProvider {
         return marker
       }
       // 无图标 URL 时用圆形标记，避免引用 Leaflet 默认缺失图片资源。
-      return L.circleMarker(position, {
+      const marker = L.circleMarker(position, {
         radius: item.selected ? 20 : 16,
         color: '#56B9C8',
         weight: 2,
         fillColor: '#56B9C8',
         fillOpacity: 0.85,
-        zIndex: item.selected ? 180 : 140,
+        pane: paneFor(item.selected ? 180 : 140, 'marker'),
       })
+      marker.on('click', () => {
+        const current = markerEntries.get(item.id)
+        options.onMarkerClick?.(current ? current.item : item)
+      })
+      return marker
     }
 
     return {
@@ -153,7 +165,7 @@ export class LeafletProvider implements MapProvider {
             fillColor: item.fillColor ?? 'rgba(103, 197, 135, 0.12)',
             fillOpacity: item.fillOpacity ?? 0.35,
             dashArray: item.lineDash?.length ? item.lineDash.join(', ') : undefined,
-            zIndex: item.zIndex ?? 10,
+            pane: paneFor(item.zIndex, 'polygon'),
           }).addTo(map),
         )
       },
@@ -165,7 +177,7 @@ export class LeafletProvider implements MapProvider {
             weight: item.strokeWeight ?? 4,
             opacity: item.strokeOpacity ?? 0.85,
             dashArray: item.lineDash?.length ? item.lineDash.join(', ') : undefined,
-            zIndex: item.zIndex ?? 50,
+            pane: paneFor(item.zIndex, 'polyline'),
           }).addTo(map),
         )
       },
@@ -178,7 +190,7 @@ export class LeafletProvider implements MapProvider {
             weight: item.strokeWeight ?? 1,
             fillColor: item.fillColor ?? 'rgba(100, 149, 237, 0.06)',
             fillOpacity: item.fillOpacity ?? 0.2,
-            zIndex: item.zIndex ?? 2,
+            pane: paneFor(item.zIndex, 'circle'),
           }).addTo(map),
         )
       },

@@ -85,6 +85,21 @@ class DistanceProviderChainTest {
     }
 
     @Test
+    void autoFallsBackWhenFirstProviderThrows() {
+        DispatchDistanceProvider amap = provider("amap", true, Optional.empty());
+        when(amap.batchDistance(anyList(), any(GeoPoint.class)))
+                .thenThrow(new IllegalStateException("provider failure"));
+        DispatchDistanceProvider local = provider("local-park", true,
+                Optional.of(new DistanceMatrixResult(List.of(1000D), "local-park", CoordinateBasis.GCJ02)));
+
+        DistanceProviderChain chain = chain(List.of(amap, local), "auto");
+        Optional<DistanceMatrixResult> result = chain.firstAvailable(List.of(), dest());
+
+        assertThat(result).isPresent();
+        assertThat(result.get().providerName()).isEqualTo("local-park");
+    }
+
+    @Test
     void configuredAmapOnlySkipsLocal() {
         DispatchDistanceProvider amap = provider("amap", true,
                 Optional.of(new DistanceMatrixResult(List.of(2000D), "amap", CoordinateBasis.GCJ02)));

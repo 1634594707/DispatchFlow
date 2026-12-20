@@ -92,7 +92,8 @@ class DistanceProviderChainAssemblyTest {
         }
 
         @Override
-        public Optional<DistanceMatrixResult> batchDistance(List<GeoPoint> origins, GeoPoint destination) {\n            return Optional.empty();
+        public Optional<DistanceMatrixResult> batchDistance(List<GeoPoint> origins, GeoPoint destination) {
+            return Optional.empty();
         }
     }
 }

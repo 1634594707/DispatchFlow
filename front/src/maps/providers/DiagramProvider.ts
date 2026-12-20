@@ -159,7 +159,7 @@ export class DiagramProvider implements MapProvider {
           group.appendChild(image)
         } else {
           const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
-          dot.setAttribute('r', item.selected ? 4 : 3)
+          dot.setAttribute('r', String(item.selected ? 4 : 3))
           dot.setAttribute('fill', '#56B9C8')
           group.appendChild(dot)
         }

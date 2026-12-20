@@ -42,6 +42,7 @@ cd "$ROOT/back"
 echo "[1/2] 离线编译并运行定向 SPI 演示测试（无 DB / Redis / MQTT / 外网请求）"
 mvn -B -o -Dmaven.repo.local="$M2_REPO" \
   -pl fsd-dispatch,fsd-admin-api -am test \
+  -Dfsd.geo.demo.snapshot="$SNAPSHOT" \
   -Dtest='GeoSpiOfflineDemoTest,RoadRouteHealthAdminServiceTest,AmapRoadRouteServiceCacheTest,ChainedRoadRouteServiceDegradeTest,RouteProviderChainTest,RouteProviderChainAssemblyTest,DistanceProviderChainTest,DistanceProviderChainAssemblyTest' \
   -Dsurefire.failIfNoSpecifiedTests=false 2>&1 | tee "$DEMO_LOG"
 
