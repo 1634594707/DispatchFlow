@@ -107,16 +107,16 @@ public class DispatchGeoDistanceService {
                 continue;
             }
             List<Double> meters = matrix.get().distanceMeters();
-            double geoPx = i < meters.size() ? metersToParkPx(meters.get(i)) : parkPx;
+            double geoPx = i < meters.size() ? metersToParkPx(meters.get(i), parkPx) : parkPx;
             result.add(parkPx * (1D - blendWeight) + geoPx * blendWeight);
         }
         return result;
     }
 
     /** 米 → 园区 px（与 ParkGeoTransform 比例一致，用于评分量级对齐）。 */
-    private double metersToParkPx(double meters) {
-        if (meters <= 0 || Double.isInfinite(meters) || Double.isNaN(meters)) {
-            return Double.MAX_VALUE;
+    private double metersToParkPx(double meters, double parkPx) {
+        if (meters < 0 || Double.isInfinite(meters) || Double.isNaN(meters)) {
+            return parkPx;
         }
         // 默认 2400m 宽 / 1200px → 2m/px
         return meters / 2.0;

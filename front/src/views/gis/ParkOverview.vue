@@ -142,7 +142,7 @@ import {
   buildOperationalStationMarkers,
   buildVehicleGeoMarkers,
   filterWorkbenchSituationStations,
-  isAmapConfigured,
+  isGeoMapAvailable,
   pilotMapCenter,
   PARK_PILOT_GEO,
 } from '@/maps'
@@ -173,7 +173,7 @@ const mapUpdatedAt = ref<Date | null>(null)
 /** §6.3/§6.5：取数失败必须可见 —— 停更的地图看起来和正常一模一样，是最容易骗人的一种失效。 */
 const refreshError = ref<string | null>(null)
 const mapVersionCode = ref<string>('--')
-const geoMapAvailable = isAmapConfigured()
+const geoMapAvailable = isGeoMapAvailable()
 const mapLevel = ref<MapLevel>('L1')
 const { metadata: parkMetadata, anchor: parkAnchor } = useParkMetadata()
 const realtime = useRealtimeStore()

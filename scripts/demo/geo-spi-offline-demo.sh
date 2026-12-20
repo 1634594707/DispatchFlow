@@ -25,17 +25,19 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-# 工具链路径可用环境变量覆盖；缺省时回退到本机离线工具链位置。
-ENV_SH="${FSD_TOOLS_ENV_SH:-/home/user/Doubao/chats/38456630089071362/scratch/tools/env.sh}"
-M2_REPO="${FSD_MAVEN_REPO:-/home/user/Doubao/chats/38456630089071362/scratch/tools/m2}"
-BUILD_LOG_DIR="${FSD_BUILD_LOG_DIR:-/home/user/Doubao/chats/38456630089071362/scratch/build-logs}"
+# 工具链路径可用环境变量覆盖；缺省时使用当前环境的 Maven 与本地仓库。
+ENV_SH="${FSD_TOOLS_ENV_SH:-}"
+M2_REPO="${FSD_MAVEN_REPO:-$HOME/.m2/repository}"
+BUILD_LOG_DIR="${FSD_BUILD_LOG_DIR:-$ROOT/build-logs}"
 SNAPSHOT="$BUILD_LOG_DIR/geo-spi-demo-snapshot.json"
 DEMO_LOG="$BUILD_LOG_DIR/geo-spi-offline-demo.log"
 
 mkdir -p "$BUILD_LOG_DIR"
 
 # shellcheck source=/dev/null
-source "$ENV_SH"
+if [[ -n "$ENV_SH" ]]; then
+  source "$ENV_SH"
+fi
 
 cd "$ROOT/back"
 

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import com.fsd.admin.vo.RoadRouteHealthResponse;
 import com.fsd.admin.vo.RouteProviderHealthVO;
+import com.fsd.dispatch.config.GeoDispatchProperties;
 import com.fsd.dispatch.geo.spi.CoordinateBasis;
 import com.fsd.dispatch.geo.spi.ProviderStatus;
 import com.fsd.dispatch.geo.spi.RouteProvider;
@@ -37,8 +38,8 @@ class RoadRouteHealthAdminServiceTest {
         RouteProvider openrouting = provider("openrouting", false, 0L, 0L,
                 "placeholder not configured", CoordinateBasis.WGS84);
 
-        RoadRouteHealthAdminService service =
-                new RoadRouteHealthAdminService(List.of(amap, local, openrouting));
+        RoadRouteHealthAdminService service = new RoadRouteHealthAdminService(
+                List.of(amap, local, openrouting), new GeoDispatchProperties());
         RoadRouteHealthResponse response = service.getHealth();
 
         // ① 旧布尔与计数值与改造前一致
@@ -75,8 +76,31 @@ class RoadRouteHealthAdminServiceTest {
     }
 
     @Test
+    void explicitLocalGraphSelectionExcludesAvailableAmapFromActiveHealth() {
+        RouteProvider amap = provider("amap", true, 12L, 3L, null, CoordinateBasis.GCJ02);
+        RouteProvider local = provider("localGraph", true, 5L, 1L, null, CoordinateBasis.GCJ02);
+        GeoDispatchProperties properties = new GeoDispatchProperties();
+        properties.setRouteProvider("local-graph");
+        RoadRouteHealthAdminService service = new RoadRouteHealthAdminService(List.of(amap, local), properties);
+
+        RoadRouteHealthResponse response = service.getHealth();
+
+        assertFalse(response.isAmapDriving());
+        assertTrue(response.isLocalGraph());
+        assertTrue(response.getDetail().startsWith("LOCAL_GRAPH_MODE"));
+        assertTrue(response.getProviders().get(0).isAvailable());
+
+        properties.setRouteProvider("unknown");
+        response = service.getHealth();
+        assertFalse(response.isAmapDriving());
+        assertFalse(response.isLocalGraph());
+        assertTrue(response.getDetail().startsWith("NO_ROUTE_AVAILABLE"));
+    }
+
+    @Test
     void emptyProviderListKeepsOldContractDefaults() {
-        RoadRouteHealthAdminService service = new RoadRouteHealthAdminService(List.of());
+        RoadRouteHealthAdminService service = new RoadRouteHealthAdminService(
+                List.of(), new GeoDispatchProperties());
         RoadRouteHealthResponse response = service.getHealth();
 
         assertFalse(response.isAmapDriving());

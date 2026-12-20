@@ -72,4 +72,19 @@ class DispatchGeoDistanceServiceBlendTest {
 
         assertThat(blended.get(0)).isEqualTo(100D);
     }
+
+    @Test
+    void shouldKeepZeroMeterDistanceAsZero() {
+        DispatchDistanceProvider provider = mock(DispatchDistanceProvider.class);
+        when(provider.providerName()).thenReturn("local-park");
+        when(provider.isAvailable()).thenReturn(true);
+        when(provider.batchDistance(anyList(), any(GeoPoint.class))).thenReturn(Optional.of(
+                new DistanceMatrixResult(List.of(0D), "local-park", CoordinateBasis.GCJ02)));
+
+        DispatchGeoDistanceService service = serviceWith(provider, 1D);
+        List<Double> blended = service.applyGeoBlend(
+                List.of(new VehicleEntity()), mock(ParkStationResponse.class), List.of(100D));
+
+        assertThat(blended.get(0)).isZero();
+    }
 }

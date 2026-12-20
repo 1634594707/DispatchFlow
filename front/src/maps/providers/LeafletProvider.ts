@@ -44,6 +44,7 @@ export class LeafletProvider implements MapProvider {
       zoomControl: true,
       attributionControl: true,
     })
+    options.container.style.isolation = 'isolate'
 
     const paneFor = (zIndex: number | undefined, name: string): string => {
       const paneName = `geo-${name}-${zIndex ?? 0}`
@@ -96,6 +97,9 @@ export class LeafletProvider implements MapProvider {
           const current = markerEntries.get(item.id)
           options.onMarkerClick?.(current ? current.item : item)
         })
+        if (item.label && item.showLabel !== false) {
+          marker.bindTooltip(item.label, { permanent: true, direction: 'top', offset: [0, -18] })
+        }
         return marker
       }
       // 无图标 URL 时用圆形标记，避免引用 Leaflet 默认缺失图片资源。
@@ -111,6 +115,9 @@ export class LeafletProvider implements MapProvider {
         const current = markerEntries.get(item.id)
         options.onMarkerClick?.(current ? current.item : item)
       })
+      if (item.label && item.showLabel !== false) {
+        marker.bindTooltip(item.label, { permanent: true, direction: 'top', offset: [0, -12] })
+      }
       return marker
     }
 
@@ -153,7 +160,7 @@ export class LeafletProvider implements MapProvider {
         })
         if (fitOptions?.fitView && markerEntries.size > 0) {
           const bounds = L.latLngBounds([...markerEntries.values()].map((entry) => toLeaflet(entry.item.position)))
-          map.fitBounds(bounds, { padding: [80, 80] })
+          map.fitBounds(bounds, { padding: [80, 80], maxZoom: 19 })
         }
       },
       setPolygons(nextPolygons: GeoMapPolygon[]) {
@@ -201,7 +208,7 @@ export class LeafletProvider implements MapProvider {
           return
         }
         const bounds = L.latLngBounds(points.map(toLeaflet))
-        map.fitBounds(bounds, { padding: [padding[0] ?? 72, padding[1] ?? 72] })
+        map.fitBounds(bounds, { padding: [padding[0] ?? 72, padding[1] ?? 72], maxZoom: 19 })
       },
       resize() {
         map.invalidateSize()

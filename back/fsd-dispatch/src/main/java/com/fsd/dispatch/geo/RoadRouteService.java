@@ -1,6 +1,7 @@
 package com.fsd.dispatch.geo;
 
 import com.fsd.dispatch.geo.ParkGeoTransformService.GeoPoint;
+import com.fsd.dispatch.geo.spi.CoordinateBasis;
 import com.fsd.dispatch.geo.spi.ProviderStatus;
 
 /**
@@ -22,7 +23,8 @@ public interface RoadRouteService {
 
     /** 运行状态；默认未知状态，适配器可覆盖以暴露成功/降级计数。 */
     default ProviderStatus status() {
-        return ProviderStatus.unknown(providerName());
+        return new ProviderStatus(providerName(), ProviderStatus.CAPABILITY_ROUTING, isAvailable(),
+                0L, 0L, null, CoordinateBasis.GCJ02);
     }
 
     /** 本地路网图片段数；非图类 provider 默认 0，供健康端点中性上报。 */

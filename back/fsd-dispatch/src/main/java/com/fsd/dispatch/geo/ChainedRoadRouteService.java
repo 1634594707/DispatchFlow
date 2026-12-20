@@ -121,10 +121,7 @@ public class ChainedRoadRouteService implements RoadRouteService {
             RoadRouteResult raw;
             try {
                 raw = provider.planDrivingRoute(origin, destination);
-            } catch (Exception ex) {
-                if (ex instanceof InterruptedException) {
-                    Thread.currentThread().interrupt();
-                }
+            } catch (RuntimeException ex) {
                 log.warn("Route provider {} 调用失败，降级到下一跳: {}", provider.providerName(), ex.getMessage());
                 continue;
             }

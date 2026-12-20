@@ -14,6 +14,7 @@ import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -81,6 +82,15 @@ class AmapDistanceProviderTest {
             assertThat(result).isPresent();
             assertThat(result.get().distanceMeters()).containsExactly(1200D, 1800D);
             assertThat(result.get().providerName()).isEqualTo("amap");
+
+            Optional<DistanceMatrixResult> sparseResult = provider.batchDistance(Arrays.asList(null, a, null, b), b);
+            assertThat(sparseResult).isPresent();
+            assertThat(sparseResult.get().distanceMeters())
+                    .containsExactly(Double.MAX_VALUE, 1200D, Double.MAX_VALUE, 1800D);
+
+            Optional<DistanceMatrixResult> missingResult = provider.batchDistance(Arrays.asList(null, null), b);
+            assertThat(missingResult).isPresent();
+            assertThat(missingResult.get().distanceMeters()).containsExactly(Double.MAX_VALUE, Double.MAX_VALUE);
         } finally {
             server.stop(0);
         }

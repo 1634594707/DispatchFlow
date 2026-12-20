@@ -504,7 +504,7 @@ fsd:
   geo:
     dispatch:
       # 派单距离混合权重（中性配置，与服务商解耦）。0=仅园区路网；1=完全采用外部矩阵距离。
-      blend-weight: ${FSD_GEO_DISPATCH_BLEND_WEIGHT:0.3}
+      blend-weight: ${FSD_GEO_DISPATCH_BLEND_WEIGHT:${FSD_AMAP_LOGISTICS_BLEND_WEIGHT:0.3}}
       # 距离 provider 选择：auto=按 @Order 逐级降级（高德矩阵→本地 haversine）；
       # amap=仅高德；local-park=仅本地 haversine（不发起外部请求）。
       distance-provider: ${FSD_GEO_DISPATCH_DISTANCE_PROVIDER:auto}

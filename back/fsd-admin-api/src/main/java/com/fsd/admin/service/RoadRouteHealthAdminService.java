@@ -2,6 +2,7 @@ package com.fsd.admin.service;
 
 import com.fsd.admin.vo.RoadRouteHealthResponse;
 import com.fsd.admin.vo.RouteProviderHealthVO;
+import com.fsd.dispatch.config.GeoDispatchProperties;
 import com.fsd.dispatch.geo.spi.ProviderStatus;
 import com.fsd.dispatch.geo.spi.RouteProvider;
 import java.util.List;
@@ -18,9 +19,11 @@ public class RoadRouteHealthAdminService {
     private static final String LOCAL_GRAPH_PROVIDER = "localGraph";
 
     private final List<RouteProvider> providers;
+    private final GeoDispatchProperties properties;
 
-    public RoadRouteHealthAdminService(List<RouteProvider> providers) {
+    public RoadRouteHealthAdminService(List<RouteProvider> providers, GeoDispatchProperties properties) {
         this.providers = providers == null ? List.of() : List.copyOf(providers);
+        this.properties = properties;
     }
 
     public RoadRouteHealthResponse getHealth() {
@@ -28,7 +31,11 @@ public class RoadRouteHealthAdminService {
                 .filter(provider -> "amap".equals(provider.providerName()))
                 .findFirst()
                 .orElse(null);
-        boolean amapDriving = amap != null && amap.isAvailable();
+        String selected = properties.getRouteProvider();
+        boolean auto = selected == null || selected.isBlank() || "auto".equalsIgnoreCase(selected);
+        boolean amapSelected = auto || matches(selected, "amap");
+        boolean localGraphSelected = auto || matches(selected, LOCAL_GRAPH_PROVIDER);
+        boolean amapDriving = amapSelected && amap != null && amap.isAvailable();
         long amapSuccessCount = amap != null ? amap.status().successCount() : 0L;
         long fallbackCount = amap != null ? amap.status().fallbackCount() : 0L;
 
@@ -36,7 +43,7 @@ public class RoadRouteHealthAdminService {
                 .filter(provider -> LOCAL_GRAPH_PROVIDER.equals(provider.providerName()))
                 .findFirst()
                 .orElse(null);
-        boolean localGraphAvailable = localGraph != null && localGraph.isAvailable();
+        boolean localGraphAvailable = localGraphSelected && localGraph != null && localGraph.isAvailable();
         int localGraphSegments = localGraph != null ? localGraph.segmentCount() : 0;
 
         List<RouteProviderHealthVO> providerVos = providers.stream()
@@ -61,6 +68,15 @@ public class RoadRouteHealthAdminService {
                 .detail(detail.toString())
                 .providers(providerVos)
                 .build();
+    }
+
+    private static boolean matches(String configured, String providerName) {
+        if (configured == null || providerName == null) {
+            return false;
+        }
+        String normalized = configured.toLowerCase(java.util.Locale.ROOT).replaceAll("[-_\\s]", "");
+        String expected = providerName.toLowerCase(java.util.Locale.ROOT).replaceAll("[-_\\s]", "");
+        return normalized.equals(expected);
     }
 
     private static RouteProviderHealthVO toHealthVo(RouteProvider provider) {

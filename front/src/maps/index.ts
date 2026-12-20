@@ -38,6 +38,11 @@ export function resolveGeoMapProvider(): MapProvider | null {
   return null
 }
 
+/** Whether the configured neutral map provider can render the shared map component. */
+export function isGeoMapAvailable(): boolean {
+  return resolveGeoMapProvider() !== null
+}
+
 export { getMapConfig, isAmapConfigured } from './config'
 export { formatAmapDomainAuthError, getAmapWhitelistHosts } from './amapAuth'
 export type {

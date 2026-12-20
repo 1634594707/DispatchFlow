@@ -168,7 +168,8 @@ class GeoSpiOfflineDemoTest {
                 new DistanceProviderChain(distanceProviders, localDistanceProperties);
 
         // —— 健康服务（真实 admin 服务，桩 provider 列表，经中性 SPI 读取本地图状态） ——
-        RoadRouteHealthAdminService healthService = new RoadRouteHealthAdminService(routeProviders);
+        RoadRouteHealthAdminService healthService =
+                new RoadRouteHealthAdminService(routeProviders, new GeoDispatchProperties());
         RoadRouteHealthResponse health = healthService.getHealth();
 
         // —— 行为断言（与既有单测口径一致） ——
@@ -216,8 +217,9 @@ class GeoSpiOfflineDemoTest {
                 distanceScenario("auto", autoDistanceChain),
                 distanceScenario("local-park", localDistanceChain)));
 
-        Files.createDirectories(SNAPSHOT.getParent());
-        objectMapper.writerWithDefaultPrettyPrinter().writeValue(SNAPSHOT.toFile(), snapshot);
+        Path snapshotPath = SNAPSHOT.toAbsolutePath();
+        Files.createDirectories(snapshotPath.getParent());
+        objectMapper.writerWithDefaultPrettyPrinter().writeValue(snapshotPath.toFile(), snapshot);
 
         System.out.println("=== Geo SPI offline demo snapshot ===");
         System.out.println("route chain(auto): " + autoRouteChain.selectedProviders().stream()
@@ -227,7 +229,7 @@ class GeoSpiOfflineDemoTest {
         System.out.println("health: amapDriving=" + health.isAmapDriving()
                 + " localGraph=" + health.isLocalGraph() + " providers=" + health.getProviders().size());
         System.out.println("cache maxEntries=" + new AmapProperties().getDriving().getCacheMaxEntries());
-        System.out.println("snapshot written: " + SNAPSHOT);
+        System.out.println("snapshot written: " + snapshotPath);
     }
 
     private Map<String, Object> cacheBoundSnapshot() {

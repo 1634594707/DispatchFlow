@@ -78,6 +78,34 @@ public class AmapDistanceProvider implements DispatchDistanceProvider {
         if (!isAvailable() || origins == null || origins.isEmpty() || destination == null) {
             return Optional.empty();
         }
+        List<GeoPoint> validOrigins = new ArrayList<>();
+        List<Integer> validIndexes = new ArrayList<>();
+        for (int i = 0; i < origins.size(); i++) {
+            GeoPoint origin = origins.get(i);
+            if (origin != null && origin.longitude() != null && origin.latitude() != null) {
+                validOrigins.add(origin);
+                validIndexes.add(i);
+            }
+        }
+        if (validOrigins.isEmpty()) {
+            return Optional.of(origins.stream().map(origin -> Double.MAX_VALUE).toList());
+        }
+        Optional<List<Double>> validDistances = fetchValidDrivingDistancesMeters(validOrigins, destination);
+        if (validDistances.isEmpty() || validOrigins.size() == origins.size()) {
+            return validDistances;
+        }
+        List<Double> distances = new ArrayList<>(origins.size());
+        for (int i = 0; i < origins.size(); i++) {
+            distances.add(Double.MAX_VALUE);
+        }
+        List<Double> values = validDistances.get();
+        for (int i = 0; i < validIndexes.size() && i < values.size(); i++) {
+            distances.set(validIndexes.get(i), values.get(i));
+        }
+        return Optional.of(distances);
+    }
+
+    private Optional<List<Double>> fetchValidDrivingDistancesMeters(List<GeoPoint> origins, GeoPoint destination) {
         try {
             String originsParam = joinOrigins(origins);
             String destParam = formatCoord(destination);
