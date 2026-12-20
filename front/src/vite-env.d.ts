@@ -4,6 +4,9 @@ interface ImportMetaEnv {
   readonly VITE_API_PROXY?: string
   readonly VITE_ADMIN_AUTH_ENABLED?: string
   readonly VITE_MAP_PROVIDER?: string
+  readonly VITE_MAP_TILE_SOURCE?: string
+  readonly VITE_MAP_TILE_URL?: string
+  readonly VITE_MAP_ATTRIBUTION?: string
   readonly VITE_AMAP_KEY?: string
   readonly VITE_AMAP_SECURITY_CODE?: string
   readonly VITE_AMAP_DEFAULT_CENTER?: string
@@ -17,6 +20,9 @@ interface ImportMeta {
 
 interface DispatchFlowRuntimeConfig {
   VITE_MAP_PROVIDER?: string
+  VITE_MAP_TILE_SOURCE?: string
+  VITE_MAP_TILE_URL?: string
+  VITE_MAP_ATTRIBUTION?: string
   VITE_AMAP_KEY?: string
   VITE_AMAP_SECURITY_CODE?: string
   VITE_AMAP_DEFAULT_CENTER?: string

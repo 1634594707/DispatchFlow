@@ -22,6 +22,10 @@ export function getMapConfig() {
     provider,
     amapKey,
     amapSecurityCode,
+    // 开源栅格适配器的瓦片源配置；未配置时 Leaflet 以空背景渲染点位与矢量图层。
+    tileSource: readRuntimeConfigValue('VITE_MAP_TILE_SOURCE'),
+    tileUrl: readRuntimeConfigValue('VITE_MAP_TILE_URL'),
+    attribution: readRuntimeConfigValue('VITE_MAP_ATTRIBUTION'),
     defaultCenter: parseCenter(readRuntimeConfigValue('VITE_AMAP_DEFAULT_CENTER') || undefined),
     defaultZoom: Number(readRuntimeConfigValue('VITE_AMAP_DEFAULT_ZOOM') || 15),
   }
