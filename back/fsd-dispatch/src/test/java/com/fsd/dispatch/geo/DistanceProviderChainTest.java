@@ -135,4 +135,16 @@ class DistanceProviderChainTest {
         assertThat(chain.anyAvailable()).isFalse();
         assertThat(chain.firstAvailable(List.of(), dest())).isEmpty();
     }
+
+    @Test
+    void providerNameNormalizesSeparatorsAndCase() {
+        DispatchDistanceProvider local = provider("localPark", true,
+                Optional.of(new DistanceMatrixResult(List.of(1000D), "localPark", CoordinateBasis.GCJ02)));
+
+        for (String token : List.of("local-park", "local_park", "Local Park", "LOCALPARK")) {
+            DistanceProviderChain chain = chain(List.of(local), token);
+            assertThat(chain.selectedProviders()).hasSize(1);
+            assertThat(chain.selectedProviders().get(0).providerName()).isEqualTo("localPark");
+        }
+    }
 }

@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 
 import com.fsd.admin.vo.RoadRouteHealthResponse;
 import com.fsd.admin.vo.RouteProviderHealthVO;
-import com.fsd.dispatch.geo.local.LocalPilotRoadGraphService;
 import com.fsd.dispatch.geo.spi.CoordinateBasis;
 import com.fsd.dispatch.geo.spi.ProviderStatus;
 import com.fsd.dispatch.geo.spi.RouteProvider;
@@ -34,15 +33,12 @@ class RoadRouteHealthAdminServiceTest {
     void oldFieldsUnchangedAndProvidersMirrorStatus() {
         RouteProvider amap = provider("amap", true, 12L, 3L, null, CoordinateBasis.GCJ02);
         RouteProvider local = provider("localGraph", true, 5L, 1L, null, CoordinateBasis.GCJ02);
+        when(local.segmentCount()).thenReturn(18);
         RouteProvider openrouting = provider("openrouting", false, 0L, 0L,
                 "placeholder not configured", CoordinateBasis.WGS84);
 
-        LocalPilotRoadGraphService localService = mock(LocalPilotRoadGraphService.class);
-        when(localService.isAvailable()).thenReturn(true);
-        when(localService.segmentCount()).thenReturn(18);
-
         RoadRouteHealthAdminService service =
-                new RoadRouteHealthAdminService(List.of(amap, local, openrouting), localService);
+                new RoadRouteHealthAdminService(List.of(amap, local, openrouting));
         RoadRouteHealthResponse response = service.getHealth();
 
         // ① 旧布尔与计数值与改造前一致
@@ -80,12 +76,7 @@ class RoadRouteHealthAdminServiceTest {
 
     @Test
     void emptyProviderListKeepsOldContractDefaults() {
-        LocalPilotRoadGraphService localService = mock(LocalPilotRoadGraphService.class);
-        when(localService.isAvailable()).thenReturn(false);
-        when(localService.segmentCount()).thenReturn(0);
-
-        RoadRouteHealthAdminService service =
-                new RoadRouteHealthAdminService(List.of(), localService);
+        RoadRouteHealthAdminService service = new RoadRouteHealthAdminService(List.of());
         RoadRouteHealthResponse response = service.getHealth();
 
         assertFalse(response.isAmapDriving());
