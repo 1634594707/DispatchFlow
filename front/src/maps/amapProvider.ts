@@ -269,6 +269,11 @@ export class AmapProvider implements MapProvider {
         const bounds = new AMap.Bounds([minLng, minLat], [maxLng, maxLat])
         map.setBounds(bounds, false, padding)
       },
+      resize() {
+        // 容器尺寸变化后通知高德地图重排；AMap.Map 提供 resize()，缺失时静默 no-op。
+        const maybeResize = (map as unknown as { resize?: () => void }).resize
+        maybeResize?.call(map)
+      },
     }
   }
 }
