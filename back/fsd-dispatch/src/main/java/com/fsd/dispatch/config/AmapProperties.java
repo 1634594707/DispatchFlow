@@ -30,6 +30,9 @@ public class AmapProperties {
         private String baseUrl = "https://restapi.amap.com/v3/direction/driving";
 
         private long cacheTtlSeconds = 3600;
+
+        /** 路线缓存上限条目数；超出后按最久未访问淘汰（LRU）。 */
+        private int cacheMaxEntries = 512;
     }
 
     @Data

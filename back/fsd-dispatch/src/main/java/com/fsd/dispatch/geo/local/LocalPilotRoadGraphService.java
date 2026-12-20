@@ -3,8 +3,8 @@ package com.fsd.dispatch.geo.local;
 import com.fsd.dispatch.geo.ParkGeoTransformService.GeoPoint;
 import com.fsd.dispatch.geo.RoadRouteFollower;
 import com.fsd.dispatch.geo.RoadRouteResult;
-import com.fsd.dispatch.geo.RoadRouteService;
 import com.fsd.dispatch.geo.RoadRouteSource;
+import com.fsd.dispatch.geo.spi.RouteProvider;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -12,14 +12,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.annotation.Order;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Service;
 
 @Service
-@Qualifier("localGraph")
+@Order(20)
 @ConditionalOnExpression("${fsd.park.geo.enabled:true}")
-public class LocalPilotRoadGraphService implements RoadRouteService {
+public class LocalPilotRoadGraphService implements RouteProvider {
 
     private static final org.slf4j.Logger log =
             org.slf4j.LoggerFactory.getLogger(LocalPilotRoadGraphService.class);
@@ -278,6 +278,11 @@ public class LocalPilotRoadGraphService implements RoadRouteService {
         List<GeoPoint> reversed = new ArrayList<>(points);
         java.util.Collections.reverse(reversed);
         return reversed;
+    }
+
+    @Override
+    public String providerName() {
+        return "localGraph";
     }
 
     @Override

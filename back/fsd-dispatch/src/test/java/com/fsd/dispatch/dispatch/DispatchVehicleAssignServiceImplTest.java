@@ -77,7 +77,7 @@ class DispatchVehicleAssignServiceImplTest {
             new com.fsd.dispatch.geo.VehiclePositionResolver(null);
 
     private final DispatchGeoDistanceService dispatchGeoDistanceService = new DispatchGeoDistanceService(
-            null, null, null, null, null, vehiclePositionResolver) {
+            null, null, null, null, null, null, vehiclePositionResolver) {
         @Override
         public boolean isGeoBlendEnabled() {
             return false;

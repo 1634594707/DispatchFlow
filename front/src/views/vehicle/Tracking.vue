@@ -582,7 +582,7 @@ import {
   basePositionFromStations,
   collectRouteFitPoints,
   defaultMapCenter,
-  isAmapConfigured,
+  isGeoMapAvailable,
   toAvGeoMarker,
   buildGeoPolylines,
   buildGeofencePolygons,
@@ -647,7 +647,7 @@ function getVehicleTrend(vehicleId: number) {
 
 // 「园区调度」场景已整条删除（示意底图 park-map.svg、A/B 工位、PARK-* 仿真池都不在了）：
 // 这台监控页只剩园区短驳地理一个场景，因此不再有场景开关与 `fsd_tracking_scene` 持久化。
-const geoMapAvailable = isAmapConfigured()
+const geoMapAvailable = isGeoMapAvailable()
 const geoMapZoom = 15
 
 const showGeoMap = computed(() => geoMapAvailable)

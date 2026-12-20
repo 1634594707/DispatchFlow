@@ -117,6 +117,20 @@ export function getParkOrders(options?: { silent?: boolean; parkId?: number }) {
   })
 }
 
+/**
+ * 后端路由 provider 逐条健康快照（与后端新增 VO 字段对齐）。
+ * 旧版六个标量字段全部保留不改；本数组为可选追加，供展示层做 provider 无关渲染。
+ */
+export interface RouteProviderHealthEntry {
+  providerName: string
+  capability: string
+  available: boolean
+  successCount: number
+  fallbackCount: number
+  lastError?: string | null
+  basis?: string | null
+}
+
 export interface RoadRouteHealth {
   amapDriving: boolean
   localGraph: boolean
@@ -124,6 +138,8 @@ export interface RoadRouteHealth {
   fallbackCount: number
   localGraphSegments: number
   detail?: string
+  /** 各路由 provider 的逐条健康状态；缺省时后端仍返回旧版标量字段。 */
+  providers?: RouteProviderHealthEntry[]
 }
 
 export interface RoadRouteValidateResult {

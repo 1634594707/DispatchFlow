@@ -3,9 +3,10 @@ package com.fsd.dispatch.geo.amap;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fsd.dispatch.config.AmapProperties;
-import com.fsd.dispatch.geo.ParkGeoTransformService;
 import com.fsd.dispatch.geo.ParkGeoTransformService.GeoPoint;
-import java.math.BigDecimal;
+import com.fsd.dispatch.geo.spi.CoordinateBasis;
+import com.fsd.dispatch.geo.spi.DispatchDistanceProvider;
+import com.fsd.dispatch.geo.spi.DistanceMatrixResult;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -15,38 +16,46 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 
 /**
- * 高德物流距离矩阵（N 起点 → 1 终点）。仅用于派单距离评分，不参与路网可达性判定。
+ * 高德物流距离矩阵适配器（SPI {@link DispatchDistanceProvider} 的外部实现）。
+ *
+ * <p>职责仅限：HTTP 请求、响应 JSON 解析、返回米制距离。
+ * 评分权重混合与米→园区像素换算属于领域逻辑，不在本类内实现。
+ *
+ * <p>距离链中排在本地 haversine 之前（{@code @Order(10)}）；是否参与由
+ * {@code fsd.geo.dispatch.distance-provider} 配置决定，不再使用 {@code @Primary} 单选。
  */
 @Service
-public class AmapLogisticsDistanceService {
+@Order(10)
+public class AmapDistanceProvider implements DispatchDistanceProvider {
 
-    private static final Logger log = LoggerFactory.getLogger(AmapLogisticsDistanceService.class);
+    private static final Logger log = LoggerFactory.getLogger(AmapDistanceProvider.class);
 
     private final AmapProperties amapProperties;
-    private final ParkGeoTransformService parkGeoTransformService;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
 
-    public AmapLogisticsDistanceService(AmapProperties amapProperties,
-                                        ParkGeoTransformService parkGeoTransformService,
-                                        ObjectMapper objectMapper) {
+    public AmapDistanceProvider(AmapProperties amapProperties, ObjectMapper objectMapper) {
         this.amapProperties = amapProperties;
-        this.parkGeoTransformService = parkGeoTransformService;
         this.objectMapper = objectMapper;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(Math.max(500, amapProperties.getLogistics().getTimeoutMs())))
                 .build();
     }
 
+    @Override
+    public String providerName() {
+        return "amap";
+    }
+
+    @Override
     public boolean isAvailable() {
         AmapProperties.LogisticsConfig cfg = amapProperties.getLogistics();
         return cfg.isEnabled()
@@ -54,15 +63,49 @@ public class AmapLogisticsDistanceService {
                 && !amapProperties.getWebServiceKey().isBlank();
     }
 
+    @Override
+    public Optional<DistanceMatrixResult> batchDistance(List<GeoPoint> origins, GeoPoint destination) {
+        Optional<List<Double>> meters = fetchDrivingDistancesMeters(origins, destination);
+        return meters.map(values -> new DistanceMatrixResult(values, providerName(), CoordinateBasis.GCJ02));
+    }
+
     /**
-     * @param origins  车辆 GCJ-02 坐标（与 origins 索引对齐）
+     * @param origins     车辆 GCJ-02 坐标（与结果索引对齐）
      * @param destination 取货点 GCJ-02
      * @return 各起点到终点的驾车距离（米）；API 失败时返回 empty
      */
-    public Optional<List<Double>> fetchDrivingDistancesMeters(List<GeoPoint> origins, GeoPoint destination) {
+    Optional<List<Double>> fetchDrivingDistancesMeters(List<GeoPoint> origins, GeoPoint destination) {
         if (!isAvailable() || origins == null || origins.isEmpty() || destination == null) {
             return Optional.empty();
         }
+        List<GeoPoint> validOrigins = new ArrayList<>();
+        List<Integer> validIndexes = new ArrayList<>();
+        for (int i = 0; i < origins.size(); i++) {
+            GeoPoint origin = origins.get(i);
+            if (origin != null && origin.longitude() != null && origin.latitude() != null) {
+                validOrigins.add(origin);
+                validIndexes.add(i);
+            }
+        }
+        if (validOrigins.isEmpty()) {
+            return Optional.of(origins.stream().map(origin -> Double.MAX_VALUE).toList());
+        }
+        Optional<List<Double>> validDistances = fetchValidDrivingDistancesMeters(validOrigins, destination);
+        if (validDistances.isEmpty() || validOrigins.size() == origins.size()) {
+            return validDistances;
+        }
+        List<Double> distances = new ArrayList<>(origins.size());
+        for (int i = 0; i < origins.size(); i++) {
+            distances.add(Double.MAX_VALUE);
+        }
+        List<Double> values = validDistances.get();
+        for (int i = 0; i < validIndexes.size() && i < values.size(); i++) {
+            distances.set(validIndexes.get(i), values.get(i));
+        }
+        return Optional.of(distances);
+    }
+
+    private Optional<List<Double>> fetchValidDrivingDistancesMeters(List<GeoPoint> origins, GeoPoint destination) {
         try {
             String originsParam = joinOrigins(origins);
             String destParam = formatCoord(destination);
@@ -89,47 +132,6 @@ public class AmapLogisticsDistanceService {
             log.warn("Amap distance matrix call failed: {}", ex.getMessage());
             return Optional.empty();
         }
-    }
-
-    /** 将园区 schematic 坐标转为 GCJ-02（供矩阵请求）。 */
-    public Optional<GeoPoint> toGcj02(BigDecimal parkX, BigDecimal parkY) {
-        return parkGeoTransformService.toGcj02(parkX, parkY);
-    }
-
-    /**
-     * 批量 N-1：多车 → 单站点，返回 vehicleIndex → 混合距离（px 等价）。
-     * 混合公式：parkDistance * (1-w) + geoMetersToPx(geoMeters) * w
-     */
-    public Map<Integer, Double> blendDistances(List<GeoPoint> vehicleGeoPoints,
-                                               GeoPoint destinationGeo,
-                                               List<Double> parkDistancesPx,
-                                               double blendWeight) {
-        Map<Integer, Double> result = new LinkedHashMap<>();
-        if (vehicleGeoPoints == null || parkDistancesPx == null) {
-            return result;
-        }
-        double w = Math.max(0D, Math.min(1D, blendWeight));
-        Optional<List<Double>> geoMeters = fetchDrivingDistancesMeters(vehicleGeoPoints, destinationGeo);
-        for (int i = 0; i < parkDistancesPx.size(); i++) {
-            double parkPx = parkDistancesPx.get(i) == null ? Double.MAX_VALUE : parkDistancesPx.get(i);
-            if (w <= 0D || geoMeters.isEmpty()) {
-                result.put(i, parkPx);
-                continue;
-            }
-            List<Double> meters = geoMeters.get();
-            double geoPx = i < meters.size() ? metersToParkPx(meters.get(i)) : parkPx;
-            result.put(i, parkPx * (1D - w) + geoPx * w);
-        }
-        return result;
-    }
-
-    /** 米 → 园区 px（与 ParkGeoTransform 比例一致，用于评分量级对齐）。 */
-    public double metersToParkPx(double meters) {
-        if (meters <= 0 || Double.isInfinite(meters)) {
-            return Double.MAX_VALUE;
-        }
-        // 默认 2400m 宽 / 1200px → 2m/px
-        return meters / 2.0;
     }
 
     private Optional<List<Double>> parseDistances(String body, int expectedSize) throws IOException {

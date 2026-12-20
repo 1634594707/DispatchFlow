@@ -142,7 +142,7 @@ import {
   countVehiclesWithUnknownPosition,
   findMobileOrderStation,
   filterMobileOrderStations,
-  isAmapConfigured,
+  isGeoMapAvailable,
   isGeoDeliveryTrackRow,
   pilotMapCenter,
   serviceAreaShape,
@@ -193,7 +193,7 @@ const trackedOrderId = ref<number | null>(null)
 /** ORDER_NOT_FOUND / PARK_SCOPE_DENIED 这类"这一单已经问不到"的明确状态，需要常驻提示。 */
 const trackingNotice = ref('')
 const mobileApiKey = ref('')
-const geoMapAvailable = isAmapConfigured()
+const geoMapAvailable = isGeoMapAvailable()
 const trackingPanelRef = ref<InstanceType<typeof OrderTrackingPanel> | null>(null)
 const quickOrderPanelRef = ref<InstanceType<typeof QuickOrderPanel> | null>(null)
 const route = useRoute()

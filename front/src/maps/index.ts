@@ -1,17 +1,48 @@
 import { AmapProvider } from './amapProvider'
+import { LeafletProvider } from './providers/LeafletProvider'
+import { DiagramProvider } from './providers/DiagramProvider'
 import { getMapConfig } from './config'
-import type { MapProvider } from './types'
+import type { MapProvider, MapProviderId } from './types'
 
-export function resolveGeoMapProvider(): MapProvider | null {
-  const { provider } = getMapConfig()
-  if (provider !== 'AMAP') {
-    return null
-  }
-  const amap = new AmapProvider()
-  return amap.isAvailable() ? amap : null
+/** 单个 provider 的可用性诊断，供容器/自检页展示降级状态（不含 adapter 实现类型）。 */
+export interface ProviderDiagnostic {
+  id: MapProviderId
+  available: boolean
+  reason: string
 }
 
-export { AmapProvider } from './amapProvider'
+function buildCandidates(): MapProvider[] {
+  const { provider } = getMapConfig()
+  if (provider === 'AMAP') {
+    // 高德为可选第三方适配器；仅在配置选中且双 Key 齐备时由其自身 isAvailable 判定，
+    // 不进入开源 → 示意图的自动兜底链路。
+    return [new AmapProvider()]
+  }
+  // 降级链：开源栅格（Leaflet）→ 园区示意图（PARK_DIAGRAM）。
+  return [new LeafletProvider(), new DiagramProvider()]
+}
+
+/** 返回降级链上各 provider 的可用性诊断（按候选顺序）。 */
+export function describeProviderChain(): ProviderDiagnostic[] {
+  return buildCandidates().map((provider) => ({
+    id: provider.id,
+    available: provider.isAvailable(),
+    reason: provider.isAvailable() ? '可用' : '当前 provider 不可用',
+  }))
+}
+
+export function resolveGeoMapProvider(): MapProvider | null {
+  for (const provider of buildCandidates()) {
+    if (provider.isAvailable()) return provider
+  }
+  return null
+}
+
+/** Whether the configured neutral map provider can render the shared map component. */
+export function isGeoMapAvailable(): boolean {
+  return resolveGeoMapProvider() !== null
+}
+
 export { getMapConfig, isAmapConfigured } from './config'
 export { formatAmapDomainAuthError, getAmapWhitelistHosts } from './amapAuth'
 export type {
