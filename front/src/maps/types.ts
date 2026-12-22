@@ -1,13 +1,12 @@
 /**
  * 前端底图 provider 标识。
- * - `AMAP`：高德 JS API（可选第三方适配器，仅在显式配置且双 Key 齐备时选中）
  * - `LEAFLET`：开源栅格底图适配器（Leaflet）
  * - `PARK_DIAGRAM`：园区示意图兜底适配器（无瓦片、无外部请求）
  *
  * 坐标基准：所有 `GeoMapMarker.position` / `GeoMapPolygon.path` 等点位业务口径为
- * GCJ-02、顺序 `[lng, lat]`；前端不做 GCJ-02 ↔ WGS-84 静默转换，基准换算归属后端。
+ * GCJ-02、顺序 `[lng, lat]`；Leaflet provider 在显示边界转换到 WGS-84。
  */
-export type MapProviderId = 'AMAP' | 'LEAFLET' | 'PARK_DIAGRAM'
+export type MapProviderId = 'LEAFLET' | 'PARK_DIAGRAM'
 
 export type GeoMapMarkerStatus = 'idle' | 'busy' | 'charging' | 'offline' | 'lowBattery'
 
@@ -66,6 +65,7 @@ export interface GeoMapInitOptions {
   center: [number, number]
   zoom: number
   onMarkerClick?: (marker: GeoMapMarker) => void
+  onBasemapStatusChange?: (available: boolean) => void
 }
 
 export interface GeoMapHandle {
@@ -79,7 +79,7 @@ export interface GeoMapHandle {
   /** Fit map viewport to GCJ-02 points (e.g. current route polyline). */
   fitViewToPoints(points: [number, number][], padding?: number[]): void
   /**
-   * 容器尺寸变化后通知底层地图重排（如 Leaflet `invalidateSize()`、高德 `resize()`）。
+   * 容器尺寸变化后通知底层地图重排（如 Leaflet `invalidateSize()`、地图 `resize()`）。
    * 由容器层 ResizeObserver 触发；示意图适配器可 no-op（SVG viewBox 随容器自适应）。
    */
   resize(): void

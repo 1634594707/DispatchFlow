@@ -70,6 +70,7 @@ export interface ParkLayout {
   parkingSpots: ParkPoint[]
   roadNodes: ParkRoadNode[]
   roadSegments: ParkRoadSegment[]
+  roadGeoSegments?: Array<Array<{ longitude: number; latitude: number }>>
 }
 
 export interface ParkVehicleSnapshot {

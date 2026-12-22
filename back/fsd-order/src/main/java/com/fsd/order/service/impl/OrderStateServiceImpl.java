@@ -113,6 +113,14 @@ public class OrderStateServiceImpl implements OrderStateService {
         orderMapper.updateById(orderEntity);
     }
 
+    @Override
+    @Transactional
+    public void bumpPriorityToUrgent(Long orderId) {
+        OrderEntity orderEntity = getOrder(orderId);
+        orderEntity.setPriority("P0");
+        orderMapper.updateById(orderEntity);
+    }
+
     private void assertStatus(OrderEntity orderEntity, Set<OrderStatus> allowed, String errorCode) {
         OrderStatus current = OrderStatus.valueOf(orderEntity.getStatus());
         if (!allowed.contains(current)) {

@@ -36,8 +36,8 @@ import com.fsd.dispatch.mapper.ChargingPileMapper;
 import com.fsd.dispatch.mapper.ChargingSessionMapper;
 import com.fsd.dispatch.mapper.DispatchExceptionRecordMapper;
 import com.fsd.dispatch.mapper.DispatchTaskMapper;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.order.mapper.OrderMapper;
+import com.fsd.order.service.OrderAdminQueryService;
+import com.fsd.order.vo.OrderAdminListItemResponse;
 import com.fsd.vehicle.entity.VehicleEntity;
 import com.fsd.vehicle.mapper.VehicleMapper;
 import com.fsd.vehicle.vo.VehicleAdminListItemResponse;
@@ -76,7 +76,7 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
     @Value("${fsd.admin.export.max-rows:50000}")
     private int exportMaxRows;
 
-    private final OrderMapper orderMapper;
+    private final OrderAdminQueryService orderAdminQueryService;
     private final DispatchTaskMapper dispatchTaskMapper;
     private final DispatchExceptionRecordMapper exceptionRecordMapper;
     private final ChargingSessionMapper chargingSessionMapper;
@@ -92,7 +92,7 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
     /** P1-1：调度指标的低 SOC 线等阈值统一从补能策略出口取（Redis 热更新 + YAML 回退）。 */
     private final com.fsd.dispatch.fleet.policy.FleetChargePolicy fleetChargePolicy;
 
-    public AnalyticsAdminServiceImpl(OrderMapper orderMapper,
+    public AnalyticsAdminServiceImpl(OrderAdminQueryService orderAdminQueryService,
                                      DispatchTaskMapper dispatchTaskMapper,
                                      DispatchExceptionRecordMapper exceptionRecordMapper,
                                      ChargingSessionMapper chargingSessionMapper,
@@ -106,7 +106,7 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
                                      EnergyForecastService energyForecastService,
                                      EnergyForecastProperties energyForecastProperties,
                                      com.fsd.dispatch.fleet.policy.FleetChargePolicy fleetChargePolicy) {
-        this.orderMapper = orderMapper;
+        this.orderAdminQueryService = orderAdminQueryService;
         this.dispatchTaskMapper = dispatchTaskMapper;
         this.exceptionRecordMapper = exceptionRecordMapper;
         this.chargingSessionMapper = chargingSessionMapper;
@@ -126,7 +126,7 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
     public AdminAnalyticsEfficiencyResponse getEfficiency(String period, Long parkId) {
         String normalized = normalizePeriod(period);
         LocalDateTime start = rangeStart(normalized);
-        List<OrderEntity> orders = filterOrdersByPark(loadOrdersSince(start), parkId);
+        List<OrderAdminListItemResponse> orders = filterOrdersByPark(loadOrdersSince(start), parkId);
         List<DispatchTaskEntity> tasks = filterTasksByPark(loadTasksSince(start), parkId);
 
         List<AdminAnalyticsTrendPoint> trend = buildOrderTrend(orders, normalized, start);
@@ -164,7 +164,7 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
     @Override
     public com.fsd.admin.vo.AdminAnalyticsStationHourResponse getStationHourlyDemand(String period, Long parkId) {
         String normalized = normalizePeriod(period);
-        List<OrderEntity> orders = filterOrdersByPark(loadOrdersSince(rangeStart(normalized)), parkId);
+        List<OrderAdminListItemResponse> orders = filterOrdersByPark(loadOrdersSince(rangeStart(normalized)), parkId);
         return com.fsd.admin.vo.AdminAnalyticsStationHourResponse.builder()
                 .period(normalized)
                 .rows(buildStationHourRows(orders))
@@ -176,9 +176,9 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
      * 站点 = 订单取货节点编码（pickupNodeCode，空记"未知"）；小时 = createdAt 本地小时；值为窗口内订单数。
      */
     java.util.List<com.fsd.admin.vo.AdminAnalyticsStationHourResponse.Row> buildStationHourRows(
-            List<OrderEntity> orders) {
+            List<OrderAdminListItemResponse> orders) {
         java.util.Map<String, java.util.Map<Integer, Long>> byStationHour = new java.util.TreeMap<>();
-        for (OrderEntity order : orders) {
+        for (OrderAdminListItemResponse order : orders) {
             String station = order.getPickupNodeCode() == null || order.getPickupNodeCode().isBlank()
                     ? "未知"
                     : order.getPickupNodeCode();
@@ -210,7 +210,7 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
      */
     /** 包级私有以便同包测试直测口径；页面与导出走同一方法，天然一致。 */
     com.fsd.admin.vo.AdminAnalyticsEfficiencyResponse.DispatchMetrics buildDispatchMetrics(
-            List<VehicleEntity> onlineFleet, List<OrderEntity> orders) {
+            List<VehicleEntity> onlineFleet, List<OrderAdminListItemResponse> orders) {
         int minAssignableSoc = fleetChargePolicy.minAssignableSoc();
         int lowSocLine = fleetChargePolicy.lowSocThreshold();
         java.util.List<Long> vehicleIds = onlineFleet.stream().map(VehicleEntity::getId).toList();
@@ -313,9 +313,9 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
         LocalDateTime weekStart = target.minusDays(7).atStartOfDay();
         LocalDateTime weekEnd = target.minusDays(6).atStartOfDay();
 
-        List<OrderEntity> todayOrders = filterOrdersByPark(loadOrdersBetween(dayStart, dayEnd), parkId);
-        List<OrderEntity> yesterdayOrders = filterOrdersByPark(loadOrdersBetween(prevStart, dayStart), parkId);
-        List<OrderEntity> weekAgoOrders = filterOrdersByPark(loadOrdersBetween(weekStart, weekEnd), parkId);
+        List<OrderAdminListItemResponse> todayOrders = filterOrdersByPark(loadOrdersBetween(dayStart, dayEnd), parkId);
+        List<OrderAdminListItemResponse> yesterdayOrders = filterOrdersByPark(loadOrdersBetween(prevStart, dayStart), parkId);
+        List<OrderAdminListItemResponse> weekAgoOrders = filterOrdersByPark(loadOrdersBetween(weekStart, weekEnd), parkId);
 
         long orderTotal = todayOrders.size();
         long orderCompleted = todayOrders.stream().filter(o -> "COMPLETED".equals(o.getStatus())).count();
@@ -610,8 +610,8 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
                 .build();
     }
 
-    private List<AdminAnalyticsTrendPoint> buildOrderTrend(List<OrderEntity> orders, String period, LocalDateTime start) {
-        Map<String, List<OrderEntity>> grouped = groupByBucket(orders, OrderEntity::getCreatedAt, period, start);
+    private List<AdminAnalyticsTrendPoint> buildOrderTrend(List<OrderAdminListItemResponse> orders, String period, LocalDateTime start) {
+        Map<String, List<OrderAdminListItemResponse>> grouped = groupByBucket(orders, OrderAdminListItemResponse::getCreatedAt, period, start);
         List<AdminAnalyticsTrendPoint> trend = new ArrayList<>();
         grouped.forEach((label, bucket) -> {
             long total = bucket.size();
@@ -641,7 +641,7 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
         return trend;
     }
 
-    private List<AdminAnalyticsHourlyPoint> buildPeakHours(List<OrderEntity> orders, List<DispatchTaskEntity> tasks) {
+    private List<AdminAnalyticsHourlyPoint> buildPeakHours(List<OrderAdminListItemResponse> orders, List<DispatchTaskEntity> tasks) {
         Map<Integer, AdminAnalyticsHourlyPoint> points = new LinkedHashMap<>();
         for (int hour = 0; hour < 24; hour++) {
             points.put(hour, AdminAnalyticsHourlyPoint.builder().hour(hour).orderCount(0).taskCount(0).build());
@@ -692,18 +692,12 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
         return grouped;
     }
 
-    private List<OrderEntity> loadOrdersSince(LocalDateTime start) {
-        return orderMapper.selectList(new LambdaQueryWrapper<OrderEntity>()
-                .eq(OrderEntity::getDeleted, 0)
-                .ge(OrderEntity::getCreatedAt, start)
-                .orderByAsc(OrderEntity::getCreatedAt));
+    private List<OrderAdminListItemResponse> loadOrdersSince(LocalDateTime start) {
+        return orderAdminQueryService.listOrdersSince(start, null);
     }
 
-    private List<OrderEntity> loadOrdersBetween(LocalDateTime start, LocalDateTime end) {
-        return orderMapper.selectList(new LambdaQueryWrapper<OrderEntity>()
-                .eq(OrderEntity::getDeleted, 0)
-                .ge(OrderEntity::getCreatedAt, start)
-                .lt(OrderEntity::getCreatedAt, end));
+    private List<OrderAdminListItemResponse> loadOrdersBetween(LocalDateTime start, LocalDateTime end) {
+        return orderAdminQueryService.listOrdersBetween(start, end, null);
     }
 
     private List<DispatchTaskEntity> loadTasksSince(LocalDateTime start) {
@@ -749,7 +743,7 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
     @Override
     public List<AdminAnalyticsParkCompareItem> getParkComparison(String period) {
         LocalDateTime start = rangeStart(normalizePeriod(period));
-        List<OrderEntity> orders = loadOrdersSince(start);
+        List<OrderAdminListItemResponse> orders = loadOrdersSince(start);
         List<DispatchTaskEntity> tasks = loadTasksSince(start);
         List<DispatchExceptionRecordEntity> exceptions = exceptionRecordMapper.selectList(
                 new LambdaQueryWrapper<DispatchExceptionRecordEntity>()
@@ -773,8 +767,8 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
                         .openExceptionCount(exceptions.stream()
                                 .filter(ex -> "OPEN".equalsIgnoreCase(ex.getExceptionStatus()))
                                 .filter(ex -> {
-                                    OrderEntity order = orders.stream()
-                                            .filter(o -> o.getId().equals(ex.getOrderId()))
+                                    OrderAdminListItemResponse order = orders.stream()
+                                            .filter(o -> o.getOrderId().equals(ex.getOrderId()))
                                             .findFirst()
                                             .orElse(null);
                                     return order != null && park.getId().equals(order.getParkId());
@@ -785,18 +779,18 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
                 .toList();
     }
 
-    private Long resolveTaskParkId(DispatchTaskEntity task, List<OrderEntity> orders) {
+    private Long resolveTaskParkId(DispatchTaskEntity task, List<OrderAdminListItemResponse> orders) {
         if (task.getOrderId() == null) {
             return null;
         }
         return orders.stream()
-                .filter(o -> o.getId().equals(task.getOrderId()))
-                .map(OrderEntity::getParkId)
+                .filter(o -> o.getOrderId().equals(task.getOrderId()))
+                .map(OrderAdminListItemResponse::getParkId)
                 .findFirst()
                 .orElse(null);
     }
 
-    private List<OrderEntity> filterOrdersByPark(List<OrderEntity> orders, Long parkId) {
+    private List<OrderAdminListItemResponse> filterOrdersByPark(List<OrderAdminListItemResponse> orders, Long parkId) {
         if (parkId == null) {
             return orders;
         }

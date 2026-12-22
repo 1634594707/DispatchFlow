@@ -23,8 +23,8 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import com.fsd.dispatch.vo.ParkStationResponse;
 import com.fsd.dispatch.vo.ParkVehicleSnapshotResponse;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.order.mapper.OrderMapper;
+import com.fsd.order.service.OrderQueryService;
+import com.fsd.order.vo.OrderDetailResponse;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -41,7 +41,7 @@ public class TrafficAdminServiceImpl implements TrafficAdminService {
     private final ParkPilotService parkPilotService;
     private final TrafficZoneControlService trafficZoneControlService;
     private final DispatchTaskMapper dispatchTaskMapper;
-    private final OrderMapper orderMapper;
+    private final OrderQueryService orderQueryService;
     private final ParkStationService parkStationService;
     private final ParkRoutePlannerService parkRoutePlannerService;
 
@@ -50,7 +50,7 @@ public class TrafficAdminServiceImpl implements TrafficAdminService {
                                    ParkPilotService parkPilotService,
                                    TrafficZoneControlService trafficZoneControlService,
                                    DispatchTaskMapper dispatchTaskMapper,
-                                   OrderMapper orderMapper,
+                                    OrderQueryService orderQueryService,
                                    ParkStationService parkStationService,
                                    ParkRoutePlannerService parkRoutePlannerService) {
         this.roadSegmentMapper = roadSegmentMapper;
@@ -58,7 +58,7 @@ public class TrafficAdminServiceImpl implements TrafficAdminService {
         this.parkPilotService = parkPilotService;
         this.trafficZoneControlService = trafficZoneControlService;
         this.dispatchTaskMapper = dispatchTaskMapper;
-        this.orderMapper = orderMapper;
+        this.orderQueryService = orderQueryService;
         this.parkStationService = parkStationService;
         this.parkRoutePlannerService = parkRoutePlannerService;
     }
@@ -140,7 +140,7 @@ public class TrafficAdminServiceImpl implements TrafficAdminService {
                     .toList();
             Set<Long> pickupIds = new java.util.HashSet<>();
             for (DispatchTaskEntity task : loadActiveTasks()) {
-                OrderEntity order = orderMapper.selectById(task.getOrderId());
+                OrderDetailResponse order = orderQueryService.findOrderDetail(task.getOrderId());
                 if (order == null || !segment.getParkId().equals(order.getParkId())) {
                     continue;
                 }
@@ -297,7 +297,7 @@ public class TrafficAdminServiceImpl implements TrafficAdminService {
             if (task.getOrderId() == null) {
                 continue;
             }
-            OrderEntity order = orderMapper.selectById(task.getOrderId());
+            OrderDetailResponse order = orderQueryService.findOrderDetail(task.getOrderId());
             if (order == null || (order.getParkId() != null && !parkId.equals(order.getParkId()))) {
                 continue;
             }

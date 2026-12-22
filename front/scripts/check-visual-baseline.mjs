@@ -34,7 +34,7 @@ const sharedUiPaths = [
 const sharedUi = (
   await Promise.all(sharedUiPaths.map((file) => readFile(path.join(root, file), 'utf8')))
 ).join('\n')
-const mapControl = await readFile(path.join(root, 'src/components/map/AmapGeoMap.vue'), 'utf8')
+const mapControl = await readFile(path.join(root, 'src/components/map/GeoMap.vue'), 'utf8')
 const operationalSurfacePaths = [
   'src/views/workbench/OperationsCockpit.vue',
   'src/views/analytics/Index.vue',

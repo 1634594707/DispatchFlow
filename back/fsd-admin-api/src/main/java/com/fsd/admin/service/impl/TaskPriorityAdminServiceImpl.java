@@ -5,8 +5,7 @@ import com.fsd.admin.service.TaskPriorityAdminService;
 import com.fsd.common.exception.BusinessException;
 import com.fsd.dispatch.entity.DispatchTaskEntity;
 import com.fsd.dispatch.mapper.DispatchTaskMapper;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.order.mapper.OrderMapper;
+import com.fsd.order.service.OrderStateService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,11 +13,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class TaskPriorityAdminServiceImpl implements TaskPriorityAdminService {
 
     private final DispatchTaskMapper dispatchTaskMapper;
-    private final OrderMapper orderMapper;
+    private final OrderStateService orderStateService;
 
-    public TaskPriorityAdminServiceImpl(DispatchTaskMapper dispatchTaskMapper, OrderMapper orderMapper) {
+    public TaskPriorityAdminServiceImpl(DispatchTaskMapper dispatchTaskMapper, OrderStateService orderStateService) {
         this.dispatchTaskMapper = dispatchTaskMapper;
-        this.orderMapper = orderMapper;
+        this.orderStateService = orderStateService;
     }
 
     @Override
@@ -30,11 +29,6 @@ public class TaskPriorityAdminServiceImpl implements TaskPriorityAdminService {
         if (task == null) {
             throw new BusinessException("DISPATCH_TASK_NOT_FOUND", "任务不存在");
         }
-        OrderEntity order = orderMapper.selectById(task.getOrderId());
-        if (order == null || (order.getDeleted() != null && order.getDeleted() != 0)) {
-            throw new BusinessException("ORDER_NOT_FOUND", "关联订单不存在");
-        }
-        order.setPriority("P0");
-        orderMapper.updateById(order);
+        orderStateService.bumpPriorityToUrgent(task.getOrderId());
     }
 }

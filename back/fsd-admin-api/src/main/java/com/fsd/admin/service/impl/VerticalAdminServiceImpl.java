@@ -31,8 +31,8 @@ import com.fsd.dispatch.mapper.StationMapper;
 import com.fsd.dispatch.service.DispatchRouteService;
 import com.fsd.dispatch.service.HubCapacityService;
 import com.fsd.dispatch.service.PeakModeService;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.order.mapper.OrderMapper;
+import com.fsd.order.service.OrderAdminQueryService;
+import com.fsd.order.vo.OrderAdminListItemResponse;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -57,7 +57,7 @@ public class VerticalAdminServiceImpl implements VerticalAdminService {
     private final PeakModeService peakModeService;
     private final StationMapper stationMapper;
     private final HubCapacityService hubCapacityService;
-    private final OrderMapper orderMapper;
+    private final OrderAdminQueryService orderAdminQueryService;
     private final DispatchTaskMapper dispatchTaskMapper;
     private final DispatchAutomationRuleMapper automationRuleMapper;
     private final DispatchAutomationRuleAuditMapper automationRuleAuditMapper;
@@ -68,7 +68,7 @@ public class VerticalAdminServiceImpl implements VerticalAdminService {
                                     PeakModeService peakModeService,
                                     StationMapper stationMapper,
                                     HubCapacityService hubCapacityService,
-                                    OrderMapper orderMapper,
+                                     OrderAdminQueryService orderAdminQueryService,
                                     DispatchTaskMapper dispatchTaskMapper,
                                     DispatchAutomationRuleMapper automationRuleMapper,
                                     DispatchAutomationRuleAuditMapper automationRuleAuditMapper) {
@@ -78,7 +78,7 @@ public class VerticalAdminServiceImpl implements VerticalAdminService {
         this.peakModeService = peakModeService;
         this.stationMapper = stationMapper;
         this.hubCapacityService = hubCapacityService;
-        this.orderMapper = orderMapper;
+        this.orderAdminQueryService = orderAdminQueryService;
         this.dispatchTaskMapper = dispatchTaskMapper;
         this.automationRuleMapper = automationRuleMapper;
         this.automationRuleAuditMapper = automationRuleAuditMapper;
@@ -173,13 +173,13 @@ public class VerticalAdminServiceImpl implements VerticalAdminService {
                 .eq(DispatchTaskEntity::getDeleted, 0)
                 .in(DispatchTaskEntity::getStatus, QUEUED_STATUSES)
                 .orderByAsc(DispatchTaskEntity::getCreatedAt));
-        Map<Long, OrderEntity> orders = loadOrders(queuedTasks);
+        Map<Long, OrderAdminListItemResponse> orders = loadOrders(queuedTasks);
         Map<Long, StationEntity> stationById = hubs.stream()
                 .collect(Collectors.toMap(StationEntity::getId, Function.identity(), (a, b) -> a));
 
         List<AdminHubQueuedTaskResponse> hubQueued = new ArrayList<>();
         for (DispatchTaskEntity task : queuedTasks) {
-            OrderEntity order = orders.get(task.getOrderId());
+            OrderAdminListItemResponse order = orders.get(task.getOrderId());
             if (order == null) {
                 continue;
             }
@@ -194,7 +194,7 @@ public class VerticalAdminServiceImpl implements VerticalAdminService {
             hubQueued.add(AdminHubQueuedTaskResponse.builder()
                     .taskId(task.getId())
                     .taskNo(task.getTaskNo())
-                    .orderId(order.getId())
+                    .orderId(order.getOrderId())
                     .status(task.getStatus())
                     .hubStationId(hubId)
                     .hubStationName(hub.getStationName())
@@ -435,19 +435,17 @@ public class VerticalAdminServiceImpl implements VerticalAdminService {
         throw new BusinessException("ROUTE_STATUS_INVALID", "无效的线路状态");
     }
 
-    private Map<Long, OrderEntity> loadOrders(List<DispatchTaskEntity> tasks) {
+    private Map<Long, OrderAdminListItemResponse> loadOrders(List<DispatchTaskEntity> tasks) {
         List<Long> orderIds = tasks.stream().map(DispatchTaskEntity::getOrderId).filter(Objects::nonNull).distinct().toList();
         if (orderIds.isEmpty()) {
             return Map.of();
         }
-        return orderMapper.selectList(new LambdaQueryWrapper<OrderEntity>()
-                        .in(OrderEntity::getId, orderIds)
-                        .eq(OrderEntity::getDeleted, 0))
+        return orderAdminQueryService.findOrdersByIds(orderIds)
                 .stream()
-                .collect(Collectors.toMap(OrderEntity::getId, Function.identity(), (a, b) -> a));
+                .collect(Collectors.toMap(OrderAdminListItemResponse::getOrderId, Function.identity(), (a, b) -> a));
     }
 
-    private Long resolveHubStationId(OrderEntity order, Set<Long> hubStationIds) {
+    private Long resolveHubStationId(OrderAdminListItemResponse order, Set<Long> hubStationIds) {
         if (hubStationIds.contains(order.getDropoffPointId())) {
             return order.getDropoffPointId();
         }

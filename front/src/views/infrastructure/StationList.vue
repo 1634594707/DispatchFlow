@@ -128,7 +128,7 @@
         <a-form-item label="地图选点">
           <a-collapse :bordered="false" ghost>
             <a-collapse-panel key="picker" header="点击地图选择站点位置（自动填充经纬度和园区坐标）">
-              <AmapPointPicker
+              <GeoPointPicker
                 v-if="modalOpen"
                 :model-value="pickerPoint"
                 @update:model-value="onPickPoint"
@@ -161,7 +161,7 @@ import { PlusOutlined } from '@ant-design/icons-vue'
 import PageContainer from '@/components/common/PageContainer.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import ParkInfraPreview from '@/components/infrastructure/ParkInfraPreview.vue'
-import AmapPointPicker from '@/components/infrastructure/AmapPointPicker.vue'
+import GeoPointPicker from '@/components/infrastructure/GeoPointPicker.vue'
 import { useParkOptions } from '@/composables/useParkOptions'
 import * as infraApi from '@/api/infrastructure'
 import type { AdminStation } from '@/types/infrastructure'

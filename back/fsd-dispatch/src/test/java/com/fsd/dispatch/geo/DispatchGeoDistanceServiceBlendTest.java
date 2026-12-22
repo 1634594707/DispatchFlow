@@ -47,10 +47,10 @@ class DispatchGeoDistanceServiceBlendTest {
     @Test
     void shouldBlendParkPxWithGeoMeters() {
         DispatchDistanceProvider provider = mock(DispatchDistanceProvider.class);
-        when(provider.providerName()).thenReturn("amap");
+        when(provider.providerName()).thenReturn("local-park");
         when(provider.isAvailable()).thenReturn(true);
         when(provider.batchDistance(anyList(), any(GeoPoint.class))).thenReturn(Optional.of(
-                new DistanceMatrixResult(List.of(2000D), "amap", CoordinateBasis.GCJ02)));
+                new DistanceMatrixResult(List.of(2000D), "local-park", CoordinateBasis.GCJ02)));
 
         DispatchGeoDistanceService service = serviceWith(provider, 0.5);
         List<Double> blended = service.applyGeoBlend(
@@ -63,7 +63,7 @@ class DispatchGeoDistanceServiceBlendTest {
     @Test
     void shouldKeepParkPxWhenProviderUnavailable() {
         DispatchDistanceProvider provider = mock(DispatchDistanceProvider.class);
-        when(provider.providerName()).thenReturn("amap");
+        when(provider.providerName()).thenReturn("local-park");
         when(provider.isAvailable()).thenReturn(false);
 
         DispatchGeoDistanceService service = serviceWith(provider, 0.5);

@@ -21,7 +21,7 @@ import com.fsd.dispatch.mapper.DispatchExceptionRecordMapper;
 import com.fsd.dispatch.mapper.DispatchTaskMapper;
 import com.fsd.dispatch.mapper.ParkMapper;
 import com.fsd.dispatch.service.EnergyForecastService;
-import com.fsd.order.mapper.OrderMapper;
+import com.fsd.order.service.OrderAdminQueryService;
 import com.fsd.vehicle.mapper.VehicleMapper;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
@@ -54,7 +54,7 @@ class AnalyticsEnergyForecastTest {
         adminParkScopeService = mock(AdminParkScopeService.class);
         properties = new EnergyForecastProperties();
         service = new AnalyticsAdminServiceImpl(
-                mock(OrderMapper.class),
+                mock(OrderAdminQueryService.class),
                 mock(DispatchTaskMapper.class),
                 mock(DispatchExceptionRecordMapper.class),
                 mock(ChargingSessionMapper.class),

@@ -8,7 +8,7 @@ Capacitor Android 打包。
 - Vue 3.5、Vue Router 4、Pinia 2
 - TypeScript 5.7、Vite 6
 - Ant Design Vue 4.2
-- 高德地图 JS API（可选）
+- Leaflet 与 OpenStreetMap，可配置自托管瓦片
 - vite-plugin-pwa、Capacitor 8
 - Playwright、ESLint、Prettier、Lighthouse
 
@@ -67,15 +67,15 @@ npm run preview        # 预览生产构建
 | --- | --- | --- |
 | `VITE_API_PROXY` | 开发代理目标 | `http://localhost:8080` |
 | `VITE_ADMIN_AUTH_ENABLED` | 是否启用管理端登录守卫 | `true` |
-| `VITE_MAP_PROVIDER` | 地图提供方：`AMAP` / `PARK_DIAGRAM` | 有 Key 时 `AMAP` |
-| `VITE_AMAP_KEY` | 高德 JS API Key | 空 |
-| `VITE_AMAP_SECURITY_CODE` | 高德安全密钥 | 空 |
-| `VITE_AMAP_DEFAULT_CENTER` | 默认地图中心 | 园区中心 |
-| `VITE_AMAP_DEFAULT_ZOOM` | 默认缩放级别 | 内置值 |
+| VITE_MAP_PROVIDER | 地图引擎 LEAFLET / PARK_DIAGRAM | LEAFLET |
+| VITE_MAP_TILE_URL | XYZ 瓦片地址，可用自托管 URL | https://tile.openstreetmap.org/{z}/{x}/{y}.png |
+| VITE_MAP_ATTRIBUTION | 瓦片署名 HTML | OpenStreetMap contributors |
+| VITE_MAP_DEFAULT_CENTER | GCJ-02 地图中心，经度、纬度 | 园区中心 |
+| VITE_MAP_DEFAULT_ZOOM | 默认缩放级别 | 15 |
 | `VITE_MOBILE_API_KEY` | 移动下单 API Key（开发用） | 空 |
 
-未配置高德 Key 时自动回退到园区示意图，不影响下单、调度与监控主流程。
-高德 Key 必须在控制台配置域名白名单，且不要提交到仓库。
+默认配置可直接显示底图。瓦片暂时不可用时，本地道路、围栏、站点和车辆图层继续渲染。
+业务接口使用 GCJ-02，Leaflet 渲染与点选在地图边界转换 WGS-84。
 
 ## 测试
 

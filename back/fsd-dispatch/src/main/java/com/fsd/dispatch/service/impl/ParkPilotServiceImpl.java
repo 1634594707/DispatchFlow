@@ -63,6 +63,7 @@ public class ParkPilotServiceImpl implements ParkPilotService {
     private final ParkGeofenceService parkGeofenceService;
     private final com.fsd.dispatch.geo.VehiclePositionResolver vehiclePositionResolver;
     private final ParkingFacilityService parkingFacilityService;
+    private final com.fsd.dispatch.geo.local.DbRoadGraphRouteService dbRoadGraphRouteService;
 
     /**
      * 整园快照的请求合流（性能优化方案 P0-2）。数据源头是 500ms 一次的仿真 tick —— 500ms 内这份
@@ -108,7 +109,8 @@ public class ParkPilotServiceImpl implements ParkPilotService {
                                 FleetSnapshotAssembler fleetSnapshotAssembler,
                                 ParkGeofenceService parkGeofenceService,
                                 com.fsd.dispatch.geo.VehiclePositionResolver vehiclePositionResolver,
-                                ParkingFacilityService parkingFacilityService) {
+                                ParkingFacilityService parkingFacilityService,
+                                com.fsd.dispatch.geo.local.DbRoadGraphRouteService dbRoadGraphRouteService) {
         this.parkPilotProperties = parkPilotProperties;
         this.parkStationService = parkStationService;
         this.parkPilotSimulationService = parkPilotSimulationService;
@@ -121,6 +123,7 @@ public class ParkPilotServiceImpl implements ParkPilotService {
         this.parkGeofenceService = parkGeofenceService;
         this.vehiclePositionResolver = vehiclePositionResolver;
         this.parkingFacilityService = parkingFacilityService;
+        this.dbRoadGraphRouteService = dbRoadGraphRouteService;
     }
 
     @Override
@@ -156,6 +159,8 @@ public class ParkPilotServiceImpl implements ParkPilotService {
                 .centerLng(resolveCenterLng(park))
                 .centerLat(resolveCenterLat(park))
                 .mapProvider(resolveMapProvider(park))
+                .roadGeoSegments(dbRoadGraphRouteService == null
+                        ? List.of() : dbRoadGraphRouteService.roadSegments(parkId))
                 .stations(listStations(parkId))
                 // 车位层来自 t_parking_slot。原来这里给的是 application.yml 的 P1..P6 ——
                 // 那组是老示意图像素坐标（x=80..200 / y=700..740），对现役 1600×1854 画布没有意义，
@@ -213,11 +218,11 @@ public class ParkPilotServiceImpl implements ParkPilotService {
     }
 
     private String resolveMapProvider(ParkEntity park) {
-        if (park.getMapProvider() != null && !park.getMapProvider().isBlank()) {
-            return park.getMapProvider();
+        if ("PARK_DIAGRAM".equalsIgnoreCase(park.getMapProvider())) {
+            return "PARK_DIAGRAM";
         }
         ParkPilotProperties.GeoConfig geo = parkPilotProperties.getGeo();
-        return geo != null && geo.isEnabled() ? "AMAP" : null;
+        return geo != null && geo.isEnabled() ? "LEAFLET" : null;
     }
 
     @Override

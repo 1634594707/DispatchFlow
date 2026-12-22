@@ -80,8 +80,6 @@ mvn -pl fsd-bootstrap spring-boot:run
 | `FSD_ADMIN_AUTH_ENABLED` | 管理端鉴权开关 | `true` |
 | `FSD_ADMIN_TOKEN_HMAC_KEY` | 会话令牌 HMAC 密钥 | 空 |
 | `FSD_CORS_ALLOWED_ORIGINS` | 允许的前端来源 | 空 |
-| `FSD_AMAP_WEB_SERVICE_KEY` | 高德 Web 服务 Key | 空 |
-| `FSD_AMAP_DRIVING_ENABLED` | 是否允许在线驾车路径规划 | `true` |
 | `MOBILE_ORDER_REQUIRE_KEY` | 移动下单 API Key 开关 | `true` |
 | `FSD_MOBILE_ORDER_UNSAFE_NO_AUTH` | 显式允许匿名移动下单 | `false` |
 
@@ -148,5 +146,5 @@ docker compose up -d
 | 启动报 `Migration checksum mismatch` | 有人修改了已应用迁移；恢复原文件，或用新迁移表达变更。确认无需保留后执行 `flyway repair`。 |
 | 连不上数据库 | 本地默认端口是 `3307`，不是 `3306`；确认 Compose 服务已就绪。 |
 | 车辆/园区接口 404 | 直接 `spring-boot:run` 只启动了部分模块；使用 `-pl fsd-bootstrap -am` 构建全部模块。 |
-| 地图没有底图 | 未配置高德 Key 时会回退到园区示意图，属于预期行为。 |
+| 地图没有底图 | 检查 Leaflet 瓦片 URL 与网络，本地路网图层可独立显示。 |
 | 下单返回匿名鉴权错误 | 检查 `MOBILE_ORDER_REQUIRE_KEY` 与 `FSD_MOBILE_ORDER_UNSAFE_NO_AUTH`，两把开关必须同时满足预期。 |

@@ -17,4 +17,6 @@ public interface OrderStateService {
     void markFailed(Long orderId, String failReason);
 
     void markCancelled(Long orderId);
+
+    void bumpPriorityToUrgent(Long orderId);
 }

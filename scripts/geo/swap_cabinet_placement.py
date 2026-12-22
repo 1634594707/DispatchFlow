@@ -75,7 +75,7 @@ def node_xy() -> dict[str, tuple[str, str]]:
     反算要再抄一份画布参数，抄两份就会分叉（§13.99 的同一课）。
     """
     out: dict[str, tuple[str, str]] = {}
-    for text in (SAS.read(SAS.NETWORK_SEED), SAS.read(SAS.LINKS_SEED)):
+    for text in (SAS.read(SAS.NETWORK_SEED),):
         for m in SAS.NODE_RE.finditer(text):
             out.setdefault(m.group("code"), (m.group("x"), m.group("y")))
     return out
@@ -112,7 +112,7 @@ def main() -> int:
                     help="把清单写成 t_station 的 upsert（W4-a 的换电柜 seed）")
     args = ap.parse_args()
 
-    texts = [SAS.read(SAS.NETWORK_SEED), SAS.read(SAS.LINKS_SEED)]
+    texts = [SAS.read(SAS.NETWORK_SEED)]
     nodes = SAS.load_nodes(texts)
     edges = SAS.load_edges(texts)
     scc = SAS.largest_scc(nodes, edges)
@@ -171,6 +171,7 @@ def main() -> int:
         for k in (int(x) for x in args.sweep.split(",") if x.strip()):
             report(k)
 
+    kind = KINDS[args.kind]
     print(f"\n=== N={args.n} 的清单（演示夹具，吸附到可派单路网节点）===")
     far, chosen = report(args.n)
     for lim in (1500, 2000, 3000):
@@ -178,7 +179,6 @@ def main() -> int:
         print(f"  距最近{kind['label']} ≤{lim:>4} m 的服务范围占比：{ok:.1f}%")
 
     lines = ["code,node_code,lng,lat"]
-    kind = KINDS[args.kind]
     for i, ci in enumerate(chosen, 1):
         code = f"{kind['prefix']}-{i:02d}"
         nc = codes[ci]

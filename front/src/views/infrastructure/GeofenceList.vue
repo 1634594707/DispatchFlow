@@ -80,7 +80,7 @@
         <!-- Phase 3：围栏可视化预览地图 -->
         <a-form-item label="围栏预览地图">
           <div class="geofence-map-preview">
-            <AmapGeoMap
+            <GeoMap
               :polygons="previewPolygons"
               :center="previewCenter"
               :zoom="15"
@@ -102,7 +102,7 @@ import { message } from 'ant-design-vue'
 import { PlusOutlined } from '@ant-design/icons-vue'
 import PageContainer from '@/components/common/PageContainer.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
-import AmapGeoMap from '@/components/map/AmapGeoMap.vue'
+import GeoMap from '@/components/map/GeoMap.vue'
 import { createGeofence, deleteGeofence, fetchGeofences, fetchParks, updateGeofence } from '@/api/infrastructure'
 import type { AdminGeofence } from '@/types/infrastructure'
 // 只剩地图中心兜底用得到试点锚点；围栏几何一律以接口为准（§6.4）

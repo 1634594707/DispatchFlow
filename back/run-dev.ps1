@@ -62,24 +62,7 @@ function Repair-FlywayV24Rename {
 
 Repair-FlywayV24Rename
 
-$repoRoot = Split-Path $PSScriptRoot -Parent
-$dotEnv = Join-Path $repoRoot ".env"
-if (Test-Path $dotEnv) {
-    Get-Content $dotEnv | ForEach-Object {
-        if ($_ -match '^\s*#' -or $_ -notmatch '^\s*([A-Za-z_][A-Za-z0-9_]*)=(.*)$') { return }
-        $name = $Matches[1]
-        $val = $Matches[2].Trim().Trim('"').Trim("'")
-        if ($name -eq 'FSD_AMAP_WEB_SERVICE_KEY' -and $val) {
-            $env:FSD_AMAP_WEB_SERVICE_KEY = $val
-            Write-Host "Loaded FSD_AMAP_WEB_SERVICE_KEY from .env" -ForegroundColor DarkGray
-        }
-    }
-}
-if ($env:FSD_AMAP_WEB_SERVICE_KEY) {
-    Write-Host "Amap driving: enabled (Web Service Key set)" -ForegroundColor DarkGray
-} else {
-    Write-Host "Amap driving: off (set FSD_AMAP_WEB_SERVICE_KEY in .env or env)" -ForegroundColor Yellow
-}
+Write-Host "Road routing: local OSM / park road graph" -ForegroundColor DarkGray
 
 Write-Host "Starting backend on http://localhost:8080 ..." -ForegroundColor Cyan
 Set-Location fsd-bootstrap

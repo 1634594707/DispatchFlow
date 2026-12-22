@@ -62,36 +62,13 @@ registerRoute(
 // Static assets: StaleWhileRevalidate
 // 预缓存只含应用外壳，路由块/字体在首次访问时进入此缓存；拆包后块数增多，上限放宽到 200
 registerRoute(
-  /\.(?:js|css|svg|png|ico|woff2?)$/,
+  ({ url }) => url.origin === self.location.origin && /\.(?:js|css|svg|png|ico|woff2?)$/.test(url.pathname),
   new StaleWhileRevalidate({
     cacheName: 'static-assets',
     plugins: [
       new ExpirationPlugin({
         maxEntries: 200,
         maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
-      }),
-    ],
-  }),
-)
-
-// 阶段七 7.6：高德地图瓦片离线缓存。
-// 使用 StaleWhileRevalidate 策略：优先使用缓存瓦片（弱网/离线可用），
-// 同时在后台更新缓存。高德瓦片域名包括 webapi.amap.com、*.autonavi.com 等。
-// 缓存上限 500 张瓦片，过期 30 天（瓦片更新频率低）。
-registerRoute(
-  ({ url }) => {
-    const host = url.hostname.toLowerCase()
-    return host.endsWith('.amap.com')
-        || host.endsWith('.autonavi.com')
-        || host === 'webapi.amap.com'
-        || host === 'restapi.amap.com'
-  },
-  new StaleWhileRevalidate({
-    cacheName: 'amap-tiles-cache',
-    plugins: [
-      new ExpirationPlugin({
-        maxEntries: 500,
-        maxAgeSeconds: 60 * 60 * 24 * 30, // 30 天
       }),
     ],
   }),

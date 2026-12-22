@@ -70,6 +70,7 @@ const BUDGETS: PageBudget[] = [
     'GET /api/admin/park/orders',
     'GET /api/admin/park/geofences',
     'GET /api/admin/park/stations',
+    'GET /api/admin/park/layout',
   ], maxStreamHandshakes: 2 },
   { route: '/vehicle-tracking?mode=geo', own: [
     'GET /api/admin/parks',

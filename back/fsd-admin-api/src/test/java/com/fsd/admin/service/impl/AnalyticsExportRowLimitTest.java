@@ -16,8 +16,8 @@ import com.fsd.dispatch.mapper.DispatchTaskMapper;
 import com.fsd.dispatch.mapper.ParkMapper;
 import com.fsd.dispatch.fleet.service.FleetRuntimeService;
 import com.fsd.admin.service.AdminParkScopeService;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.order.mapper.OrderMapper;
+import com.fsd.order.vo.OrderAdminListItemResponse;
+import com.fsd.order.service.OrderAdminQueryService;
 import com.fsd.vehicle.mapper.VehicleMapper;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -30,14 +30,14 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 class AnalyticsExportRowLimitTest {
 
-    private OrderMapper orderMapper;
+    private OrderAdminQueryService orderAdminQueryService;
     private AnalyticsAdminServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        orderMapper = mock(OrderMapper.class);
+        orderAdminQueryService = mock(OrderAdminQueryService.class);
         service = new AnalyticsAdminServiceImpl(
-                orderMapper,
+                orderAdminQueryService,
                 mock(DispatchTaskMapper.class),
                 mock(DispatchExceptionRecordMapper.class),
                 mock(ChargingSessionMapper.class),
@@ -57,19 +57,18 @@ class AnalyticsExportRowLimitTest {
         ReflectionTestUtils.setField(service, "exportMaxRows", 2);
     }
 
-    private OrderEntity order(String orderNo, LocalDateTime createdAt) {
-        OrderEntity entity = new OrderEntity();
+    private OrderAdminListItemResponse order(String orderNo, LocalDateTime createdAt) {
+        OrderAdminListItemResponse entity = OrderAdminListItemResponse.builder().build();
         entity.setOrderNo(orderNo);
         entity.setStatus("COMPLETED");
         entity.setPriority("P1");
-        entity.setDeleted(0);
         entity.setCreatedAt(createdAt);
         return entity;
     }
 
     @Test
     void exportWithinLimitShouldReturnAllRows() {
-        when(orderMapper.selectList(any())).thenReturn(List.of(
+        when(orderAdminQueryService.listOrdersSince(any(), org.mockito.ArgumentMatchers.isNull())).thenReturn(List.of(
                 order("O1", LocalDateTime.now().minusDays(1)),
                 order("O2", LocalDateTime.now().minusDays(2))));
 
@@ -81,7 +80,7 @@ class AnalyticsExportRowLimitTest {
 
     @Test
     void exportBeyondLimitShouldFailWithGuidance() {
-        when(orderMapper.selectList(any())).thenReturn(List.of(
+        when(orderAdminQueryService.listOrdersSince(any(), org.mockito.ArgumentMatchers.isNull())).thenReturn(List.of(
                 order("O1", LocalDateTime.now().minusDays(1)),
                 order("O2", LocalDateTime.now().minusDays(2)),
                 order("O3", LocalDateTime.now().minusDays(3))));

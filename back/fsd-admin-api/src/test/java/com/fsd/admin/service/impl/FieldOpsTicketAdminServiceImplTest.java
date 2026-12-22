@@ -14,8 +14,7 @@ import com.fsd.dispatch.entity.FieldOpsTicketEntity;
 import com.fsd.dispatch.mapper.DispatchExceptionRecordMapper;
 import com.fsd.dispatch.mapper.FieldOpsTicketMapper;
 import com.fsd.dispatch.service.DispatchExceptionService;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.order.mapper.OrderMapper;
+import com.fsd.order.service.OrderQueryService;
 import com.fsd.admin.mapper.AdminUserMapper;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,7 +25,7 @@ class FieldOpsTicketAdminServiceImplTest {
     private FieldOpsTicketMapper ticketMapper;
     private DispatchExceptionRecordMapper exceptionRecordMapper;
     private AdminUserMapper adminUserMapper;
-    private OrderMapper orderMapper;
+    private OrderQueryService orderQueryService;
     private FieldOpsTicketAdminService service;
 
     @BeforeEach
@@ -34,10 +33,10 @@ class FieldOpsTicketAdminServiceImplTest {
         ticketMapper = mock(FieldOpsTicketMapper.class);
         exceptionRecordMapper = mock(DispatchExceptionRecordMapper.class);
         adminUserMapper = mock(AdminUserMapper.class);
-        orderMapper = mock(OrderMapper.class);
+        orderQueryService = mock(OrderQueryService.class);
         service = new FieldOpsTicketAdminServiceImpl(
                 ticketMapper, exceptionRecordMapper, adminUserMapper,
-                mock(DispatchExceptionService.class), orderMapper);
+                mock(DispatchExceptionService.class), orderQueryService);
     }
 
     @Test
@@ -47,8 +46,8 @@ class FieldOpsTicketAdminServiceImplTest {
         when(ticketMapper.selectList(any())).thenReturn(List.of(visible, hidden));
         when(exceptionRecordMapper.selectById(101L)).thenReturn(exception(101L, 1001L));
         when(exceptionRecordMapper.selectById(102L)).thenReturn(exception(102L, 1002L));
-        when(orderMapper.selectById(1001L)).thenReturn(order(1001L, 7L));
-        when(orderMapper.selectById(1002L)).thenReturn(order(1002L, 8L));
+        when(orderQueryService.findParkId(1001L)).thenReturn(7L);
+        when(orderQueryService.findParkId(1002L)).thenReturn(8L);
         when(adminUserMapper.selectById(1L)).thenReturn(user(1L));
 
         assertEquals(List.of(11L), service.listTickets(null, null, 7L).stream()
@@ -58,7 +57,7 @@ class FieldOpsTicketAdminServiceImplTest {
     @Test
     void assignFromExceptionShouldRejectOtherPark() {
         when(exceptionRecordMapper.selectById(101L)).thenReturn(exception(101L, 1001L));
-        when(orderMapper.selectById(1001L)).thenReturn(order(1001L, 7L));
+        when(orderQueryService.findParkId(1001L)).thenReturn(7L);
 
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> service.assignFromException(101L, 1L, null, "admin", 8L));
@@ -71,7 +70,7 @@ class FieldOpsTicketAdminServiceImplTest {
         FieldOpsTicketEntity ticket = ticket(11L, 101L);
         when(ticketMapper.selectById(11L)).thenReturn(ticket);
         when(exceptionRecordMapper.selectById(101L)).thenReturn(exception(101L, 1001L));
-        when(orderMapper.selectById(1001L)).thenReturn(order(1001L, 7L));
+        when(orderQueryService.findParkId(1001L)).thenReturn(7L);
 
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> service.updateStatus(11L, "DONE", null, 8L));
@@ -95,13 +94,6 @@ class FieldOpsTicketAdminServiceImplTest {
         exception.setExceptionType("TEST");
         exception.setExceptionMsg("test");
         return exception;
-    }
-
-    private OrderEntity order(Long id, Long parkId) {
-        OrderEntity order = new OrderEntity();
-        order.setId(id);
-        order.setParkId(parkId);
-        return order;
     }
 
     private AdminUserEntity user(Long id) {

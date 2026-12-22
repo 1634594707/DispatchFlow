@@ -69,7 +69,7 @@ public class ParkDataInitializer implements ApplicationRunner {
         if (geo != null && geo.isEnabled()) {
             park.setCenterLng(geo.getAnchorLng());
             park.setCenterLat(geo.getAnchorLat());
-            park.setMapProvider("AMAP");
+            park.setMapProvider("LEAFLET");
         }
         park.setStatus(ParkStatus.ACTIVE.name());
         park.setDefaultFlag(1);

@@ -6,22 +6,21 @@ import com.fsd.dispatch.entity.DispatchTaskEntity;
 import com.fsd.dispatch.mapper.DispatchTaskMapper;
 import com.fsd.dispatch.service.ParkStationService;
 import com.fsd.dispatch.vo.ParkVehicleSnapshotResponse;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.order.mapper.OrderMapper;
+import com.fsd.order.service.OrderQueryService;
 import com.fsd.vehicle.vo.VehicleAdminListItemResponse;
 import org.springframework.stereotype.Service;
 
 @Service
 public class AdminParkScopeServiceImpl implements AdminParkScopeService {
 
-    private final OrderMapper orderMapper;
+    private final OrderQueryService orderQueryService;
     private final DispatchTaskMapper dispatchTaskMapper;
     private final ParkStationService parkStationService;
 
-    public AdminParkScopeServiceImpl(OrderMapper orderMapper,
+    public AdminParkScopeServiceImpl(OrderQueryService orderQueryService,
                                      DispatchTaskMapper dispatchTaskMapper,
                                      ParkStationService parkStationService) {
-        this.orderMapper = orderMapper;
+        this.orderQueryService = orderQueryService;
         this.dispatchTaskMapper = dispatchTaskMapper;
         this.parkStationService = parkStationService;
     }
@@ -34,8 +33,7 @@ public class AdminParkScopeServiceImpl implements AdminParkScopeService {
         if (orderId == null) {
             return false;
         }
-        OrderEntity order = orderMapper.selectById(orderId);
-        return order != null && parkId.equals(order.getParkId());
+        return parkId.equals(orderQueryService.findParkId(orderId));
     }
 
     @Override
@@ -83,11 +81,4 @@ public class AdminParkScopeServiceImpl implements AdminParkScopeService {
         return parkStationService.requireDefaultPark().getId();
     }
 
-    @Override
-    public OrderEntity findOrder(Long orderId) {
-        if (orderId == null) {
-            return null;
-        }
-        return orderMapper.selectById(orderId);
-    }
 }

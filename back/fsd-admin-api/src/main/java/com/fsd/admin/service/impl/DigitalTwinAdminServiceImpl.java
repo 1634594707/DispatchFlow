@@ -1,25 +1,19 @@
 package com.fsd.admin.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fsd.admin.dto.AdminDigitalTwinSimulateRequest;
 import com.fsd.admin.service.AdminParkScopeService;
 import com.fsd.admin.service.DigitalTwinAdminService;
 import com.fsd.admin.vo.AdminDigitalTwinSimulateResponse;
 import com.fsd.admin.vo.AdminDigitalTwinSnapshotResponse;
 import com.fsd.common.enums.DispatchTaskStatus;
+import com.fsd.dispatch.service.DispatchPlanningService;
 import com.fsd.common.exception.BusinessException;
-import com.fsd.dispatch.dispatch.DispatchAssignResult;
-import com.fsd.dispatch.dispatch.DispatchVehicleAssignService;
-import com.fsd.dispatch.entity.DispatchTaskEntity;
-import com.fsd.dispatch.mapper.DispatchTaskMapper;
 import com.fsd.dispatch.service.DispatchAdminQueryService;
 import com.fsd.dispatch.service.ParkPilotService;
 import com.fsd.dispatch.vo.DispatchExceptionListItemResponse;
 import com.fsd.dispatch.vo.DispatchTaskListItemResponse;
 import com.fsd.dispatch.vo.ParkLayoutResponse;
 import com.fsd.dispatch.vo.ParkVehicleSnapshotResponse;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.order.mapper.OrderMapper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -36,22 +30,16 @@ public class DigitalTwinAdminServiceImpl implements DigitalTwinAdminService {
     private final ParkPilotService parkPilotService;
     private final DispatchAdminQueryService dispatchAdminQueryService;
     private final AdminParkScopeService adminParkScopeService;
-    private final DispatchVehicleAssignService dispatchVehicleAssignService;
-    private final DispatchTaskMapper dispatchTaskMapper;
-    private final OrderMapper orderMapper;
+    private final DispatchPlanningService planningService;
 
     public DigitalTwinAdminServiceImpl(ParkPilotService parkPilotService,
                                        DispatchAdminQueryService dispatchAdminQueryService,
                                        AdminParkScopeService adminParkScopeService,
-                                       DispatchVehicleAssignService dispatchVehicleAssignService,
-                                       DispatchTaskMapper dispatchTaskMapper,
-                                       OrderMapper orderMapper) {
+                                       DispatchPlanningService planningService) {
         this.parkPilotService = parkPilotService;
         this.dispatchAdminQueryService = dispatchAdminQueryService;
         this.adminParkScopeService = adminParkScopeService;
-        this.dispatchVehicleAssignService = dispatchVehicleAssignService;
-        this.dispatchTaskMapper = dispatchTaskMapper;
-        this.orderMapper = orderMapper;
+        this.planningService = planningService;
     }
 
     @Override
@@ -113,13 +101,10 @@ public class DigitalTwinAdminServiceImpl implements DigitalTwinAdminService {
                                                                  int idleVehicles,
                                                                  List<ParkVehicleSnapshotResponse> vehicles) {
         try {
-            List<DispatchTaskEntity> pending = dispatchTaskMapper.selectList(new LambdaQueryWrapper<DispatchTaskEntity>()
-                            .eq(DispatchTaskEntity::getDeleted, 0)
-                            .in(DispatchTaskEntity::getStatus,
-                                    DispatchTaskStatus.PENDING.name(),
-                                    DispatchTaskStatus.MANUAL_PENDING.name())
-                            .orderByAsc(DispatchTaskEntity::getId))
-                    .stream()
+            List<DispatchTaskListItemResponse> pending = dispatchAdminQueryService.listTasks(parkId).stream()
+                    .filter(task -> DispatchTaskStatus.PENDING.name().equals(task.getStatus())
+                            || DispatchTaskStatus.MANUAL_PENDING.name().equals(task.getStatus()))
+                    .sorted(java.util.Comparator.comparing(DispatchTaskListItemResponse::getTaskId))
                     .filter(task -> adminParkScopeService.matchesOrder(task.getOrderId(), parkId))
                     .limit(Math.max(pendingTasks, 20))
                     .toList();
@@ -130,20 +115,17 @@ public class DigitalTwinAdminServiceImpl implements DigitalTwinAdminService {
             int fail = 0;
             double totalScore = 0;
             List<String> notes = new ArrayList<>();
-            for (DispatchTaskEntity task : pending) {
-                OrderEntity order = orderMapper.selectById(task.getOrderId());
-                if (order == null) {
+            for (DispatchTaskListItemResponse task : pending) {
+                var result = planningService.previewOrder(task.getOrderId());
+                if (result == null) {
                     continue;
                 }
-                DispatchAssignResult result = dispatchVehicleAssignService.selectBestVehicle(order);
-                if (result.isSuccess()) {
+                if (result.success()) {
                     success++;
-                    totalScore += result.getTotalScore() == null ? 0 : result.getTotalScore();
+                    totalScore += result.totalScore();
                 } else {
                     fail++;
-                    if (result.getFailReason() != null) {
-                        notes.add(result.getFailReason().name() + ": " + result.getMessage());
-                    }
+                    notes.add("当前候选车辆无法满足派车约束");
                 }
             }
             int sample = success + fail;

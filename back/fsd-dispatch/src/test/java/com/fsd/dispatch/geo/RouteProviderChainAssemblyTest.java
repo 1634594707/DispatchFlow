@@ -27,8 +27,8 @@ class RouteProviderChainAssemblyTest {
 
         @Bean
         @Order(10)
-        RouteProvider amapStub() {
-            return new StubProvider("amap", true);
+        RouteProvider otherStub() {
+            return new StubProvider("other", true);
         }
 
         @Bean
@@ -67,10 +67,11 @@ class RouteProviderChainAssemblyTest {
     @Test
     void listInjectionOrdersByOrderAnnotation() {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext(TestConfig.class)) {
+            ctx.getBean(GeoDispatchProperties.class).setRouteProvider("auto");
             ChainedRoadRouteService chain = ctx.getBean(ChainedRoadRouteService.class);
             List<RouteProvider> selected = chain.selectedProviders();
             assertThat(selected).hasSize(2);
-            assertThat(selected.get(0).providerName()).isEqualTo("amap");
+            assertThat(selected.get(0).providerName()).isEqualTo("other");
             assertThat(selected.get(1).providerName()).isEqualTo("localGraph");
             assertThat(chain.isAvailable()).isTrue();
         }

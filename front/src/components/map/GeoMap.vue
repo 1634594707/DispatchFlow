@@ -1,21 +1,18 @@
 <template>
-  <div class="amap-geo-map">
-    <div ref="hostRef" class="amap-geo-map__host" />
-    <div v-if="loading" class="amap-geo-map__overlay">地图加载中…</div>
-    <div v-else-if="error" class="amap-geo-map__overlay amap-geo-map__overlay--error">
+  <div class="geo-map">
+    <div ref="hostRef" class="geo-map__host" />
+    <div v-if="loading" class="geo-map__overlay">地图加载中…</div>
+    <div v-else-if="error" class="geo-map__overlay geo-map__overlay--error">
       <p>{{ error }}</p>
-      <p class="amap-geo-map__hint">
-        配置 <code>VITE_AMAP_KEY</code> 与 <code>VITE_AMAP_SECURITY_CODE</code>（构建时或
-        <code>runtime-config.js</code>），并在高德控制台加入当前站点域名白名单。
-      </p>
-      <router-link class="amap-geo-map__check-link" to="/system/config-check"
-        >打开试点配置自检 →</router-link
-      >
+      <p class="geo-map__hint">请检查本地路网数据或地图瓦片服务配置。</p>
+    </div>
+    <div v-if="!loading && !error && basemapUnavailable" class="geo-map__basemap-warning" role="status">
+      底图瓦片暂不可用，园区道路与车辆数据仍可查看。
     </div>
     <!-- 阶段七 7.5：L0/L1/L2 地图层级切换器 -->
     <div
       v-if="!loading && !error && showLevelSwitcher"
-      class="amap-geo-map__level-switcher"
+      class="geo-map__level-switcher"
       role="group"
       aria-label="地图层级切换"
     >
@@ -23,27 +20,27 @@
         v-for="opt in LEVEL_OPTIONS"
         :key="opt.value"
         type="button"
-        class="amap-geo-map__level-btn"
-        :class="{ 'amap-geo-map__level-btn--active': currentLevel === opt.value }"
+        class="geo-map__level-btn"
+        :class="{ 'geo-map__level-btn--active': currentLevel === opt.value }"
         :title="opt.description"
         @click="selectLevel(opt.value)"
       >
-        <span class="amap-geo-map__level-code">{{ opt.value }}</span>
-        <span class="amap-geo-map__level-label">{{ opt.label }}</span>
+        <span class="geo-map__level-code">{{ opt.value }}</span>
+        <span class="geo-map__level-label">{{ opt.label }}</span>
       </button>
     </div>
 
     <!-- 图层显隐控制器 -->
     <div
       v-if="!loading && !error && showLayerSwitcher && currentLevel !== 'L0'"
-      class="amap-geo-map__layer-switcher"
+      class="geo-map__layer-switcher"
       role="group"
       aria-label="地图图层显隐"
     >
-      <div class="amap-geo-map__layer-title">图层</div>
+      <div class="geo-map__layer-title">图层</div>
       <button
         type="button"
-        class="amap-geo-map__layer-toggle"
+        class="geo-map__layer-toggle"
         :class="{ active: layerVisibility.markers }"
         @click="toggleLayer('markers')"
       >
@@ -51,7 +48,7 @@
       </button>
       <button
         type="button"
-        class="amap-geo-map__layer-toggle"
+        class="geo-map__layer-toggle"
         :class="{ active: layerVisibility.polylines }"
         @click="toggleLayer('polylines')"
       >
@@ -59,7 +56,7 @@
       </button>
       <button
         type="button"
-        class="amap-geo-map__layer-toggle"
+        class="geo-map__layer-toggle"
         :class="{ active: layerVisibility.polygons }"
         @click="toggleLayer('polygons')"
       >
@@ -83,8 +80,8 @@ import type {
 /**
  * 阶段七 7.5：地图层级 L0/L1/L2。
  * - L0 区域：低缩放（~10），展示双中心 20km 覆盖圈，不显示站点/车辆细节
- * - L1 试点  ：中缩放（~14，默认），展示园区围栏多边形与车辆轨迹
- * - L2 站点  ：高缩放（~16），展示单个站点 marker 与详细路径
+ * - L1 试点  ：中缩放（~16，默认），展示园区围栏多边形与车辆轨迹
+ * - L2 站点  ：高缩放（~18），展示单个站点 marker 与详细路径
  * 父组件可通过 v-model:mapLevel 双向绑定，并根据层级自行过滤传入的 markers/polygons。
  */
 type MapLevel = 'L0' | 'L1' | 'L2'
@@ -109,8 +106,8 @@ const LEVEL_PRESETS: Record<MapLevel, LevelPreset> = {
     showPolygons: false,
     showCircles: true,
   },
-  L1: { zoom: 14, showMarkers: true, showPolylines: true, showPolygons: true, showCircles: false },
-  L2: { zoom: 16, showMarkers: true, showPolylines: true, showPolygons: true, showCircles: false },
+  L1: { zoom: 16, showMarkers: true, showPolylines: true, showPolygons: true, showCircles: false },
+  L2: { zoom: 18, showMarkers: true, showPolylines: true, showPolygons: true, showCircles: false },
 }
 
 const LEVEL_OPTIONS: Array<{ value: MapLevel; label: string; description: string }> = [
@@ -131,6 +128,8 @@ const props = withDefaults(
     fitViewPoints?: [number, number][]
     /** Re-fit when fitViewPoints change (e.g. follow-car). */
     fitViewOnChange?: boolean
+    /** 自动把初始标记全部纳入视野。固定园区工作台应关闭，避免空闲车辆把视野拉到整个城市。 */
+    fitMarkersOnMount?: boolean
     /** 阶段七 7.5：地图层级，支持 v-model:mapLevel */
     mapLevel?: MapLevel
     /** 是否显示右上角层级切换器（默认 true） */
@@ -139,12 +138,15 @@ const props = withDefaults(
     showLayerSwitcher?: boolean
   }>(),
   {
+    center: undefined,
+    zoom: undefined,
     markers: () => [],
     polygons: () => [],
     polylines: () => [],
     circles: () => [],
     fitViewPoints: () => [],
     fitViewOnChange: false,
+    fitMarkersOnMount: true,
     mapLevel: 'L1',
     showLevelSwitcher: true,
     showLayerSwitcher: true,
@@ -160,7 +162,9 @@ const emit = defineEmits<{
 const hostRef = ref<HTMLElement>()
 const loading = ref(true)
 const error = ref('')
+const basemapUnavailable = ref(false)
 const handle = shallowRef<GeoMapHandle | null>(null)
+let disposed = false
 const currentLevel = ref<MapLevel>(props.mapLevel)
 const layerVisibility = ref({
   markers: true,
@@ -213,6 +217,7 @@ function selectLevel(level: MapLevel) {
 async function mountMap() {
   loading.value = true
   error.value = ''
+  basemapUnavailable.value = false
   handle.value?.destroy()
   handle.value = null
 
@@ -225,18 +230,28 @@ async function mountMap() {
 
   const config = getMapConfig()
   try {
-    handle.value = await provider.createMap({
+    const created = await provider.createMap({
       container: hostRef.value,
       center: props.center ?? config.defaultCenter,
       zoom: effectiveZoom.value,
       onMarkerClick: (marker) => emit('markerClick', marker),
+      onBasemapStatusChange: (available) => {
+        basemapUnavailable.value = !available
+      },
     })
+    if (disposed) {
+      created.destroy()
+      return
+    }
+    handle.value = created
     // 应用层级可见性过滤
     handle.value.setCircles(visibleCircles.value)
     handle.value.setPolygons(visiblePolygons.value)
     handle.value.setPolylines(visiblePolylines.value)
     const initialFit = props.fitViewPoints?.length ? props.fitViewPoints : undefined
-    handle.value.setMarkers(visibleMarkers.value, { fitView: !initialFit?.length })
+    handle.value.setMarkers(visibleMarkers.value, {
+      fitView: props.fitMarkersOnMount && !initialFit?.length,
+    })
     if (initialFit?.length) {
       handle.value.fitViewToPoints(initialFit)
     }
@@ -259,6 +274,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  disposed = true
   resizeObserver?.disconnect()
   resizeObserver = null
   handle.value?.destroy()
@@ -334,8 +350,8 @@ watch(
 </script>
 
 <style scoped lang="less">
-.amap-geo-map {
-  /* 这块地图（含 AMap 自己注入的 marker/label/面板节点）永远画在深色浮层上。
+.geo-map {
+  /* 地图上的 marker / label / 面板节点永远画在深色浮层上。
      但外层页面可以重定主题：移动端亮色页在 ParkOrder.vue 里把
      --fsd-text-primary/secondary/tertiary/muted 改成 #1a1a1a/#666/#999/#ccc，
      还把 --fsd-bg-hover 改成了浅色 #edf2f3、把强调/语义色改成深色调
@@ -360,13 +376,13 @@ watch(
   background: var(--fsd-bg-deep);
 }
 
-.amap-geo-map__host {
+.geo-map__host {
   width: 100%;
   height: 100%;
   min-height: inherit;
 }
 
-.amap-geo-map__overlay {
+.geo-map__overlay {
   position: absolute;
   inset: 0;
   display: flex;
@@ -380,11 +396,11 @@ watch(
   z-index: 2;
 }
 
-.amap-geo-map__overlay--error {
+.geo-map__overlay--error {
   color: var(--fsd-error);
 }
 
-.amap-geo-map__hint {
+.geo-map__hint {
   font-size: 12px;
   color: var(--fsd-text-secondary);
   code {
@@ -392,7 +408,23 @@ watch(
   }
 }
 
-.amap-geo-map__check-link {
+.geo-map__basemap-warning {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 3;
+  max-width: min(420px, calc(100% - 24px));
+  padding: 8px 12px;
+  border: 1px solid var(--fsd-warning-border, #b97824);
+  border-radius: var(--fsd-radius-sm);
+  background: var(--fsd-surface-overlay);
+  color: var(--fsd-text-primary);
+  box-shadow: var(--fsd-shadow-popover);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.geo-map__check-link {
   font-size: 13px;
   color: var(--fsd-accent);
   text-decoration: none;
@@ -403,7 +435,7 @@ watch(
 }
 
 /* 阶段七 7.5：L0/L1/L2 层级切换器样式 */
-.amap-geo-map__level-switcher {
+.geo-map__level-switcher {
   position: absolute;
   top: 12px;
   right: 12px;
@@ -418,7 +450,7 @@ watch(
   box-shadow: var(--fsd-shadow-popover);
 }
 
-.amap-geo-map__level-btn {
+.geo-map__level-btn {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -454,7 +486,7 @@ watch(
   }
 }
 
-.amap-geo-map__level-code {
+.geo-map__level-code {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -467,18 +499,18 @@ watch(
   letter-spacing: 0.5px;
 }
 
-.amap-geo-map__level-btn--active .amap-geo-map__level-code {
+.geo-map__level-btn--active .geo-map__level-code {
   background: var(--fsd-action-primary);
   color: var(--fsd-text-on-action);
 }
 
-.amap-geo-map__level-label {
+.geo-map__level-label {
   flex: 1;
   text-align: left;
 }
 
 /* 图层显隐控制器样式 */
-.amap-geo-map__layer-switcher {
+.geo-map__layer-switcher {
   position: absolute;
   top: 140px;
   right: 12px;
@@ -493,7 +525,7 @@ watch(
   box-shadow: var(--fsd-shadow-popover);
 }
 
-.amap-geo-map__layer-title {
+.geo-map__layer-title {
   padding: 2px 6px;
   font-size: 11px;
   font-weight: 600;
@@ -502,7 +534,7 @@ watch(
   letter-spacing: 0.5px;
 }
 
-.amap-geo-map__layer-toggle {
+.geo-map__layer-toggle {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -544,7 +576,7 @@ watch(
 </style>
 
 <style lang="less">
-.amap-geo-map .amap-marker-label {
+.geo-map .leaflet-tooltip {
   max-width: 220px;
   padding: 6px 10px !important;
   overflow: hidden;

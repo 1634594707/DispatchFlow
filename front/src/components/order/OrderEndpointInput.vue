@@ -76,16 +76,16 @@
           清除当前选点
         </button>
 
-        <AmapPointPicker
+        <GeoPointPicker
           v-if="mapAvailable"
-          :model-value="amapModel"
+          :model-value="mapModel"
           :center="mapCenter"
           :zoom="mapZoom"
           :service-areas="serviceAreas"
           @update:model-value="onMapPick"
         />
         <p v-if="!mapAvailable" class="coord-hint">
-          高德地图不可用，可直接填写 GCJ-02 经纬度。
+          地图不可用，可直接填写 GCJ-02 经纬度。
         </p>
 
         <div class="coord-entry">
@@ -122,8 +122,8 @@
 </template>
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import AmapPointPicker from '@/components/infrastructure/AmapPointPicker.vue'
-import { isAmapConfigured } from '@/maps'
+import GeoPointPicker from '@/components/infrastructure/GeoPointPicker.vue'
+import { isGeoMapAvailable } from '@/maps'
 import { isOrderablePoint, type ServiceAreaShape } from '@/maps/parkGeoMapLayers'
 import type { MobileStationSelectGroup } from '@/maps/stationLayers'
 import type { ParkOrderEndpoint } from '@/types/park'
@@ -171,7 +171,7 @@ const emit = defineEmits<{
   toggle: [open: boolean]
 }>()
 
-const mapAvailable = isAmapConfigured()
+const mapAvailable = isGeoMapAvailable()
 const mode = ref<'station' | 'coord'>(
   props.modelValue?.kind === 'coord' ? 'coord' : props.modelValue?.kind === 'station' ? 'station' : props.defaultMode,
 )
@@ -216,7 +216,7 @@ const stationId = computed(() =>
   props.modelValue?.kind === 'station' ? props.modelValue.stationId : undefined,
 )
 
-const amapModel = computed(() =>
+const mapModel = computed(() =>
   props.modelValue?.kind === 'coord'
     ? { lng: props.modelValue.lng, lat: props.modelValue.lat }
     : null,
@@ -264,7 +264,7 @@ function onStationChange(value: unknown) {
 
 /**
  * 范围挡点：地图点选与手输走**同一条**判据。
- * 只在地图上拦、手输能过，等于两套口径 —— 而手输恰恰是没高德 key 时唯一的路径。
+ * 只在地图上拦、手输能过，等于两套口径 —— 而手输恰恰是地图不可用 时唯一的路径。
  */
 function outsideServiceArea(lng: number, lat: number): boolean {
   if (!props.serviceAreas) return false

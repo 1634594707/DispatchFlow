@@ -4,22 +4,22 @@ import com.fsd.dispatch.service.DispatchAdminQueryService;
 import com.fsd.dispatch.service.ParkStationService;
 import com.fsd.dispatch.vo.DispatchTaskDetailResponse;
 import com.fsd.dispatch.vo.ParkStationResponse;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.order.mapper.OrderMapper;
+import com.fsd.order.service.OrderQueryService;
+import com.fsd.order.vo.OrderDetailResponse;
 import org.springframework.stereotype.Service;
 
 @Service
 public class TaskAdminDetailService {
 
     private final DispatchAdminQueryService dispatchAdminQueryService;
-    private final OrderMapper orderMapper;
+    private final OrderQueryService orderQueryService;
     private final ParkStationService parkStationService;
 
     public TaskAdminDetailService(DispatchAdminQueryService dispatchAdminQueryService,
-                                  OrderMapper orderMapper,
+                                  OrderQueryService orderQueryService,
                                   ParkStationService parkStationService) {
         this.dispatchAdminQueryService = dispatchAdminQueryService;
-        this.orderMapper = orderMapper;
+        this.orderQueryService = orderQueryService;
         this.parkStationService = parkStationService;
     }
 
@@ -28,7 +28,7 @@ public class TaskAdminDetailService {
         if (detail.getOrderId() == null) {
             return detail;
         }
-        OrderEntity order = orderMapper.selectById(detail.getOrderId());
+        OrderDetailResponse order = orderQueryService.findOrderDetail(detail.getOrderId());
         if (order == null) {
             return detail;
         }

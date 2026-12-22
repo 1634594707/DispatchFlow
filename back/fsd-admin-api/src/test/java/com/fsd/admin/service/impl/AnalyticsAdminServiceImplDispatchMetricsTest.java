@@ -17,7 +17,7 @@ import com.fsd.dispatch.mapper.ChargingSessionMapper;
 import com.fsd.dispatch.mapper.ParkingSlotMapper;
 import com.fsd.dispatch.service.EnergyForecastService;
 import com.fsd.dispatch.service.ParkRoutePlannerService;
-import com.fsd.order.mapper.OrderMapper;
+import com.fsd.order.service.OrderAdminQueryService;
 import com.fsd.vehicle.mapper.VehicleMapper;
 import com.fsd.vehicle.service.VehicleService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -36,19 +36,19 @@ class AnalyticsAdminServiceImplDispatchMetricsTest {
 
     private AnalyticsAdminServiceImpl service;
     private FleetRuntimeService fleetRuntimeService;
-    private OrderMapper orderMapper;
+    private OrderAdminQueryService orderAdminQueryService;
     private com.fsd.dispatch.mapper.DispatchTaskMapper dispatchTaskMapper;
 
     @BeforeEach
     void setUp() {
         fleetRuntimeService = mock(FleetRuntimeService.class);
-        orderMapper = mock(OrderMapper.class);
+        orderAdminQueryService = mock(OrderAdminQueryService.class);
         dispatchTaskMapper = Mockito.mock(com.fsd.dispatch.mapper.DispatchTaskMapper.class);
         FleetEnergyProperties energyProperties = new FleetEnergyProperties();
         FleetChargePolicy chargePolicy = new FleetChargePolicyImpl(energyProperties,
                 new FleetEnergyThresholdResolver(null, energyProperties));
         service = new AnalyticsAdminServiceImpl(
-                orderMapper, dispatchTaskMapper,
+                orderAdminQueryService, dispatchTaskMapper,
                 mock(com.fsd.dispatch.mapper.DispatchExceptionRecordMapper.class),
                 mock(ChargingSessionMapper.class),
                 mock(BatterySwapSessionMapper.class),
@@ -74,7 +74,7 @@ class AnalyticsAdminServiceImplDispatchMetricsTest {
                 2L, runtime("CHARGING"),
                 3L, runtime("MANUAL"));
         when(fleetRuntimeService.getBatch(List.of(1L, 2L, 3L))).thenReturn(runtimes);
-        List<com.fsd.order.entity.OrderEntity> orders = List.of(
+        List<com.fsd.order.vo.OrderAdminListItemResponse> orders = List.of(
                 order("WAITING_DISPATCH"), order("WAITING_DISPATCH"), order("COMPLETED"));
 
         var metrics = service.buildDispatchMetrics(List.of(v1, v2, v3), orders);
@@ -91,16 +91,16 @@ class AnalyticsAdminServiceImplDispatchMetricsTest {
     @Test
     @DisplayName("站点×小时聚合：按 pickupNodeCode × createdAt 小时计数，空编码记未知")
     void stationHourRowsFollowTheDeclaredSemantics() {
-        com.fsd.order.entity.OrderEntity a = order("COMPLETED");
+        com.fsd.order.vo.OrderAdminListItemResponse a = order("COMPLETED");
         a.setPickupNodeCode("N-A");
         a.setCreatedAt(java.time.LocalDateTime.of(2026, 9, 27, 9, 15));
-        com.fsd.order.entity.OrderEntity b = order("COMPLETED");
+        com.fsd.order.vo.OrderAdminListItemResponse b = order("COMPLETED");
         b.setPickupNodeCode("N-A");
         b.setCreatedAt(java.time.LocalDateTime.of(2026, 9, 27, 9, 45));
-        com.fsd.order.entity.OrderEntity c = order("COMPLETED");
+        com.fsd.order.vo.OrderAdminListItemResponse c = order("COMPLETED");
         c.setPickupNodeCode("N-B");
         c.setCreatedAt(java.time.LocalDateTime.of(2026, 9, 27, 10, 5));
-        com.fsd.order.entity.OrderEntity d = order("COMPLETED");
+        com.fsd.order.vo.OrderAdminListItemResponse d = order("COMPLETED");
         d.setPickupNodeCode(" ");
         d.setCreatedAt(java.time.LocalDateTime.of(2026, 9, 27, 10, 30));
 
@@ -133,8 +133,8 @@ class AnalyticsAdminServiceImplDispatchMetricsTest {
         return runtime;
     }
 
-    private com.fsd.order.entity.OrderEntity order(String status) {
-        com.fsd.order.entity.OrderEntity order = new com.fsd.order.entity.OrderEntity();
+    private com.fsd.order.vo.OrderAdminListItemResponse order(String status) {
+        com.fsd.order.vo.OrderAdminListItemResponse order = com.fsd.order.vo.OrderAdminListItemResponse.builder().build();
         order.setOrderNo("OD-" + status + "-" + System.nanoTime());
         order.setStatus(status);
         return order;

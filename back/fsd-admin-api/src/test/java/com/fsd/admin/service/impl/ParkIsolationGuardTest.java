@@ -10,8 +10,7 @@ import com.fsd.dispatch.entity.DispatchTaskEntity;
 import com.fsd.dispatch.mapper.DispatchTaskMapper;
 import com.fsd.dispatch.service.ParkStationService;
 import com.fsd.dispatch.vo.ParkVehicleSnapshotResponse;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.order.mapper.OrderMapper;
+import com.fsd.order.service.OrderQueryService;
 import com.fsd.vehicle.vo.VehicleAdminListItemResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,25 +26,21 @@ class ParkIsolationGuardTest {
     private static final long PARK_A = 1L;
     private static final long PARK_B = 2L;
 
-    private OrderMapper orderMapper;
+    private OrderQueryService orderQueryService;
     private DispatchTaskMapper dispatchTaskMapper;
     private ParkStationService parkStationService;
     private AdminParkScopeServiceImpl scopeService;
 
     @BeforeEach
     void setUp() {
-        orderMapper = mock(OrderMapper.class);
+        orderQueryService = mock(OrderQueryService.class);
         dispatchTaskMapper = mock(DispatchTaskMapper.class);
         parkStationService = mock(ParkStationService.class);
-        scopeService = new AdminParkScopeServiceImpl(orderMapper, dispatchTaskMapper, parkStationService);
+        scopeService = new AdminParkScopeServiceImpl(orderQueryService, dispatchTaskMapper, parkStationService);
     }
 
-    private OrderEntity orderIn(Long parkId) {
-        OrderEntity order = new OrderEntity();
-        order.setId(100L);
-        order.setParkId(parkId);
-        when(orderMapper.selectById(100L)).thenReturn(order);
-        return order;
+    private void orderIn(Long parkId) {
+        when(orderQueryService.findParkId(100L)).thenReturn(parkId);
     }
 
     @Test
@@ -57,7 +52,7 @@ class ParkIsolationGuardTest {
 
     @Test
     void missingOrderMustBeRejectedUnderScopedPark() {
-        when(orderMapper.selectById(404L)).thenReturn(null);
+        when(orderQueryService.findParkId(404L)).thenReturn(null);
         assertFalse(scopeService.matchesOrder(404L, PARK_A));
         assertFalse(scopeService.matchesOrder(404L, PARK_B));
         assertTrue(scopeService.matchesOrder(404L, null), "全局视图放行");

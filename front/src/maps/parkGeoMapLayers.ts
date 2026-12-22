@@ -1,5 +1,6 @@
 import type {
   ParkGeofence,
+  ParkLayout,
   ParkOrderSnapshot,
   ParkPoint,
   ParkStation,
@@ -151,6 +152,11 @@ export function buildVehicleGeoMarkers(
   return vehicles.flatMap((vehicle) => {
     const position = vehicleGeoPosition(vehicle)
     if (!position) return []
+    const sourceLabel = vehicle.linkMode === 'SIM'
+      ? '仿真车'
+      : vehicle.linkMode === 'VDA5050'
+        ? 'VDA5050 实车'
+        : '实车'
     const marker = toAvGeoMarker(String(vehicle.vehicleId), position, {
       onlineStatus: vehicle.onlineStatus,
       dispatchStatus: vehicle.dispatchStatus,
@@ -167,6 +173,7 @@ export function buildVehicleGeoMarkers(
         vehicle.batteryStatus === 'CRITICAL' ? ' ⚠' : vehicle.lowBattery ? ' ↓' : ''
       }${vehicle.telemetryStale ? ' · 数据陈旧' : ''}`,
     })
+    marker.label = [sourceLabel, marker.label].filter(Boolean).join(' · ')
     const selected = focusId === vehicle.vehicleId
     return [
       {
@@ -266,6 +273,22 @@ export interface GeoPolylineOptions {
   includeOrderLines?: boolean
   focusVehicleId?: number | null
   focusOrderId?: number | null
+}
+
+/** Display the same road geometry used by the backend route planner. */
+export function buildRoadGeoPolylines(segments: ParkLayout['roadGeoSegments']): GeoMapPolyline[] {
+  return (segments ?? []).flatMap((segment, index) => {
+    const path = segment.map((point) => [Number(point.longitude), Number(point.latitude)] as [number, number])
+    if (path.length < 2 || path.some(([lng, lat]) => !Number.isFinite(lng) || !Number.isFinite(lat))) return []
+    return [{
+      id: `road-${index}`,
+      path,
+      strokeColor: '#64748b',
+      strokeWeight: 3,
+      strokeOpacity: 0.6,
+      zIndex: 5,
+    }]
+  })
 }
 
 /**

@@ -150,13 +150,17 @@ def fit_canvas(points: list[tuple[float, float]], target_width: int = 1600, pad:
 
 
 def load(osm_path: Path):
+    """从 OSM 文件读取路网节点与道路连续段。"""
+    return load_root(ET.parse(osm_path).getroot())
+
+
+def load_root(root):
     """-> (osm_id -> GCJ02 点, [(way_id, highway, oneway, [osm_id...])])
 
     way 必须按提取框**裁断**：Overpass 返回的是整条 way，实测"只要有一个节点在框内就整条保留"
     会带进 28% 的框外节点、最远的离框 2.5 km —— 那不是"扩范围"，是把城市路网灌成了园区路网。
     这里把每条 way 拆成框内的连续段（一条路进出提取框各生成一段），框外部分丢弃。
     """
-    root = ET.parse(osm_path).getroot()
     raw = {n.get("id"): (float(n.get("lon")), float(n.get("lat"))) for n in root if n.tag == "node"}
     ways = []
     for w in root:
@@ -166,13 +170,31 @@ def load(osm_path: Path):
         highway = tags.get("highway")
         if highway not in ROAD_CLASS_SPEED:
             continue
-        oneway = str(tags.get("oneway", "")).lower()
+        oneway = str(tags.get("oneway", "")).strip().lower()
+        if not oneway and tags.get("junction", "").lower() == "roundabout":
+            oneway = "yes"
+        if oneway in ("no", "0", "false"):
+            oneway = ""
+        elif oneway in ("yes", "1", "true"):
+            oneway = "yes"
+        elif oneway == "-1":
+            oneway = "yes"
+        else:
+            oneway = ""
+
+        # Routing must not turn a private or explicitly motor-vehicle-prohibited way
+        # into a public delivery road. OSM's most specific access tag takes priority.
+        access = (tags.get("motor_vehicle") or tags.get("vehicle") or tags.get("access") or "").strip().lower()
+        if access in {"no", "private"}:
+            continue
         run: list[str] = []
         for ref in [r.get("ref") for r in w.findall("nd")] + [None]:  # None 是收尾哨兵
             if ref is not None and ref in raw and in_bbox(raw[ref]):
                 run.append(ref)
             else:
                 if len(run) >= 2:
+                    if tags.get("oneway", "").strip() == "-1":
+                        run.reverse()
                     ways.append((w.get("id"), highway, oneway, list(run)))
                 run = []
     used = {r for _way in ways for r in _way[3]}
@@ -481,7 +503,11 @@ def emit_sql(nodes, edges, gcj, park_id: int, out: Path | None, extra_stats: dic
         sx, sy = PIXEL_PER_DEG_LNG, PIXEL_PER_DEG_LAT
         cw, ch = LEGACY_CANVAS
     out_of_canvas = 0
-    stmts = []
+    stmts = [
+        "-- Retire stale active OSM edges before loading this complete park graph.",
+        f"DELETE FROM t_road_segment WHERE park_id={park_id} AND status='ACTIVE' AND deleted=0 "
+        "AND from_node_code LIKE 'OSM%' AND to_node_code LIKE 'OSM%';",
+    ]
     for n in nodes:
         lng, lat = gcj[n]
         x = (lng - x0) * sx

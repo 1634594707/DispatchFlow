@@ -136,6 +136,7 @@ import {
 import {
   buildGeofencePolygons,
   buildGeoPolylines,
+  buildRoadGeoPolylines,
   buildStationGeoMarkers,
   buildVehicleGeoMarkers,
   collectRouteFitPoints,
@@ -492,7 +493,7 @@ const trackingGeoMarkers = computed(() => {
 })
 
 /**
- * 图层小结：给地图下方那行读数用，也是 e2e 数 marker 的钩子（marker 在高德 canvas 里，DOM 数不到）。
+ * 图层小结用于地图下方的读数和 e2e 业务标记数量校验。
  * swap/charging/facilityPoints 在移动端恒为 0 —— 这三个字段留着不是装饰，是把"设施没回到这张图上"
  * 变成可断言的判据（v14 钉的就是它等于 0）。
  */
@@ -504,7 +505,10 @@ const trackingLayerSummary = computed(() => ({
   facilityPoints: 0,
 }))
 
-const trackingGeoPolylines = computed(() => buildGeoPolylines(trackedVehicleList.value))
+const trackingGeoPolylines = computed(() => [
+  ...buildRoadGeoPolylines(parkLayout.value?.roadGeoSegments),
+  ...buildGeoPolylines(trackedVehicleList.value),
+])
 
 /**
  * 路线异常提示的范围从"整园车队"收到"派给我这一单的这台车"（§16.3 的连带变化）：

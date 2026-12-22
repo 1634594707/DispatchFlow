@@ -25,8 +25,8 @@ class DistanceProviderChainAssemblyTest {
 
         @Bean
         @Order(10)
-        DispatchDistanceProvider amapStub() {
-            return new StubProvider("amap", true);
+        DispatchDistanceProvider otherStub() {
+            return new StubProvider("other", true);
         }
 
         @Bean
@@ -50,10 +50,11 @@ class DistanceProviderChainAssemblyTest {
     @Test
     void listInjectionOrdersByOrderAnnotation() {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext(TestConfig.class)) {
+            ctx.getBean(GeoDispatchProperties.class).setDistanceProvider("auto");
             DistanceProviderChain chain = ctx.getBean(DistanceProviderChain.class);
             List<DispatchDistanceProvider> selected = chain.selectedProviders();
             assertThat(selected).hasSize(2);
-            assertThat(selected.get(0).providerName()).isEqualTo("amap");
+            assertThat(selected.get(0).providerName()).isEqualTo("other");
             assertThat(selected.get(1).providerName()).isEqualTo("local-park");
             assertThat(chain.anyAvailable()).isTrue();
         }

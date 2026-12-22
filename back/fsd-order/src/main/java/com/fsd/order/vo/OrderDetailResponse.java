@@ -10,6 +10,10 @@ public class OrderDetailResponse {
 
     private Long orderId;
 
+    private Long parkId;
+
+    private String pickupNodeCode;
+
     private String orderNo;
 
     private String externalOrderNo;

@@ -8,11 +8,7 @@ import com.fsd.dispatch.geo.spi.RouteProvider;
 import java.util.List;
 import org.springframework.stereotype.Service;
 
-/**
- * 路线健康状态汇总。只依赖中性 {@link RouteProvider} SPI 列表；
- * 旧契约字段（amapDriving / amapSuccessCount / fallbackCount / localGraphSegments）
- * 由 provider 状态映射得到，不直接引用本地图或高德实现类。
- */
+/** Reports the active local road graph and registered route provider health. */
 @Service
 public class RoadRouteHealthAdminService {
 
@@ -27,17 +23,9 @@ public class RoadRouteHealthAdminService {
     }
 
     public RoadRouteHealthResponse getHealth() {
-        RouteProvider amap = providers.stream()
-                .filter(provider -> "amap".equals(provider.providerName()))
-                .findFirst()
-                .orElse(null);
         String selected = properties.getRouteProvider();
         boolean auto = selected == null || selected.isBlank() || "auto".equalsIgnoreCase(selected);
-        boolean amapSelected = auto || matches(selected, "amap");
         boolean localGraphSelected = auto || matches(selected, LOCAL_GRAPH_PROVIDER);
-        boolean amapDriving = amapSelected && amap != null && amap.isAvailable();
-        long amapSuccessCount = amap != null ? amap.status().successCount() : 0L;
-        long fallbackCount = amap != null ? amap.status().fallbackCount() : 0L;
 
         RouteProvider localGraph = providers.stream()
                 .filter(provider -> LOCAL_GRAPH_PROVIDER.equals(provider.providerName()))
@@ -50,22 +38,16 @@ public class RoadRouteHealthAdminService {
                 .map(RoadRouteHealthAdminService::toHealthVo)
                 .toList();
 
-        StringBuilder detail = new StringBuilder();
-        if (!amapDriving && !localGraphAvailable) {
-            detail.append("NO_ROUTE_AVAILABLE: 请配置 FSD_AMAP_WEB_SERVICE_KEY。");
-        } else if (amapDriving) {
-            detail.append("AMAP_OK");
-        } else if (localGraphAvailable) {
-            detail.append("LOCAL_GRAPH_MODE: 使用试点本地路网兜底（无高德 Web Key）。");
-        }
+        String detail = localGraphAvailable
+                ? "LOCAL_GRAPH_MODE: 使用本地道路图进行取送货路线规划。"
+                : "NO_ROUTE_AVAILABLE: 请检查已启用的本地路网数据。";
+        long fallbackCount = localGraph != null ? localGraph.status().fallbackCount() : 0L;
 
         return RoadRouteHealthResponse.builder()
-                .amapDriving(amapDriving)
                 .localGraph(localGraphAvailable)
-                .amapSuccessCount(amapSuccessCount)
                 .fallbackCount(fallbackCount)
                 .localGraphSegments(localGraphSegments)
-                .detail(detail.toString())
+                .detail(detail)
                 .providers(providerVos)
                 .build();
     }

@@ -34,7 +34,7 @@ class ChainedRoadRouteServiceDegradeTest {
         GeoPoint b = point("121.07", "31.92");
         RoadRouteResult localResult = new RoadRouteResult(List.of(a, mid, b), 120D, RoadRouteSource.LOCAL_GRAPH);
 
-        RouteProvider unavailable = new StubProvider("amap", false, null);
+        RouteProvider unavailable = new StubProvider("other", false, null);
         RouteProvider local = new StubProvider("localGraph", true, localResult);
 
         ChainedRoadRouteService chain = new ChainedRoadRouteService(
@@ -49,7 +49,7 @@ class ChainedRoadRouteServiceDegradeTest {
         GeoPoint a = point("121.06", "31.91");
         GeoPoint b = point("121.07", "31.92");
 
-        RouteProvider off1 = new StubProvider("amap", false, null);
+        RouteProvider off1 = new StubProvider("other", false, null);
         RouteProvider off2 = new StubProvider("localGraph", false, null);
 
         ChainedRoadRouteService chain = new ChainedRoadRouteService(

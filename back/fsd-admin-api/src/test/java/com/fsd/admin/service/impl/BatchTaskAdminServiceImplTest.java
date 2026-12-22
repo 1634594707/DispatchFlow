@@ -43,8 +43,10 @@ class BatchTaskAdminServiceImplTest {
         batchAssignService = mock(com.fsd.dispatch.dispatch.DispatchBatchAssignService.class);
         policyProperties = new com.fsd.dispatch.config.DispatchPolicyProperties();
         when(dispatchTaskMapper.selectById(anyLong())).thenReturn(new DispatchTaskEntity());
-        batchService = new BatchTaskAdminServiceImpl(dispatchTaskService, dispatchTaskMapper,
-                orderStateService, batchAssignService, policyProperties);
+        batchService = new BatchTaskAdminServiceImpl(dispatchTaskService,
+                new com.fsd.dispatch.service.DispatchPlanningService(dispatchTaskMapper,
+                        orderStateService, batchAssignService, policyProperties,
+                        mock(com.fsd.dispatch.dispatch.DispatchVehicleAssignService.class)));
     }
 
     private AdminBatchTaskRequest request(List<Long> taskIds) {

@@ -1,7 +1,6 @@
 package com.fsd.admin.service;
 
 import com.fsd.dispatch.vo.ParkVehicleSnapshotResponse;
-import com.fsd.order.entity.OrderEntity;
 import com.fsd.vehicle.vo.VehicleAdminListItemResponse;
 
 public interface AdminParkScopeService {
@@ -14,5 +13,4 @@ public interface AdminParkScopeService {
 
     Long resolveDefaultParkId();
 
-    OrderEntity findOrder(Long orderId);
 }

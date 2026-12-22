@@ -6,7 +6,7 @@ import static org.mockito.Mockito.mock;
 
 import com.fsd.dispatch.mapper.DispatchTaskMapper;
 import com.fsd.dispatch.service.ParkStationService;
-import com.fsd.order.mapper.OrderMapper;
+import com.fsd.order.service.OrderQueryService;
 import com.fsd.vehicle.vo.VehicleAdminListItemResponse;
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +15,7 @@ class AdminParkScopeServiceImplTest {
     @Test
     void explicitVehicleParkShouldTakePrecedenceOverCurrentOrderInference() {
         AdminParkScopeServiceImpl service = new AdminParkScopeServiceImpl(
-                mock(OrderMapper.class),
+                mock(OrderQueryService.class),
                 mock(DispatchTaskMapper.class),
                 mock(ParkStationService.class)
         );

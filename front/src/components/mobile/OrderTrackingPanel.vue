@@ -23,13 +23,7 @@
       </button>
     </div>
 
-    <!--
-      图层读数（§4 T2-a/T2-c）挂在 .map-shell 上：marker 画在高德 canvas 里、DOM 数不到，
-      这组 data-* 就是 e2e 唯一的计数钩子。**放在常驻可见的容器上而不是单独一个小条**，
-      因为单独的小条在两个 chip 都撤掉后会变成零高度（`toBeVisible()` 当场红），
-      而放进行内 v-if 的地图容器又会在"没配高德 Key"时整个消失（CI 就是那种环境）。
-      ⚠ 移动端这张图的判据是"设施必须为 0"（v14 钉 swap/charging/facility-points 三个 0）。
-    -->
+    <!-- 图层读数用于追踪地图回归验收。 -->
     <div
       class="map-shell"
       data-testid="tracking-map-legend"
@@ -43,7 +37,7 @@
       <div v-if="routeAnomalyText" class="route-anomaly">{{ routeAnomalyText }}</div>
 
       <div v-if="geoMapAvailable" class="map-wrap geo">
-        <AmapGeoMap
+        <GeoMap
           class="geo-map"
           :center="mapCenter"
           :zoom="16"
@@ -57,8 +51,7 @@
         />
       </div>
       <div v-else class="map-wrap geo-map-unconfigured" data-testid="tracking-map-unconfigured">
-        <p>地理底图未配置：本页需要高德 JS Key（<code>VITE_AMAP_KEY</code> /
-          <code>VITE_AMAP_SECURITY_CODE</code>）。</p>
+        <p>地理底图当前不可用，请检查地图配置。</p>
       </div>
 
       <div class="map-meta">
@@ -130,7 +123,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import AmapGeoMap from '@/components/map/AmapGeoMap.vue'
+import GeoMap from '@/components/map/GeoMap.vue'
 import { parkDeliveryStageLabel } from '@/constants/parkDelivery'
 import type { GeoMapMarker, GeoMapPolygon, GeoMapPolyline } from '@/maps/types'
 import type { ParkOrderSnapshot, ParkOrderTrackRow, ParkStation, ParkVehicleSnapshot } from '@/types/park'

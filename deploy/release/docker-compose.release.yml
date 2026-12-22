@@ -139,8 +139,6 @@ services:
       FSD_PARK_SIMULATION_ENABLED: ${FSD_PARK_SIMULATION_ENABLED:-true}
       FSD_PARK_SIMULATION_TICK_INTERVAL_MS: "500"
       FSD_PARK_VEHICLE_SPEED_PX_PER_SECOND: "8"
-      FSD_AMAP_DRIVING_ENABLED: "false"
-      FSD_AMAP_WEB_SERVICE_KEY: ${FSD_AMAP_WEB_SERVICE_KEY:-}
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080'"]
       interval: 15s

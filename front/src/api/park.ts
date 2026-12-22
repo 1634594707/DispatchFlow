@@ -132,9 +132,7 @@ export interface RouteProviderHealthEntry {
 }
 
 export interface RoadRouteHealth {
-  amapDriving: boolean
   localGraph: boolean
-  amapSuccessCount: number
   fallbackCount: number
   localGraphSegments: number
   detail?: string

@@ -11,7 +11,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fsd.admin.service.RoadRouteHealthAdminService;
 import com.fsd.admin.vo.RoadRouteHealthResponse;
-import com.fsd.dispatch.config.AmapProperties;
+
 import com.fsd.dispatch.config.GeoDispatchProperties;
 import com.fsd.dispatch.geo.ChainedRoadRouteService;
 import com.fsd.dispatch.geo.DistanceProviderChain;
@@ -36,7 +36,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
- * 离线无头演示快照：纯测试上下文装配路由链 / 距离链 / 健康映射 / 缓存上限配置，
+ * 离线无头演示快照：纯测试上下文装配路由链 / 距离链 / 健康映射 / 本地路线配置，
  * 不启动 Spring Boot，不访问 MySQL / Redis / MQTT，不发起任何外部 HTTP 请求。
  *
  * <p>快照 JSON 默认写入当前模块的 {@code target/geo-spi-demo-snapshot.json}，可用
@@ -125,27 +125,29 @@ class GeoSpiOfflineDemoTest {
 
     @Test
     void snapshotAssemblesOfflineSpi() throws Exception {
-        // —— 路由 provider：amap 可用、本地图可用、openrouting 不可用占位 ——
-        RouteProvider amap = routeProvider("amap", true, 12L, 3L, null,
-                CoordinateBasis.GCJ02, routeResult(RoadRouteSource.AMAP, 4));
+        // —— 路由 provider：secondary 可用、本地图可用、openrouting 不可用占位 ——
+        RouteProvider secondary = routeProvider("secondary", true, 12L, 3L, null,
+                CoordinateBasis.GCJ02, routeResult(RoadRouteSource.LOCAL_GRAPH, 4));
         RouteProvider localGraph = routeProvider("localGraph", true, 5L, 1L, null,
                 CoordinateBasis.GCJ02, routeResult(RoadRouteSource.LOCAL_GRAPH, 3));
         when(localGraph.segmentCount()).thenReturn(18);
         RouteProvider openrouting = routeProvider("openrouting", false, 0L, 0L,
                 "placeholder not configured", CoordinateBasis.WGS84,
                 routeResult(RoadRouteSource.STRAIGHT_LINE, 0));
-        List<RouteProvider> routeProviders = List.of(amap, localGraph, openrouting);
+        List<RouteProvider> routeProviders = List.of(secondary, localGraph, openrouting);
 
-        // —— 距离 provider：不可用高德桩 + 真实本地 haversine（无外部请求） ——
-        DispatchDistanceProvider amapDistance = mock(DispatchDistanceProvider.class);
-        when(amapDistance.providerName()).thenReturn("amap");
-        when(amapDistance.isAvailable()).thenReturn(false);
-        when(amapDistance.batchDistance(anyList(), any(GeoPoint.class))).thenReturn(Optional.empty());
+        // —— 距离 provider：不可用备用桩 + 真实本地 haversine（无外部请求） ——
+        DispatchDistanceProvider secondaryDistance = mock(DispatchDistanceProvider.class);
+        when(secondaryDistance.providerName()).thenReturn("secondary");
+        when(secondaryDistance.isAvailable()).thenReturn(false);
+        when(secondaryDistance.batchDistance(anyList(), any(GeoPoint.class))).thenReturn(Optional.empty());
         LocalParkDistanceProvider localDistance = new LocalParkDistanceProvider();
-        List<DispatchDistanceProvider> distanceProviders = List.of(amapDistance, localDistance);
+        List<DispatchDistanceProvider> distanceProviders = List.of(secondaryDistance, localDistance);
 
         // —— auto 场景装配 ——
         GeoDispatchProperties autoProperties = new GeoDispatchProperties();
+        autoProperties.setRouteProvider("auto");
+        autoProperties.setDistanceProvider("auto");
         RoadRouteCollisionValidator validator = passthroughValidator();
         ChainedRoadRouteService autoRouteChain =
                 new ChainedRoadRouteService(routeProviders, validator, autoProperties);
@@ -173,11 +175,11 @@ class GeoSpiOfflineDemoTest {
         RoadRouteHealthResponse health = healthService.getHealth();
 
         // —— 行为断言（与既有单测口径一致） ——
-        assertEquals(List.of("amap", "localGraph", "openrouting"),
+        assertEquals(List.of("secondary", "localGraph", "openrouting"),
                 autoRouteChain.selectedProviders().stream().map(RouteProvider::providerName).toList());
         assertTrue(autoRouteChain.isAvailable());
         RoadRouteResult planned = autoRouteChain.planDrivingRoute(point(1), point(2));
-        assertEquals(RoadRouteSource.AMAP, planned.source());
+        assertEquals(RoadRouteSource.LOCAL_GRAPH, planned.source());
 
         assertEquals(1, localRouteChain.selectedProviders().size());
         assertEquals("localGraph", localRouteChain.selectedProviders().get(0).providerName());
@@ -190,10 +192,10 @@ class GeoSpiOfflineDemoTest {
         assertEquals("local-park", localDistanceChain.selectedProviders().get(0).providerName());
 
         assertEquals(3, health.getProviders().size());
-        assertEquals(12L, health.getAmapSuccessCount());
-        assertEquals(3L, health.getFallbackCount());
+
+        assertEquals(1L, health.getFallbackCount());
         assertEquals(18, health.getLocalGraphSegments());
-        assertTrue(health.isAmapDriving());
+
         assertTrue(health.isLocalGraph());
         health.getProviders().stream()
                 .filter(vo -> "openrouting".equals(vo.getProviderName()))
@@ -208,7 +210,7 @@ class GeoSpiOfflineDemoTest {
         snapshot.put("routeChain", autoRouteChain.selectedProviders().stream().map(this::statusMap).toList());
         snapshot.put("distanceProviders", distanceProviders.stream().map(this::distanceMap).toList());
         snapshot.put("healthSnapshot", objectMapper.convertValue(health, Map.class));
-        snapshot.put("cacheBound", cacheBoundSnapshot());
+
         snapshot.put("routeScenarios", List.of(
                 routeScenario("auto", autoRouteChain),
                 routeScenario("local-graph", localRouteChain),
@@ -226,19 +228,7 @@ class GeoSpiOfflineDemoTest {
                 .map(RouteProvider::providerName).toList() + " available=" + autoRouteChain.isAvailable());
         System.out.println("distance chain(auto): " + autoDistanceChain.selectedProviders().stream()
                 .map(DispatchDistanceProvider::providerName).toList() + " available=" + autoDistanceChain.anyAvailable());
-        System.out.println("health: amapDriving=" + health.isAmapDriving()
-                + " localGraph=" + health.isLocalGraph() + " providers=" + health.getProviders().size());
-        System.out.println("cache maxEntries=" + new AmapProperties().getDriving().getCacheMaxEntries());
         System.out.println("snapshot written: " + snapshotPath);
     }
 
-    private Map<String, Object> cacheBoundSnapshot() {
-        Map<String, Object> map = new LinkedHashMap<>();
-        map.put("maxEntries", new AmapProperties().getDriving().getCacheMaxEntries());
-        // currentEntries 为 AmapRoadRouteService 包私有可见，跨模块测试不读取；
-        // 超容淘汰行为由 AmapRoadRouteServiceCacheTest 在 dispatch 模块内断言。
-        map.put("currentEntries", null);
-        map.put("note", "currentEntries 仅在 fsd-dispatch 包内经 cacheSize() 读取；本快照只记录配置上限。");
-        return map;
-    }
 }

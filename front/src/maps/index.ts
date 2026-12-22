@@ -1,4 +1,3 @@
-import { AmapProvider } from './amapProvider'
 import { LeafletProvider } from './providers/LeafletProvider'
 import { DiagramProvider } from './providers/DiagramProvider'
 import { getMapConfig } from './config'
@@ -13,11 +12,7 @@ export interface ProviderDiagnostic {
 
 function buildCandidates(): MapProvider[] {
   const { provider } = getMapConfig()
-  if (provider === 'AMAP') {
-    // 高德为可选第三方适配器；仅在配置选中且双 Key 齐备时由其自身 isAvailable 判定，
-    // 不进入开源 → 示意图的自动兜底链路。
-    return [new AmapProvider()]
-  }
+  if (provider === 'PARK_DIAGRAM') return [new DiagramProvider()]
   // 降级链：开源栅格（Leaflet）→ 园区示意图（PARK_DIAGRAM）。
   return [new LeafletProvider(), new DiagramProvider()]
 }
@@ -43,8 +38,7 @@ export function isGeoMapAvailable(): boolean {
   return resolveGeoMapProvider() !== null
 }
 
-export { getMapConfig, isAmapConfigured } from './config'
-export { formatAmapDomainAuthError, getAmapWhitelistHosts } from './amapAuth'
+export { getMapConfig } from './config'
 export type {
   GeoMapCircle,
   GeoMapHandle,
@@ -95,6 +89,7 @@ export {
 export {
   buildGeofencePolygons,
   buildGeoPolylines,
+  buildRoadGeoPolylines,
   L0_COVERAGE_CIRCLES,
   MOBILE_SERVICE_FENCE_PREFIX,
   buildStationGeoMarkers,

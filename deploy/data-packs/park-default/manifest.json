@@ -1,10 +1,10 @@
 {
   "pack": "park-default",
-  "version": "1.0.1",
+  "version": "1.0.5",
   "schemaVersion": 67,
-  "description": "DEFAULT 园区当前态：围栏、路网、站点、泊位、充电桩、换电柜、补能站点（高德派生几何已按合规要求摘除）",
+  "description": "DEFAULT 园区当前态：围栏、路网、站点、泊位、充电桩、换电柜、补能站点",
   "file": "park-default.sql",
-  "sizeBytes": 2543273,
-  "sha256": "ef3e3d9272f090b3523039b9dda4174da53433d6e2ed0e54f2e8e9114bd8b9ae",
-  "generatedAt": "2026-12-07T13:32:00.000Z"
+  "sizeBytes": 2569029,
+  "sha256": "06b98a86a215330a8f2ff8c8f2e7aeafc51594f7ee4d095dc1949bbbe7069f72",
+  "generatedAt": "2026-12-22T11:09:57.619229+00:00"
 }

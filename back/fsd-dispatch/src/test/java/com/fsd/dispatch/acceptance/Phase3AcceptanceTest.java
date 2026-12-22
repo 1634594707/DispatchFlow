@@ -3,6 +3,7 @@ package com.fsd.dispatch.acceptance;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -20,6 +21,8 @@ import com.fsd.dispatch.fleet.real.RealFleetSwapCoordinator;
 import com.fsd.dispatch.fleet.service.FleetRuntimeService;
 import com.fsd.dispatch.geo.FleetGeoResolver;
 import com.fsd.dispatch.geo.ParkGeoTransformService;
+import com.fsd.dispatch.geo.RoadRouteResult;
+import com.fsd.dispatch.geo.RoadRouteSource;
 import com.fsd.dispatch.config.ParkPilotProperties;
 import com.fsd.dispatch.service.GeofenceBreachService;
 import com.fsd.dispatch.infra.VehicleTelemetryIdempotencyService;
@@ -62,7 +65,10 @@ class Phase3AcceptanceTest {
         RealFleetAdapter adapter = new RealFleetAdapter(
                 fleetRuntimeService, mock(FleetTelemetryPersistenceService.class), noopSwapCoordinator(), fleetGeoResolver,
                 mock(GeofenceBreachService.class));
-        adapter.ingestTelemetry(realVehicle(), telemetryRequest(1001L));
+        VehicleTelemetryRequest request = telemetryRequest(1001L);
+        request.setLongitude(new BigDecimal("121.080354"));
+        request.setLatitude(new BigDecimal("31.961977"));
+        adapter.ingestTelemetry(realVehicle(), request);
 
         ArgumentCaptor<FleetRuntime> captor = ArgumentCaptor.forClass(FleetRuntime.class);
         verify(fleetRuntimeService).save(captor.capture());
@@ -70,6 +76,112 @@ class Phase3AcceptanceTest {
         assertEquals(95, captor.getValue().getSoc());
         assertEquals(new BigDecimal("121.080354"), captor.getValue().getLongitude());
         assertEquals(new BigDecimal("31.961977"), captor.getValue().getLatitude());
+    }
+
+    @Test
+    void realVehicleHeadingUsesDeviceValueAndNormalizesDegrees() {
+        FleetRuntimeService fleetRuntimeService = mock(FleetRuntimeService.class);
+        when(fleetRuntimeService.get(1L)).thenReturn(Optional.empty());
+        RealFleetAdapter adapter = new RealFleetAdapter(
+                fleetRuntimeService, mock(FleetTelemetryPersistenceService.class), noopSwapCoordinator(), fleetGeoResolver,
+                mock(GeofenceBreachService.class));
+        VehicleTelemetryRequest request = telemetryRequest(1002L);
+        request.setLongitude(new BigDecimal("121.080354"));
+        request.setLatitude(new BigDecimal("31.961977"));
+        request.setHeading(370D);
+
+        adapter.ingestTelemetry(realVehicle(), request);
+
+        ArgumentCaptor<FleetRuntime> captor = ArgumentCaptor.forClass(FleetRuntime.class);
+        verify(fleetRuntimeService).save(captor.capture());
+        assertEquals(10D, captor.getValue().getHeading());
+    }
+
+    @Test
+    void realVehicleHeadingFallsBackToRecentGpsBearing() {
+        FleetRuntimeService fleetRuntimeService = mock(FleetRuntimeService.class);
+        FleetRuntime previous = FleetRuntime.builder()
+                .geoTrajectory(java.util.List.of(com.fsd.dispatch.fleet.model.FleetTrajectoryPoint.builder()
+                        .longitude(new BigDecimal("121.080354"))
+                        .latitude(new BigDecimal("31.961977"))
+                        .build()))
+                .heading(90D)
+                .build();
+        when(fleetRuntimeService.get(1L)).thenReturn(Optional.of(previous));
+        RealFleetAdapter adapter = new RealFleetAdapter(
+                fleetRuntimeService, mock(FleetTelemetryPersistenceService.class), noopSwapCoordinator(), fleetGeoResolver,
+                mock(GeofenceBreachService.class));
+        VehicleTelemetryRequest request = telemetryRequest(1003L);
+        request.setLongitude(new BigDecimal("121.080354"));
+        request.setLatitude(new BigDecimal("31.962177"));
+
+        adapter.ingestTelemetry(realVehicle(), request);
+
+        ArgumentCaptor<FleetRuntime> captor = ArgumentCaptor.forClass(FleetRuntime.class);
+        verify(fleetRuntimeService).save(captor.capture());
+        assertEquals(0D, captor.getValue().getHeading(), 0.01D);
+    }
+
+    @Test
+    void realVehicleSnapshotCarriesRoadRouteToItsCurrentTarget() {
+        FleetRuntimeService runtimeService = mock(FleetRuntimeService.class);
+        com.fsd.dispatch.service.ParkStationService stationService = mock(com.fsd.dispatch.service.ParkStationService.class);
+        com.fsd.dispatch.geo.RoadRouteService routeService = mock(com.fsd.dispatch.geo.RoadRouteService.class);
+        when(runtimeService.get(1L)).thenReturn(Optional.empty());
+        when(stationService.listStations(null)).thenReturn(java.util.List.of(
+                com.fsd.dispatch.vo.ParkStationResponse.builder()
+                        .stationCode("DROP01")
+                        .coordLng(new BigDecimal("121.081000"))
+                        .coordLat(new BigDecimal("31.963000"))
+                        .build()));
+        when(routeService.planDrivingRoute(any(), any())).thenReturn(new RoadRouteResult(java.util.List.of(
+                new ParkGeoTransformService.GeoPoint(new BigDecimal("121.080354"), new BigDecimal("31.961977")),
+                new ParkGeoTransformService.GeoPoint(new BigDecimal("121.080500"), new BigDecimal("31.962400")),
+                new ParkGeoTransformService.GeoPoint(new BigDecimal("121.081000"), new BigDecimal("31.963000"))),
+                120D, RoadRouteSource.LOCAL_GRAPH));
+        RealFleetAdapter adapter = new RealFleetAdapter(runtimeService, mock(FleetTelemetryPersistenceService.class),
+                noopSwapCoordinator(), fleetGeoResolver, mock(GeofenceBreachService.class), stationService, routeService);
+        VehicleTelemetryRequest request = telemetryRequest(1004L);
+        request.setLongitude(new BigDecimal("121.080354"));
+        request.setLatitude(new BigDecimal("31.961977"));
+        request.setTargetType("DROPOFF");
+        request.setTargetCode("DROP01");
+
+        adapter.ingestTelemetry(realVehicle(), request);
+
+        ArgumentCaptor<FleetRuntime> captor = ArgumentCaptor.forClass(FleetRuntime.class);
+        verify(runtimeService).save(captor.capture());
+        assertEquals("LOCAL_GRAPH", captor.getValue().getRouteSource());
+        assertFalse(captor.getValue().getRouteInvalid());
+        assertEquals(3, captor.getValue().getPlannedRouteGeo().size());
+        assertEquals(new BigDecimal("121.081000"), captor.getValue().getPlannedRouteGeo().getLast().getLongitude());
+    }
+
+    @Test
+    void realVehicleRoadFallbackIsMarkedInvalidInsteadOfDrawingStraightLine() {
+        FleetRuntimeService runtimeService = mock(FleetRuntimeService.class);
+        com.fsd.dispatch.service.ParkStationService stationService = mock(com.fsd.dispatch.service.ParkStationService.class);
+        com.fsd.dispatch.geo.RoadRouteService routeService = mock(com.fsd.dispatch.geo.RoadRouteService.class);
+        when(runtimeService.get(1L)).thenReturn(Optional.empty());
+        when(stationService.listStations(null)).thenReturn(java.util.List.of(
+                com.fsd.dispatch.vo.ParkStationResponse.builder().stationCode("DROP01")
+                        .coordLng(new BigDecimal("121.081000")).coordLat(new BigDecimal("31.963000")).build()));
+        when(routeService.planDrivingRoute(any(), any())).thenReturn(new RoadRouteResult(java.util.List.of(),
+                0D, RoadRouteSource.STRAIGHT_LINE));
+        RealFleetAdapter adapter = new RealFleetAdapter(runtimeService, mock(FleetTelemetryPersistenceService.class),
+                noopSwapCoordinator(), fleetGeoResolver, mock(GeofenceBreachService.class), stationService, routeService);
+        VehicleTelemetryRequest request = telemetryRequest(1005L);
+        request.setLongitude(new BigDecimal("121.080354"));
+        request.setLatitude(new BigDecimal("31.961977"));
+        request.setTargetType("DROPOFF");
+        request.setTargetCode("DROP01");
+
+        adapter.ingestTelemetry(realVehicle(), request);
+
+        ArgumentCaptor<FleetRuntime> captor = ArgumentCaptor.forClass(FleetRuntime.class);
+        verify(runtimeService).save(captor.capture());
+        assertTrue(captor.getValue().getRouteInvalid());
+        assertTrue(captor.getValue().getPlannedRouteGeo().isEmpty());
     }
 
     @Test
@@ -165,6 +277,8 @@ class Phase3AcceptanceTest {
         request.setSoc(95);
         request.setX(BigDecimal.valueOf(600));
         request.setY(BigDecimal.valueOf(400));
+        request.setLongitude(new BigDecimal("121.080354"));
+        request.setLatitude(new BigDecimal("31.961977"));
         request.setReportTime(LocalDateTime.now());
         request.setEventSeq(eventSeq);
         return request;

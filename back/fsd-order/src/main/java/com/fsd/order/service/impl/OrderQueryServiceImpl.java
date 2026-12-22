@@ -18,13 +18,27 @@ public class OrderQueryServiceImpl implements OrderQueryService {
 
     @Override
     public OrderDetailResponse getOrderDetail(Long id) {
+        OrderDetailResponse detail = findOrderDetail(id);
+        if (detail == null) {
+            throw new BusinessException("ORDER_NOT_FOUND", "Order not found");
+        }
+        return detail;
+    }
+
+    @Override
+    public OrderDetailResponse findOrderDetail(Long id) {
+        if (id == null) {
+            return null;
+        }
         OrderEntity orderEntity = orderMapper.selectById(id);
         if (orderEntity == null || Integer.valueOf(1).equals(orderEntity.getDeleted())) {
-            throw new BusinessException("ORDER_NOT_FOUND", "Order not found");
+            return null;
         }
 
         return OrderDetailResponse.builder()
                 .orderId(orderEntity.getId())
+                .parkId(orderEntity.getParkId())
+                .pickupNodeCode(orderEntity.getPickupNodeCode())
                 .orderNo(orderEntity.getOrderNo())
                 .externalOrderNo(orderEntity.getExternalOrderNo())
                 .sourceType(orderEntity.getSourceType())
@@ -38,5 +52,17 @@ public class OrderQueryServiceImpl implements OrderQueryService {
                 .createdAt(orderEntity.getCreatedAt())
                 .updatedAt(orderEntity.getUpdatedAt())
                 .build();
+    }
+
+    @Override
+    public Long findParkId(Long id) {
+        if (id == null) {
+            return null;
+        }
+        OrderEntity orderEntity = orderMapper.selectById(id);
+        if (orderEntity == null || Integer.valueOf(1).equals(orderEntity.getDeleted())) {
+            return null;
+        }
+        return orderEntity.getParkId();
     }
 }

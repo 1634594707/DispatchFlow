@@ -14,11 +14,8 @@
   · 产能 = 3600 / (行驶 + 装卸 + 补能)；行驶 = 里程 ÷ 18.73 km/h；装卸 = 210 + 264 s；
     补能 = 里程 ÷ 126 km × (充电 7,200 s | 换电 30 s)。
 
-**自校验（必须能失败）**：在**标定条件**下跑，中位应当落在 §13.95 实测值的 ±3% 内：
-    --tier frame  --graph data/backup/park_road_network.pre-W2c-20260924.sql,back/sql/seed/park_amap_terminal_links.sql   → 12,998 m
-    --tier fence  同上 --fence-seeds back/sql/seed/park_geo.sql                                                            → 4,306 m
-条件不同时这一行会明说"仅作记录，别当回归"——拿现网数去对手算基线是假阳性。复现不了标定值
-才是采样或寻路坏了，先怀疑脚本。
+历史标定曾包含已移除的第三方派生路段。现网采样只读取 OSM 路网，
+历史里程作为记录展示，更新回归阈值前应重新固定路网与围栏输入。
 
 用法：
     python scripts/geo/trip_mileage_sampler.py --tier fence --samples 600   # 现网（W2-c 图 + SVC 围栏）
@@ -128,38 +125,17 @@ def sample_pairs(region_polys, scc_xy, tree, origin, m_lng, n: int, rng: random.
     return picked[:n]
 
 
-# 基线对照表。**每个档位各自一条**，且各条只在它标定所用的那张图/那套围栏下成立**：
-# 两条都标定于 W2-c 拆边之前（拆边会把"R 米内吸得到节点"的样本池放大，档位面积随之从
-# 32.2 → 48.09 km²，里程自然变长 —— 那不是回归）。
-# ⚠ frame 那条用的是 §13.95 的**实测** 12,998 m，不是 §0.1 手算的 12,267 m：后者已被
-#   前者取代（差 −5.6%，P90 两边一致到 1%）。拿手算数当闸门会永远红。
+# 历史里程保留用于追溯。现役 OSM 图需要单独建立标定记录。
 REF = {
-    "frame": ("§13.95 实测 frame 档（§0.1 表 C 手算 12,267 已被它取代）",
-              12998.0, 19809.0,
-              ["data/backup/park_road_network.pre-W2c-20260924.sql",
-               "back/sql/seed/park_amap_terminal_links.sql"],
-              None),
-    "fence": ("§13.95 实测旧围栏档（= 路线图 §6.2 (B) 行）",
-              4306.0, None,
-              ["data/backup/park_road_network.pre-W2c-20260924.sql",
-               "back/sql/seed/park_amap_terminal_links.sql"],
-              "back/sql/seed/park_geo.sql"),
+    "frame": ("§13.95 历史 frame 档", 12998.0, 19809.0),
+    "fence": ("§13.95 历史旧围栏档", 4306.0, None),
 }
-REF_TOL = 0.03
 
 
 def _ref_text(args, med: float, p90: float) -> str:
-    """报对照值；条件不齐就说『不适用』，不拿一个错档位的数硬比 ——
-    之前这一行不分 tier，于是 fence 档也去对表 C 的 12,267，看着像 −61% 的 regression。"""
-    name, ref_med, ref_p90, graph, fence_seeds = REF[args.tier]
+    name, ref_med, ref_p90 = REF[args.tier]
     want = f"{ref_med:,.0f}" + (f" / {ref_p90:,.0f}" if ref_p90 else "")
-    ok_graph = args.graph is not None and {Path(p).name for p in args.graph.split(",")} == \
-        {Path(p).name for p in graph}
-    ok_fence = args.tier == "frame" or args.fence_seeds == fence_seeds
-    if not (ok_graph and ok_fence):
-        return f"（{name} 记：{want} —— 本命令的图/围栏与标定条件不同，仅作记录，别当回归）"
-    drift = abs(med - ref_med) / ref_med
-    return f"（{name} 记：{want} ⇒ 中位偏 {drift * 100:.1f}%，{'在 ±3% 内' if drift <= REF_TOL else '⚠ 超闸门，先怀疑采样/寻路'}）"
+    return f"（{name} 记：{want}；第三方派生路段已移除，当前图待重新标定）"
 
 
 def main() -> int:
@@ -167,8 +143,7 @@ def main() -> int:
     ap.add_argument("--tier", choices=("frame", "fence"), default="frame",
                     help="frame=图框内可吸附区（§0.1 表 C 那一档的口径）；fence=现役可派单围栏内")
     ap.add_argument("--graph", default=None,
-                    help="换图时指向该 seed，可逗号分隔多份。只传一份会静默丢掉 "
-                         "park_amap_terminal_links.sql 那 16 条末端连通边")
+                    help="指定 OSM 或园区自采路网 seed，可逗号分隔多份")
     ap.add_argument("--samples", type=int, default=300)
     ap.add_argument("--radius", type=float, default=250.0)
     ap.add_argument("--step", type=float, default=25.0, help="构造可吸附区掩码的栅格步长")
@@ -180,7 +155,7 @@ def main() -> int:
     args = ap.parse_args()
 
     texts = ([Path(p).read_text(encoding="utf-8") for p in args.graph.split(",") if p.strip()]
-             if args.graph else [SAS.read(SAS.NETWORK_SEED), SAS.read(SAS.LINKS_SEED)])
+             if args.graph else [SAS.read(SAS.NETWORK_SEED)])
     nodes, adj = load_graph(texts)
     scc = SAS.largest_scc(nodes, [(a, b) for a, nb in adj.items() for b, _ in nb])
     fences = SAS.active_fences([Path(p) for p in args.fence_seeds.split(",") if p.strip()]

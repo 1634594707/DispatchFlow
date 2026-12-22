@@ -22,6 +22,12 @@ public class OrderAdminListItemResponse {
 
     private Long parkId;
 
+    private Long pickupPointId;
+
+    private Long dropoffPointId;
+
+    private String pickupNodeCode;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;

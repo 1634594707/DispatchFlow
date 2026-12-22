@@ -25,6 +25,7 @@ import com.fsd.dispatch.geo.RouteAuditService;
 import com.fsd.dispatch.geo.RouteEndpointSnapper;
 import com.fsd.dispatch.geo.RouteMetricsCalculator;
 import com.fsd.dispatch.mapper.MapDataVersionMapper;
+import com.fsd.vehicle.service.VehicleAdminQueryService;
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,7 +60,7 @@ class RoadRouteContractTest {
         mapDataVersionMapper = mock(MapDataVersionMapper.class);
         service = new RoadRouteValidateAdminService(roadRouteService, collisionValidator,
                 routeMetricsCalculator, endpointSnapper, routeAuditService,
-                null, mapDataVersionMapper);
+                mock(VehicleAdminQueryService.class), mapDataVersionMapper);
     }
 
     private RoadRouteValidateRequest request() {

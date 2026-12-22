@@ -12,8 +12,7 @@ import com.fsd.dispatch.entity.FieldOpsTicketEntity;
 import com.fsd.dispatch.mapper.DispatchExceptionRecordMapper;
 import com.fsd.dispatch.mapper.FieldOpsTicketMapper;
 import com.fsd.dispatch.service.DispatchExceptionService;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.order.mapper.OrderMapper;
+import com.fsd.order.service.OrderQueryService;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -26,18 +25,18 @@ public class FieldOpsTicketAdminServiceImpl implements FieldOpsTicketAdminServic
     private final DispatchExceptionRecordMapper exceptionRecordMapper;
     private final AdminUserMapper adminUserMapper;
     private final DispatchExceptionService dispatchExceptionService;
-    private final OrderMapper orderMapper;
+    private final OrderQueryService orderQueryService;
 
     public FieldOpsTicketAdminServiceImpl(FieldOpsTicketMapper ticketMapper,
                                           DispatchExceptionRecordMapper exceptionRecordMapper,
                                           AdminUserMapper adminUserMapper,
                                           DispatchExceptionService dispatchExceptionService,
-                                          OrderMapper orderMapper) {
+                                           OrderQueryService orderQueryService) {
         this.ticketMapper = ticketMapper;
         this.exceptionRecordMapper = exceptionRecordMapper;
         this.adminUserMapper = adminUserMapper;
         this.dispatchExceptionService = dispatchExceptionService;
-        this.orderMapper = orderMapper;
+        this.orderQueryService = orderQueryService;
     }
 
     @Override
@@ -164,8 +163,7 @@ public class FieldOpsTicketAdminServiceImpl implements FieldOpsTicketAdminServic
         if (exception == null || exception.getOrderId() == null) {
             throw new BusinessException("PARK_SCOPE_DENIED", "异常记录没有可验证的园区");
         }
-        OrderEntity order = orderMapper.selectById(exception.getOrderId());
-        if (order == null || !parkId.equals(order.getParkId())) {
+        if (!parkId.equals(orderQueryService.findParkId(exception.getOrderId()))) {
             throw new BusinessException("PARK_SCOPE_DENIED", "记录不属于当前园区");
         }
     }
@@ -178,8 +176,7 @@ public class FieldOpsTicketAdminServiceImpl implements FieldOpsTicketAdminServic
         if (exception == null || exception.getOrderId() == null) {
             return false;
         }
-        OrderEntity order = orderMapper.selectById(exception.getOrderId());
-        return order != null && parkId.equals(order.getParkId());
+        return parkId.equals(orderQueryService.findParkId(exception.getOrderId()));
     }
 
     private AdminFieldOpsTicketResponse toResponse(FieldOpsTicketEntity ticket,

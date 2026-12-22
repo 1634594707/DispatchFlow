@@ -33,7 +33,7 @@ public class RoadRouteHealthController {
     }
 
     @GetMapping("/health")
-    @Operation(summary = "道路路径健康检查", description = "返回高德驾车路径、本地路网图及降级计数")
+    @Operation(summary = "道路路径健康检查", description = "返回本地路网状态与路线降级计数")
     public ApiResponse<RoadRouteHealthResponse> health(HttpServletRequest request) {
         AdminAuthSupport.requireAuth(request);
         return ApiResponse.success(roadRouteHealthAdminService.getHealth());

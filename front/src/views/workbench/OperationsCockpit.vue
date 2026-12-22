@@ -32,7 +32,7 @@
       <div class="map-shell">
         <div class="map-toolbar">
           <div>
-            <h2>下单范围与车辆路线</h2>
+            <h2>园区运行地图</h2>
           </div>
           <div class="map-modes" role="tablist" aria-label="地图场景">
             <button
@@ -45,6 +45,43 @@
               {{ mode.label }}
             </button>
           </div>
+        </div>
+
+        <div class="map-layer-controls" role="group" aria-label="地图辅助图层">
+          <span>辅助图层</span>
+          <button
+            type="button"
+            :aria-pressed="showRoadNetwork"
+            :class="{ active: showRoadNetwork }"
+            @click="showRoadNetwork = !showRoadNetwork"
+          >路网</button>
+          <button
+            type="button"
+            :aria-pressed="showParkingSlots"
+            :class="{ active: showParkingSlots }"
+            @click="showParkingSlots = !showParkingSlots"
+          >车位</button>
+          <button
+            type="button"
+            :aria-pressed="showRestrictedZones"
+            :class="{ active: showRestrictedZones }"
+            @click="showRestrictedZones = !showRestrictedZones"
+          >限制区</button>
+          <button
+            type="button"
+            :aria-pressed="showServiceArea"
+            :class="{ active: showServiceArea }"
+            @click="showServiceArea = !showServiceArea"
+          >服务范围</button>
+          <button
+            type="button"
+            :aria-pressed="showServicePoints"
+            :class="{ active: showServicePoints }"
+            @click="showServicePoints = !showServicePoints"
+          >服务点</button>
+          <small v-if="activeScene === 'delivery'">配送场景只显示在途车辆与配送路线</small>
+          <small v-else-if="activeScene === 'charging'">补能场景显示充电与换电点、待补能车辆</small>
+          <small v-else>总览显示全部运营资产</small>
         </div>
 
         <p
@@ -78,24 +115,27 @@
         </p>
 
         <div class="map-stage">
-          <AmapGeoMap
+          <GeoMap
             v-model:map-level="mapLevel"
             :center="mapCenter"
-            :zoom="14"
             :markers="mapMarkers"
             :polygons="mapPolygons"
             :polylines="mapPolylines"
-            :fit-view-points="fitViewPoints"
-            :fit-view-on-change="true"
+            :fit-markers-on-mount="false"
             @marker-click="selectMapMarker"
           />
+          <div v-if="routeVehicles.length === 0" class="map-empty-state" role="status">
+            <strong>暂无在途配送</strong>
+            <span>派车后将在地图显示车辆实际路线</span>
+          </div>
           <div class="map-legend">
-            <span><i class="legend-dot vehicle"></i>车辆</span>
-            <span><i class="legend-dot base"></i>调度基地</span>
-            <span><i class="legend-dot station"></i>服务点</span>
-            <span><i class="legend-line service-range"></i>可下单范围</span>
-            <span><i class="legend-line delivery"></i>车辆计划路线</span>
-            <span><i class="legend-line restricted"></i>限制区域</span>
+            <span v-if="realVehicleCount"><i class="legend-dot vehicle"></i>实车 {{ realVehicleCount }}</span>
+            <span v-if="simulationVehicleCount"><i class="legend-dot simulated-vehicle"></i>仿真车 {{ simulationVehicleCount }}</span>
+            <span v-if="sceneStationMarkers.length"><i class="legend-dot station"></i>{{ activeScene === 'charging' ? '补能点' : '服务点' }}</span>
+            <span v-if="showServiceArea"><i class="legend-line service-range"></i>可下单范围</span>
+            <span v-if="routeVehicles.length"><i class="legend-line delivery"></i>{{ activeScene === 'charging' ? '补能路线' : '配送路线' }}</span>
+            <span v-if="showRoadNetwork"><i class="legend-line road-network"></i>园区路网</span>
+            <span v-if="showRestrictedZones"><i class="legend-line restricted"></i>限制区域</span>
           </div>
           <section class="map-status-bar" aria-label="地图数据状态">
             <div class="status-item">
@@ -116,7 +156,18 @@
       </div>
 
       <aside class="decision-stack">
-        <section class="decision-panel task-panel">
+        <nav class="decision-tabs" role="tablist" aria-label="调度信息">
+          <button type="button" role="tab" :aria-selected="activePanel === 'tasks'" :class="{ active: activePanel === 'tasks' }" @click="activePanel = 'tasks'">
+            任务 <b>{{ store.pendingCount }}</b>
+          </button>
+          <button type="button" role="tab" :aria-selected="activePanel === 'vehicles'" :class="{ active: activePanel === 'vehicles' }" @click="activePanel = 'vehicles'">
+            车辆 <b>{{ store.assignableVehicleCount }}</b>
+          </button>
+          <button type="button" role="tab" :aria-selected="activePanel === 'exceptions'" :class="{ active: activePanel === 'exceptions' }" @click="activePanel = 'exceptions'">
+            异常 <b>{{ store.openExceptionCount }}</b>
+          </button>
+        </nav>
+        <section v-if="activePanel === 'tasks'" class="decision-panel task-panel">
           <div class="panel-title-row">
             <div>
               <h2>待处理任务</h2>
@@ -190,10 +241,10 @@
           </div>
         </section>
 
-        <section class="decision-panel charge-panel">
+        <section v-else-if="activePanel === 'vehicles'" class="decision-panel charge-panel">
           <div class="panel-title-row">
             <div>
-              <h2>充电派送规则</h2>
+              <h2>运力与补能</h2>
             </div>
             <button type="button" class="text-link" @click="router.push('/analytics/charging')">
               充电报表 →
@@ -242,7 +293,7 @@
           </p>
         </section>
 
-        <section class="decision-panel exception-panel">
+        <section v-else class="decision-panel exception-panel">
           <div class="panel-title-row">
             <div>
               <h2>需要人工介入</h2>
@@ -283,7 +334,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { ArrowRightOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons-vue'
-import AmapGeoMap from '@/components/map/AmapGeoMap.vue'
+import GeoMap from '@/components/map/GeoMap.vue'
 import ParkDeliveryOrderModal from '@/components/park/ParkDeliveryOrderModal.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useParkScopeStore } from '@/stores/parkScope'
@@ -296,19 +347,17 @@ import {
   basePositionFromStations,
   buildGeofencePolygons,
   buildGeoPolylines,
+  buildRoadGeoPolylines,
   buildSlotMarkers,
   buildVehicleGeoMarkers,
   splitVehiclesByBasePresence,
-  serviceAreaShape,
-  vehicleGeoPosition,
 } from '@/maps/parkGeoMapLayers'
-import { filterGeoDeliverySimVehicles } from '@/maps/stationLayers'
 import { buildOperationsStationMarkers } from '@/maps/deliveryOperationsPlan'
 import { shouldDrawPlannedRoute } from '@/maps/routeValidation'
 import type { TaskStatus } from '@/constants/enums'
 import { describeAssignOutcome, type AssignOutcome } from '@/constants/dispatchFail'
 import type { GeoMapMarker } from '@/maps'
-import type { ParkGeofence, ParkPoint, ParkStation } from '@/types/park'
+import type { ParkGeofence, ParkLayout, ParkPoint, ParkStation } from '@/types/park'
 
 type SceneMode = 'delivery' | 'charging' | 'all'
 type MapLevel = 'L0' | 'L1' | 'L2'
@@ -318,7 +367,13 @@ const store = useWorkbenchStore()
 const authStore = useAuthStore()
 const parkScope = useParkScopeStore()
 
-const activeScene = ref<SceneMode>('all')
+const activeScene = ref<SceneMode>('delivery')
+const activePanel = ref<'tasks' | 'vehicles' | 'exceptions'>('tasks')
+const showRoadNetwork = ref(false)
+const showParkingSlots = ref(false)
+const showRestrictedZones = ref(false)
+const showServiceArea = ref(true)
+const showServicePoints = ref(false)
 const selectedTaskId = ref<number | null>(null)
 const dispatchingTaskId = ref<number | null>(null)
 /** 自动派车返回「待人工处理」时按任务留痕：原因和处理入口要留在任务旁，不能只飘一条 toast。 */
@@ -332,25 +387,27 @@ const parkStations = ref<ParkStation[]>([])
 const stationsError = ref('')
 /** 车位层（待命位 + 桩位）。取不到时是空数组 + 一句 slotsError，不退回任何模块副本。 */
 const parkSlots = ref<ParkPoint[]>([])
+const roadGeoSegments = ref<ParkLayout['roadGeoSegments']>([])
 const slotsError = ref('')
-const selectedMapMarkerId = ref<string | null>('operations-base')
+const selectedMapMarkerId = ref<string | null>(null)
 /** P1-05：界面必须展示后端正在生效的阈值，而不是前端写死的 45/25 分段。 */
 const effectivePolicy = ref<EffectivePolicy | null>(null)
 const policyError = ref('')
 const policyLastSuccessAt = ref<Date | null>(null)
 
 const parkMeta = useParkMetadata()
-/** 地图中心用 `t_park.anchor_lng/lat`（画布锚点，§13.30 fit_canvas 的产物） */
-const mapCenter = computed<[number, number]>(() => parkMeta.anchor())
-/** 基地点必须用 `PARK-IDLE-01` 的坐标：画布锚点与它相差约 273 m，混用会让"在场"静默归零 */
+/** 基地点使用 PARK-IDLE-01 的服务端坐标，画布锚点与基地相差约 2.8 km。 */
 const basePosition = computed(() => basePositionFromStations(parkStations.value))
+/** 工作台地图以实际调度基地为中心；园区画布锚点仅作为站点数据尚未载入时的回退。 */
+const mapCenter = computed<[number, number]>(() => basePosition.value ?? parkMeta.anchor())
 const sceneModes: Array<{ label: string; value: SceneMode }> = [
-  { label: '全部', value: 'all' },
   { label: '配送', value: 'delivery' },
-  { label: '充电', value: 'charging' },
+  { label: '补能', value: 'charging' },
+  { label: '总览', value: 'all' },
 ]
 
-const operationalVehicles = computed(() => filterGeoDeliverySimVehicles(store.parkVehicles))
+// 工作台快照已经按当前园区过滤，显示所有接入模式的车辆。
+const operationalVehicles = computed(() => store.parkVehicles)
 const operationalSplit = computed(() =>
   splitVehiclesByBasePresence(operationalVehicles.value, basePosition.value),
 )
@@ -371,41 +428,55 @@ const selectedVehicleId = computed(() => {
   const id = Number(selectedMapMarkerId.value)
   return Number.isFinite(id) ? id : null
 })
+const sceneVehicles = computed(() => {
+  if (activeScene.value === 'delivery') {
+    return roadVehicles.value.filter((vehicle) => vehicle.currentOrderId != null || vehicle.dispatchStatus === 'BUSY')
+  }
+  if (activeScene.value === 'charging') {
+    return operationalVehicles.value.filter(
+      (vehicle) => vehicle.charging || vehicle.targetType === 'CHARGING' || vehicle.targetType === 'SWAP',
+    )
+  }
+  return roadVehicles.value
+})
+const realVehicleCount = computed(() => sceneVehicles.value.filter((vehicle) => vehicle.linkMode !== 'SIM').length)
+const simulationVehicleCount = computed(() => sceneVehicles.value.filter((vehicle) => vehicle.linkMode === 'SIM').length)
+const sceneStationMarkers = computed(() => stationMarkers.value.filter((marker) => {
+  if (!showServicePoints.value && marker.id !== selectedMapMarkerId.value) return false
+  if (activeScene.value === 'all') return true
+  if (marker.id === 'operations-base') return true
+  if (activeScene.value === 'charging') return marker.markerType === 'charging' || marker.markerType === 'swap'
+  return marker.markerType === 'pickup' || marker.markerType === 'dropoff'
+    || marker.markerType === 'express' || marker.markerType === 'warehouse'
+}))
 const mapMarkers = computed(() => [
-  // 车位画在最底层：车压在位上时，点击命中的应该是车不是位
-  ...buildSlotMarkers(parkSlots.value, {
-    selectedId: selectedMapMarkerId.value,
-    vehicleCode: (vehicleId) => roadVehicles.value.find((v) => v.vehicleId === vehicleId)?.vehicleCode ?? null,
-  }),
-  ...stationMarkers.value.map((marker) => {
+  ...(showParkingSlots.value
+    ? buildSlotMarkers(parkSlots.value, {
+        selectedId: selectedMapMarkerId.value,
+        vehicleCode: (vehicleId) => roadVehicles.value.find((v) => v.vehicleId === vehicleId)?.vehicleCode ?? null,
+      })
+    : []),
+  ...sceneStationMarkers.value.map((marker) => {
     const selected = marker.id === selectedMapMarkerId.value
     return { ...marker, selected, showLabel: selected }
   }),
-  ...buildVehicleGeoMarkers(roadVehicles.value, { selectedId: selectedVehicleId.value }),
+  ...buildVehicleGeoMarkers(sceneVehicles.value, { selectedId: selectedVehicleId.value }),
 ])
-const mapPolygons = computed(() =>
-  buildGeofencePolygons(parkGeofences.value.filter(
-    (fence) => fence.dispatchable === true || fence.fenceType === 'RESTRICTED',
-  )),
-)
+const mapPolygons = computed(() => buildGeofencePolygons(parkGeofences.value.filter(
+  (fence) => (showServiceArea.value && fence.dispatchable === true)
+    || (showRestrictedZones.value && fence.fenceType === 'RESTRICTED'),
+)))
 const routeVehicles = computed(() => operationalVehicles.value.filter((vehicle) => {
   if (!shouldDrawPlannedRoute(vehicle)) return false
   if (selectedVehicleId.value != null && selectedVehicleId.value !== vehicle.vehicleId) return false
   if (activeScene.value === 'delivery') return vehicle.currentOrderId != null
-  if (activeScene.value === 'charging') return vehicle.targetType === 'CHARGING' || vehicle.targetType === 'SWAP'
+  if (activeScene.value === 'charging') return vehicle.charging || vehicle.targetType === 'CHARGING' || vehicle.targetType === 'SWAP'
   return true
 }))
-const mapPolylines = computed(() => buildGeoPolylines(routeVehicles.value, { includeTrails: false }))
-const fitViewPoints = computed<[number, number][]>(() => {
-  const servicePolygon = serviceAreaShape(parkGeofences.value).allowed.flat()
-  if (servicePolygon.length) return servicePolygon
-  const vehiclePoints = operationalVehicles.value
-    .slice(0, 10)
-    .map((vehicle) => vehicleGeoPosition(vehicle))
-    .filter((position): position is [number, number] => position !== null)
-  return vehiclePoints.length > 1 ? vehiclePoints : []
-})
-
+const mapPolylines = computed(() => [
+  ...(showRoadNetwork.value ? buildRoadGeoPolylines(roadGeoSegments.value) : []),
+  ...buildGeoPolylines(routeVehicles.value, { includeTrails: false }),
+])
 const metrics = computed(() => [
   { label: '待派任务', value: store.pendingCount, note: '进入实时决策池', tone: 'cyan' },
   { label: '人工介入', value: store.manualPendingCount, note: '需调度员确认', tone: 'amber' },
@@ -499,11 +570,11 @@ async function refresh() {
   const layoutPromise = getParkLayout(parkId)
     .then((res) =>
       res?.success
-        ? { spots: res.data?.parkingSpots || ([] as ParkPoint[]), error: '' }
-        : { spots: [] as ParkPoint[], error: res?.message || '园区布局接口返回空，车位层停止绘制' },
+        ? { spots: res.data?.parkingSpots || ([] as ParkPoint[]), roads: res.data?.roadGeoSegments ?? [], error: '' }
+        : { spots: [] as ParkPoint[], roads: [], error: res?.message || '园区布局接口返回空，车位和路网层停止绘制' },
     )
     // 车位层取不到就什么都不画（不退回 yml 那组老像素点 —— 那正是 §16.11① 的成因）
-    .catch((err: unknown) => ({ spots: [] as ParkPoint[], error: errorText(err) }))
+    .catch((err: unknown) => ({ spots: [] as ParkPoint[], roads: [], error: errorText(err) }))
   const policyPromise = fetchEffectivePolicy(parkId)
     .then((res) =>
       res?.data
@@ -529,6 +600,7 @@ async function refresh() {
   parkStations.value = stationResult.data
   stationsError.value = stationResult.error
   parkSlots.value = layoutResult.spots
+  roadGeoSegments.value = layoutResult.roads
   slotsError.value = layoutResult.error
   if (policyResult.policy) {
     effectivePolicy.value = policyResult.policy
@@ -778,6 +850,40 @@ button {
   font-size: var(--fsd-text-md);
   font-weight: var(--fsd-font-semibold);
 }
+.map-layer-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 var(--fsd-space-4) var(--fsd-space-3);
+  color: var(--ops-muted);
+  font-size: var(--fsd-text-xs);
+}
+.map-layer-controls > span {
+  margin-right: 2px;
+}
+.map-layer-controls button {
+  min-height: 28px;
+  padding: 4px 10px;
+  border: 1px solid var(--ops-border);
+  border-radius: var(--fsd-radius-full);
+  color: var(--ops-muted);
+  background: transparent;
+  cursor: pointer;
+}
+.map-layer-controls button.active {
+  border-color: var(--fsd-accent);
+  color: var(--fsd-accent);
+  background: var(--fsd-accent-selected);
+}
+.map-layer-controls button:focus-visible {
+  outline: 2px solid var(--fsd-accent-strong);
+  outline-offset: 2px;
+}
+.map-layer-controls small {
+  margin-left: auto;
+  color: var(--ops-muted);
+}
 .map-modes {
   display: flex;
   gap: 2px;
@@ -806,7 +912,7 @@ button {
   border-block: 1px solid var(--ops-border);
   background: var(--fsd-surface-page);
 }
-.map-stage :deep(.amap-geo-map) {
+.map-stage :deep(.geo-map) {
   height: 100%;
 }
 .map-legend {
@@ -816,6 +922,27 @@ button {
   border-radius: var(--fsd-radius-sm);
   background: var(--fsd-surface-overlay);
   box-shadow: var(--fsd-shadow-popover);
+}
+.map-empty-state {
+  position: absolute;
+  z-index: 4;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  gap: 3px;
+  padding: 9px 12px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--fsd-border);
+  border-radius: var(--fsd-radius-sm);
+  color: var(--fsd-text-primary);
+  background: var(--fsd-surface-overlay);
+  box-shadow: var(--fsd-shadow-popover);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.map-empty-state span {
+  color: var(--ops-muted);
+  font-size: var(--fsd-text-xs);
 }
 .map-legend {
   left: var(--fsd-space-3);
@@ -841,6 +968,10 @@ button {
 .legend-dot.vehicle {
   background: var(--fsd-accent);
 }
+.legend-dot.simulated-vehicle {
+  border: 1px dashed var(--fsd-accent);
+  background: transparent;
+}
 .legend-dot.station {
   background: var(--fsd-text-primary);
 }
@@ -854,6 +985,9 @@ button {
 .legend-line.delivery {
   background: var(--fsd-accent);
 }
+.legend-line.road-network {
+  background: #64748b;
+}
 .legend-line.restricted {
   background: var(--fsd-error);
 }
@@ -862,15 +996,56 @@ button {
 }
 
 .decision-stack {
-  display: grid;
-  gap: var(--fsd-space-4);
+  display: flex;
+  flex-direction: column;
   align-content: start;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--ops-border);
+  border-radius: var(--fsd-radius-md);
+  background: var(--ops-panel);
+}
+.decision-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 5px;
+  border-bottom: 1px solid var(--ops-border);
+  background: var(--fsd-surface-status);
+}
+.decision-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  border: 0;
+  border-radius: var(--fsd-radius-sm);
+  color: var(--ops-muted);
+  background: transparent;
+  cursor: pointer;
+}
+.decision-tabs button.active {
+  color: var(--ops-text);
+  background: var(--ops-panel);
+  box-shadow: var(--fsd-shadow-sm);
+}
+.decision-tabs b {
+  min-width: 20px;
+  padding: 2px 5px;
+  border-radius: var(--fsd-radius-full);
+  color: var(--ops-muted);
+  background: var(--fsd-surface-status);
+  font: var(--fsd-font-medium) var(--fsd-text-xs) var(--fsd-font-mono);
+}
+.decision-tabs button:focus-visible {
+  outline: 2px solid var(--fsd-accent-strong);
+  outline-offset: 1px;
 }
 .decision-panel {
   min-width: 0;
   padding: var(--fsd-space-3) var(--fsd-space-4) var(--fsd-space-4);
-  border: 1px solid var(--ops-border);
-  border-radius: var(--fsd-radius-md);
+  overflow: auto;
   background: var(--ops-panel);
 }
 .text-link {
@@ -1183,6 +1358,10 @@ button {
   .map-toolbar {
     align-items: flex-start;
     flex-direction: column;
+  }
+  .map-layer-controls small {
+    flex-basis: 100%;
+    margin-left: 0;
   }
   .map-stage {
     height: 400px;

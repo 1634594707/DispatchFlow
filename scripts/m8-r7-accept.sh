@@ -54,15 +54,14 @@ ADMIN_TOKEN="$(echo "$login_resp" | jq -r '.data.token')"
 pass "AUTH" "登录 $USERNAME"
 
 health="$(api GET /api/admin/park/road-route/health)" || { fail "R7-4" "health 请求失败"; health="{}"; }
-amap="$(echo "$health" | jq -r '.amapDriving')"
 local="$(echo "$health" | jq -r '.localGraph')"
 fb="$(echo "$health" | jq -r '.fallbackCount // 0')"
-if [[ "$amap" != "true" && "$local" != "true" ]]; then
+if [[ "$local" != "true" ]]; then
   fail "R7-4" "无可用路径源"
 elif [[ "$EXPECT_LOCAL" == "1" ]]; then
-  if [[ "$local" == "true" && "$amap" != "true" ]]; then pass "R7-4" "LOCAL_GRAPH only"; else fail "R7-4" "非本地路网模式"; fi
+  pass "R7-4" "LOCAL_GRAPH only"
 else
-  pass "R7-4" "amap=$amap local=$local fallback=$fb"
+  pass "R7-4" "local=$local fallback=$fb"
   [[ "$fb" != "0" ]] && warn "R7-4b" "fallbackCount=$fb"
 fi
 

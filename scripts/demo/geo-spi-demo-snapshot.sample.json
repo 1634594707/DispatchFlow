@@ -1,111 +1,134 @@
 {
-  "generatedAt" : "2026-12-20T09:46:18.362872838Z",
-  "routeConfigToken" : "auto",
-  "routeChain" : [ {
-    "providerName" : "amap",
-    "capability" : "ROUTING",
-    "available" : true,
-    "successCount" : 12,
-    "fallbackCount" : 3,
-    "lastError" : null,
-    "basis" : "GCJ02"
-  }, {
-    "providerName" : "localGraph",
-    "capability" : "ROUTING",
-    "available" : true,
-    "successCount" : 5,
-    "fallbackCount" : 1,
-    "lastError" : null,
-    "basis" : "GCJ02"
-  }, {
-    "providerName" : "openrouting",
-    "capability" : "ROUTING",
-    "available" : false,
-    "successCount" : 0,
-    "fallbackCount" : 0,
-    "lastError" : "placeholder not configured",
-    "basis" : "WGS84"
-  } ],
-  "distanceProviders" : [ {
-    "providerName" : "amap",
-    "capability" : "DISTANCE",
-    "available" : false,
-    "successCount" : 0,
-    "fallbackCount" : 0,
-    "lastError" : null,
-    "basis" : "GCJ02"
-  }, {
-    "providerName" : "local-park",
-    "capability" : "DISTANCE",
-    "available" : true,
-    "successCount" : 0,
-    "fallbackCount" : 0,
-    "lastError" : null,
-    "basis" : "GCJ02"
-  } ],
-  "healthSnapshot" : {
-    "amapDriving" : true,
-    "localGraph" : true,
-    "amapSuccessCount" : 12,
-    "fallbackCount" : 3,
-    "localGraphSegments" : 18,
-    "detail" : "AMAP_OK",
-    "providers" : [ {
-      "providerName" : "amap",
-      "capability" : "ROUTING",
-      "available" : true,
-      "successCount" : 12,
-      "fallbackCount" : 3,
-      "lastError" : null,
-      "basis" : "GCJ02"
-    }, {
-      "providerName" : "localGraph",
-      "capability" : "ROUTING",
-      "available" : true,
-      "successCount" : 5,
-      "fallbackCount" : 1,
-      "lastError" : null,
-      "basis" : "GCJ02"
-    }, {
-      "providerName" : "openrouting",
-      "capability" : "ROUTING",
-      "available" : false,
-      "successCount" : 0,
-      "fallbackCount" : 0,
-      "lastError" : "placeholder not configured",
-      "basis" : "WGS84"
-    } ]
+  "generatedAt": null,
+  "routeConfigToken": "auto",
+  "routeChain": [
+    {
+      "providerName": "secondary",
+      "capability": "ROUTING",
+      "available": true,
+      "successCount": 12,
+      "fallbackCount": 3,
+      "lastError": null,
+      "basis": "GCJ02"
+    },
+    {
+      "providerName": "localGraph",
+      "capability": "ROUTING",
+      "available": true,
+      "successCount": 5,
+      "fallbackCount": 1,
+      "lastError": null,
+      "basis": "GCJ02"
+    },
+    {
+      "providerName": "openrouting",
+      "capability": "ROUTING",
+      "available": false,
+      "successCount": 0,
+      "fallbackCount": 0,
+      "lastError": "placeholder not configured",
+      "basis": "WGS84"
+    }
+  ],
+  "distanceProviders": [
+    {
+      "providerName": "secondary",
+      "capability": "DISTANCE",
+      "available": false,
+      "successCount": 0,
+      "fallbackCount": 0,
+      "lastError": null,
+      "basis": "GCJ02"
+    },
+    {
+      "providerName": "local-park",
+      "capability": "DISTANCE",
+      "available": true,
+      "successCount": 0,
+      "fallbackCount": 0,
+      "lastError": null,
+      "basis": "GCJ02"
+    }
+  ],
+  "healthSnapshot": {
+    "localGraph": true,
+    "fallbackCount": 1,
+    "localGraphSegments": 18,
+    "detail": "LOCAL_GRAPH_MODE: 使用本地道路图进行取送货路线规划。",
+    "providers": [
+      {
+        "providerName": "secondary",
+        "capability": "ROUTING",
+        "available": true,
+        "successCount": 12,
+        "fallbackCount": 3,
+        "lastError": null,
+        "basis": "GCJ02"
+      },
+      {
+        "providerName": "localGraph",
+        "capability": "ROUTING",
+        "available": true,
+        "successCount": 5,
+        "fallbackCount": 1,
+        "lastError": null,
+        "basis": "GCJ02"
+      },
+      {
+        "providerName": "openrouting",
+        "capability": "ROUTING",
+        "available": false,
+        "successCount": 0,
+        "fallbackCount": 0,
+        "lastError": "placeholder not configured",
+        "basis": "WGS84"
+      }
+    ]
   },
-  "cacheBound" : {
-    "maxEntries" : 512,
-    "currentEntries" : null,
-    "note" : "currentEntries 仅在 fsd-dispatch 包内经 cacheSize() 读取；本快照只记录配置上限。"
-  },
-  "routeScenarios" : [ {
-    "routeConfigToken" : "auto",
-    "chainSize" : 3,
-    "available" : true,
-    "providerNames" : [ "amap", "localGraph", "openrouting" ]
-  }, {
-    "routeConfigToken" : "local-graph",
-    "chainSize" : 1,
-    "available" : true,
-    "providerNames" : [ "localGraph" ]
-  }, {
-    "routeConfigToken" : "no-such-provider",
-    "chainSize" : 0,
-    "available" : false,
-    "providerNames" : [ ]
-  } ],
-  "distanceScenarios" : [ {
-    "distanceConfigToken" : "auto",
-    "chainSize" : 2,
-    "available" : true,
-    "providerNames" : [ "amap", "local-park" ]
-  }, {
-    "distanceConfigToken" : "local-park",
-    "chainSize" : 1,
-    "available" : true,
-    "providerNames" : [ "local-park" ]
-  } ]
+  "routeScenarios": [
+    {
+      "routeConfigToken": "auto",
+      "chainSize": 3,
+      "available": true,
+      "providerNames": [
+        "secondary",
+        "localGraph",
+        "openrouting"
+      ]
+    },
+    {
+      "routeConfigToken": "local-graph",
+      "chainSize": 1,
+      "available": true,
+      "providerNames": [
+        "localGraph"
+      ]
+    },
+    {
+      "routeConfigToken": "no-such-provider",
+      "chainSize": 0,
+      "available": false,
+      "providerNames": []
+    }
+  ],
+  "distanceScenarios": [
+    {
+      "distanceConfigToken": "auto",
+      "chainSize": 2,
+      "available": true,
+      "providerNames": [
+        "secondary",
+        "local-park"
+      ]
+    },
+    {
+      "distanceConfigToken": "local-park",
+      "chainSize": 1,
+      "available": true,
+      "providerNames": [
+        "local-park"
+      ]
+    }
+  ],
+  "sampleNote": "示意结构。实际测试结果由 scripts/demo/geo-spi-offline-demo.sh 生成。"
 }
