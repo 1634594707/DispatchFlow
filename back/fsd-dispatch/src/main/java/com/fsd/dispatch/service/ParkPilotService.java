@@ -48,6 +48,10 @@ public interface ParkPilotService {
     com.fsd.common.model.PageResponse<com.fsd.dispatch.vo.ParkOrderSnapshotResponse> listOrderHistoryByClient(
             String clientId, Long parkId, int pageNo, int pageSize);
 
+    /** P1-02：服务端先筛选再分页，并附各状态档完整数量。 */
+    com.fsd.dispatch.vo.ParkOrderHistoryResponse listOrderHistoryByClient(
+            com.fsd.order.service.OrderQueryService.ClientOrderQuery query, int pageNo, int pageSize);
+
     List<ParkGeofenceResponse> listGeofences(Long parkId);
 
     /**

@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.fsd.common.exception.BusinessException;
 import com.fsd.dispatch.geo.OrderEndpointResolver;
+import com.fsd.dispatch.service.DispatchPauseControlService;
 import com.fsd.dispatch.service.MapReleaseService;
 import com.fsd.dispatch.service.ParkOrderPrecheckService;
 import com.fsd.dispatch.service.ParkOrderPrecheckService.PrecheckCommand;
@@ -37,6 +38,7 @@ class ParkOrderPrecheckServiceImplTest {
     private ParkStationService stationService;
     private ParkRoutePlannerService routePlannerService;
     private MapReleaseService mapReleaseService;
+    private DispatchPauseControlService dispatchPauseControlService;
     private ParkOrderPrecheckServiceImpl service;
 
     private static OrderEndpointResolver.Anchor anchor(Long stationId, String nodeCode) {
@@ -50,7 +52,9 @@ class ParkOrderPrecheckServiceImplTest {
         stationService = mock(ParkStationService.class);
         routePlannerService = mock(ParkRoutePlannerService.class);
         mapReleaseService = mock(MapReleaseService.class);
-        service = new ParkOrderPrecheckServiceImpl(resolver, stationService, routePlannerService, mapReleaseService);
+        dispatchPauseControlService = mock(DispatchPauseControlService.class);
+        service = new ParkOrderPrecheckServiceImpl(resolver, stationService, routePlannerService,
+                mapReleaseService, dispatchPauseControlService);
         when(mapReleaseService.versionString(PARK_ID)).thenReturn("release=MR-1,digest=abcdef012345");
     }
 
@@ -124,6 +128,22 @@ class ParkOrderPrecheckServiceImplTest {
 
         assertFalse(r.accepted());
         assertEquals("ORDER_ENDPOINT_UNREACHABLE", r.reasonCode());
+    }
+
+    @Test
+    void precheckExposesDispatchPauseReasonForTheOrderPage() {
+        when(resolver.resolveForAcceptance(any(), any(), any(), any(), any(), any(), any(), eq(true)))
+                .thenReturn(new OrderEndpointResolver.Accepted(null, null,
+                        anchor(null, "OSM0334"), anchor(null, "OSM0018")));
+        when(dispatchPauseControlService.isDispatchPaused(PARK_ID)).thenReturn(true);
+        when(dispatchPauseControlService.pauseState(PARK_ID))
+                .thenReturn(new DispatchPauseControlService.PauseState(true, "道路管制", "dispatcher", null));
+
+        PrecheckResult r = service.precheck(coordCommand());
+
+        assertTrue(r.accepted());
+        assertTrue(r.dispatchPaused());
+        assertEquals("道路管制", r.pauseReason());
     }
 
     @Test

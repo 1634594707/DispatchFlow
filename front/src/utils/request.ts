@@ -65,12 +65,26 @@ instance.interceptors.request.use(
   }
 )
 
-instance.interceptors.response.use((response: AxiosResponse<ApiResponse<any>>) => {
-  if (response.config.responseType === 'blob' || response.data.success) {
-    return response.data as any
-  }
-  throw new ApiError(response)
-})
+instance.interceptors.response.use(
+  (response: AxiosResponse<ApiResponse<any>>) => {
+    if (response.config.responseType === 'blob' || response.data.success) {
+      return response.data as any
+    }
+    throw new ApiError(response)
+  },
+  // 后端业务异常会以 HTTP 400/401/403 返回 {code, message}；统一转成 ApiError，
+  // 否则调用方只能拿到 AxiosError 的 ERR_BAD_REQUEST，业务拒因（如地址超范围）会丢失。
+  (error: unknown) => {
+    if (axios.isAxiosError(error) && error.response) {
+      const response = error.response as AxiosResponse<ApiResponse<unknown>>
+      const data = response.data
+      if (data && typeof data === 'object' && (data.code || data.message)) {
+        throw new ApiError(response)
+      }
+    }
+    return Promise.reject(error)
+  },
+)
 
 function friendlyApiMessage(code?: string, raw?: string): string {
   if (!raw) return '请求失败'

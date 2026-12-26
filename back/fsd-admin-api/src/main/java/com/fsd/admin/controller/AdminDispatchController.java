@@ -47,7 +47,6 @@ import com.fsd.dispatch.vo.ParkMetadataResponse;
 import com.fsd.dispatch.vo.ParkOverviewResponse;
 import com.fsd.dispatch.vo.ParkOrderCreateResponse;
 import com.fsd.dispatch.vo.ParkOrderSnapshotListResponse;
-import com.fsd.dispatch.vo.ParkOrderSnapshotResponse;
 import com.fsd.dispatch.vo.ParkResponse;
 import com.fsd.dispatch.vo.ParkStationResponse;
 import com.fsd.dispatch.vo.ParkTrackResponse;
@@ -713,17 +712,22 @@ public class AdminDispatchController {
      */
     @GetMapping("/park/orders/mine")
     @Operation(summary = "List personal order history by mobile client id",
-            description = "Admin token or X-Mobile-Api-Key; paginated over all orders owned by clientId")
+            description = "Admin token or X-Mobile-Api-Key; server-side status/keyword/date filtering before pagination")
     @SecurityRequirement(name = "")
-    public ApiResponse<PageResponse<ParkOrderSnapshotResponse>> listMyParkOrders(
+    public ApiResponse<com.fsd.dispatch.vo.ParkOrderHistoryResponse> listMyParkOrders(
             @RequestParam String clientId,
             @RequestParam(required = false) Long parkId,
+            @RequestParam(required = false) String statusGroup,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String date,
             @RequestParam(defaultValue = "1") int pageNo,
             @RequestParam(defaultValue = "10") int pageSize,
             HttpServletRequest request) {
         requireAdminOrMobileOrderKey(request);
-        return ApiResponse.success(
-                parkPilotService.listOrderHistoryByClient(clientId, parkId, pageNo, pageSize));
+        return ApiResponse.success(parkPilotService.listOrderHistoryByClient(
+                new com.fsd.order.service.OrderQueryService.ClientOrderQuery(
+                        clientId, parkId, statusGroup, keyword, date),
+                pageNo, pageSize));
     }
 
     /**

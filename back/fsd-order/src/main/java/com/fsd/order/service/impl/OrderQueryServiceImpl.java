@@ -2,6 +2,7 @@ package com.fsd.order.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fsd.common.enums.OrderStatus;
 import com.fsd.common.exception.BusinessException;
 import com.fsd.common.model.PageResponse;
 import com.fsd.order.dto.OrderSnapshot;
@@ -9,7 +10,9 @@ import com.fsd.order.entity.OrderEntity;
 import com.fsd.order.mapper.OrderMapper;
 import com.fsd.order.service.OrderQueryService;
 import com.fsd.order.vo.OrderDetailResponse;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -66,18 +69,69 @@ public class OrderQueryServiceImpl implements OrderQueryService {
     }
 
     @Override
-    public PageResponse<OrderSnapshot> pageClientOrders(String clientId, Long parkId, int page, int size) {
-        var orders = orderMapper.selectPage(new Page<>(page, size), new LambdaQueryWrapper<OrderEntity>()
-                .eq(OrderEntity::getDeleted, 0)
-                .eq(OrderEntity::getCreatedBy, clientId)
-                .eq(parkId != null, OrderEntity::getParkId, parkId)
-                .orderByDesc(OrderEntity::getId));
+    public PageResponse<OrderSnapshot> pageClientOrders(ClientOrderQuery query, int page, int size) {
+        var orders = orderMapper.selectPage(new Page<>(page, size),
+                clientOrderQuery(query).orderByDesc(OrderEntity::getId));
         return PageResponse.<OrderSnapshot>builder()
                 .pageNo(page)
                 .pageSize(size)
                 .total(orders.getTotal())
                 .records(orders.getRecords().stream().map(OrderQueryServiceImpl::snapshot).toList())
                 .build();
+    }
+
+    @Override
+    public Map<String, Long> countClientOrderStatusGroups(ClientOrderQuery query) {
+        // 与分页共用同一套条件，只把状态档换成各档分别 COUNT；进行中 = 非终态 = 全部 - 三种终态。
+        ClientOrderQuery base = new ClientOrderQuery(query.clientId(), query.parkId(),
+                STATUS_GROUP_ALL, query.keyword(), query.date());
+        long all = orderMapper.selectCount(clientOrderQuery(base));
+        long completed = orderMapper.selectCount(clientOrderQuery(
+                new ClientOrderQuery(query.clientId(), query.parkId(),
+                        STATUS_GROUP_COMPLETED, query.keyword(), query.date())));
+        long failed = orderMapper.selectCount(clientOrderQuery(
+                new ClientOrderQuery(query.clientId(), query.parkId(),
+                        STATUS_GROUP_FAILED, query.keyword(), query.date())));
+        long cancelled = orderMapper.selectCount(clientOrderQuery(
+                new ClientOrderQuery(query.clientId(), query.parkId(),
+                        STATUS_GROUP_CANCELLED, query.keyword(), query.date())));
+        Map<String, Long> counts = new HashMap<>();
+        counts.put(STATUS_GROUP_ALL, all);
+        counts.put(STATUS_GROUP_ACTIVE, all - completed - failed - cancelled);
+        counts.put(STATUS_GROUP_COMPLETED, completed);
+        counts.put(STATUS_GROUP_FAILED, failed);
+        counts.put(STATUS_GROUP_CANCELLED, cancelled);
+        return counts;
+    }
+
+    private LambdaQueryWrapper<OrderEntity> clientOrderQuery(ClientOrderQuery query) {
+        var wrapper = new LambdaQueryWrapper<OrderEntity>()
+                .eq(OrderEntity::getDeleted, 0)
+                .eq(OrderEntity::getCreatedBy, query.clientId())
+                .eq(query.parkId() != null, OrderEntity::getParkId, query.parkId());
+        if (query.keyword() != null && !query.keyword().isBlank()) {
+            wrapper.like(OrderEntity::getOrderNo, query.keyword().trim());
+        }
+        if (query.date() != null && !query.date().isBlank()) {
+            LocalDate day;
+            try {
+                day = LocalDate.parse(query.date().trim());
+            } catch (DateTimeParseException ex) {
+                throw new BusinessException("INVALID_PARAMETER", "日期格式应为 yyyy-MM-dd");
+            }
+            wrapper.ge(OrderEntity::getCreatedAt, day.atStartOfDay())
+                    .lt(OrderEntity::getCreatedAt, day.plusDays(1).atStartOfDay());
+        }
+        String group = query.statusGroup() == null || query.statusGroup().isBlank()
+                ? STATUS_GROUP_ALL
+                : query.statusGroup().trim().toUpperCase();
+        return switch (group) {
+            case STATUS_GROUP_ACTIVE -> wrapper.notIn(OrderEntity::getStatus, OrderSnapshot.TERMINAL_STATUSES);
+            case STATUS_GROUP_COMPLETED -> wrapper.eq(OrderEntity::getStatus, OrderStatus.COMPLETED.name());
+            case STATUS_GROUP_FAILED -> wrapper.eq(OrderEntity::getStatus, OrderStatus.FAILED.name());
+            case STATUS_GROUP_CANCELLED -> wrapper.eq(OrderEntity::getStatus, OrderStatus.CANCELLED.name());
+            default -> wrapper;
+        };
     }
 
     @Override

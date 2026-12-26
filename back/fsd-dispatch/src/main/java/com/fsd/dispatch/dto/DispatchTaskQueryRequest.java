@@ -21,6 +21,8 @@ public class DispatchTaskQueryRequest {
 
     private String poolStatus;
 
+    private String date;
+
     private Integer pageNo = 1;
 
     private Integer pageSize = 20;

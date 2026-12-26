@@ -180,6 +180,15 @@ export interface ParkOrderSnapshotList {
   truncated: boolean
 }
 
+/** 个人订单历史分页：服务端先筛选再分页，counts 为各状态档的完整数量。 */
+export interface ParkOrderHistoryPage {
+  records: ParkOrderSnapshot[]
+  total: number
+  pageNo: number
+  pageSize: number
+  counts?: Record<string, number>
+}
+
 /**
  * `GET /admin/park/track` 的"最近几单"精简行（路线图 §16.3）。
  *
@@ -235,6 +244,26 @@ export interface ParkOrderCreateRequest {
   orderPriority?: 'HIGH' | 'NORMAL' | 'LOW'
   weight?: number
   remark?: string
+  /** 地址预检复核字段：提交时与最新交接点/地图版本核对，不一致要求重新确认。 */
+  precheckPickupDoor?: string
+  precheckDropoffDoor?: string
+  precheckMapVersion?: string
+}
+
+export interface ParkOrderPrecheckResult {
+  accepted: boolean
+  pickupDoor?: string | null
+  dropoffDoor?: string | null
+  pickupName?: string | null
+  dropoffName?: string | null
+  serviceHours?: string | null
+  mapVersion?: string | null
+  reasonCode?: string | null
+  reasonMessage?: string | null
+  pickupSnapMeters?: number | null
+  dropoffSnapMeters?: number | null
+  dispatchPaused?: boolean
+  pauseReason?: string | null
 }
 
 export interface ParkOrderCreateResponse {

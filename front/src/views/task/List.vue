@@ -39,12 +39,21 @@
         style="width: 140px"
         :min="1"
       />
+      <a-input v-model:value="queryForm.date" type="date" placeholder="日期" allow-clear style="width: 150px" />
       <a-button type="primary" @click="handleSearch"> <SearchOutlined /> 查询 </a-button>
       <a-button @click="handleReset">重置</a-button>
       <template #extra>
-        <a-button :disabled="store.total === 0" @click="handleExport">
-          <DownloadOutlined /> 导出
-        </a-button>
+        <a-dropdown :disabled="store.total === 0">
+          <a-button>
+            <DownloadOutlined /> 导出
+          </a-button>
+          <template #overlay>
+            <a-menu @click="handleExport">
+              <a-menu-item key="page">导出当前页</a-menu-item>
+              <a-menu-item key="filtered">导出筛选结果</a-menu-item>
+            </a-menu>
+          </template>
+        </a-dropdown>
       </template>
     </QueryToolbar>
 
@@ -297,7 +306,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import SkeletonLoader from '@/components/common/SkeletonLoader.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import { useTaskStore } from '@/stores/task'
-import { downloadAnalyticsFile, getAnalyticsExportUrl } from '@/api/analytics'
+import { buildCsv, downloadAnalyticsFile, downloadCsvText, getAnalyticsExportUrl } from '@/api/analytics'
 import { useParkScopeStore } from '@/stores/parkScope'
 import { useAuthStore } from '@/stores/auth'
 import { useRealtimeStore } from '@/stores/realtime'
@@ -323,6 +332,7 @@ const queryForm = reactive({
   taskNo: '',
   orderId: undefined as number | undefined,
   vehicleId: undefined as number | undefined,
+  date: '',
 })
 
 const pageNo = ref(1)
@@ -366,6 +376,9 @@ const activeFilterChips = computed((): FilterChip[] => {
   if (queryForm.vehicleId) {
     chips.push({ key: 'vehicleId', label: `车辆：${queryForm.vehicleId}` })
   }
+  if (queryForm.date) {
+    chips.push({ key: 'date', label: `日期：${queryForm.date}` })
+  }
   return chips
 })
 
@@ -374,6 +387,7 @@ function removeFilterChip(key: string) {
   if (key === 'taskNo') queryForm.taskNo = ''
   if (key === 'orderId') queryForm.orderId = undefined
   if (key === 'vehicleId') queryForm.vehicleId = undefined
+  if (key === 'date') queryForm.date = ''
   handleSearch()
 }
 
@@ -421,6 +435,7 @@ function handleReset() {
   queryForm.taskNo = ''
   queryForm.orderId = undefined
   queryForm.vehicleId = undefined
+  queryForm.date = ''
   pageNo.value = 1
   fetchData()
 }
@@ -429,12 +444,25 @@ function handleRefresh() {
   fetchData()
 }
 
-async function handleExport() {
+async function handleExport(info: { key: unknown }) {
   try {
-    await downloadAnalyticsFile(
-      getAnalyticsExportUrl('tasks', 'week', parkScope.selectedParkId),
-      'tasks-week.csv',
-    )
+    if (String(info.key) === 'page') {
+      const csv = buildCsv(
+        ['taskNo', 'status', 'orderId', 'vehicleId', 'createdAt', 'updatedAt'],
+        store.list.map((task) => [
+          task.taskNo, task.status, task.orderId, task.vehicleId, task.createdAt, task.updatedAt,
+        ]),
+      )
+      downloadCsvText(csv, `tasks-page-${pageNo.value}.csv`)
+    } else {
+      await downloadAnalyticsFile(
+        getAnalyticsExportUrl('tasks', 'week', parkScope.selectedParkId, {
+          status: queryForm.status,
+          date: queryForm.date || undefined,
+        }),
+        `tasks-${queryForm.date || 'filtered'}.csv`,
+      )
+    }
     message.success('任务导出已开始')
   } catch (err) {
     message.error(err instanceof Error && err.message ? err.message : '任务导出失败，请重试')
@@ -685,6 +713,10 @@ onMounted(() => {
   if (statusParam && taskStatusMap[statusParam as TaskStatus]) {
     queryForm.status = statusParam as TaskStatus
   }
+  const dateParam = (route.query.date || route.query.dateLabel) as string
+  if (dateParam) queryForm.date = dateParam
+  const parkParam = Number(route.query.parkId)
+  if (Number.isFinite(parkParam) && parkParam > 0) parkScope.setParkId(parkParam)
   fetchData()
   stopRealtimeRefresh = realtimeStore.subscribeRefresh(() => {
     if (!store.loading) return fetchData()

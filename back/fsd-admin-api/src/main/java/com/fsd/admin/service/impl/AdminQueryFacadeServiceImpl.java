@@ -15,6 +15,9 @@ import com.fsd.order.service.OrderAdminQueryService;
 import com.fsd.order.vo.OrderAdminListItemResponse;
 import com.fsd.vehicle.service.VehicleAdminQueryService;
 import com.fsd.vehicle.vo.VehicleAdminListItemResponse;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.function.Predicate;
 import org.springframework.stereotype.Service;
@@ -71,7 +74,8 @@ public class AdminQueryFacadeServiceImpl implements AdminQueryFacadeService {
                 && contains(order.getExternalOrderNo(), request.getExternalOrderNo())
                 && equalsValue(order.getStatus(), request.getStatus())
                 && equalsValue(order.getPriority(), request.getPriority())
-                && equalsLong(order.getParkId(), request.getParkId());
+                && equalsLong(order.getParkId(), request.getParkId())
+                && matchesDate(order.getCreatedAt(), request.getDate());
     }
 
     private Predicate<DispatchExceptionListItemResponse> matchException(AdminExceptionQueryRequest request) {
@@ -82,6 +86,7 @@ public class AdminQueryFacadeServiceImpl implements AdminQueryFacadeService {
                 && equalsLong(exception.getOrderId(), request.getOrderId())
                 && equalsLong(exception.getVehicleId(), request.getVehicleId())
                 && adminParkScopeService.matchesOrder(exception.getOrderId(), request.getParkId())
+                && matchesDate(exception.getOccurTime(), request.getDate())
                 && matchesOnlyManualPendingTask(exception, request.getOnlyManualPendingTask());
     }
 
@@ -122,5 +127,18 @@ public class AdminQueryFacadeServiceImpl implements AdminQueryFacadeService {
 
     private boolean equalsLong(Long actual, Long expected) {
         return expected == null || expected.equals(actual);
+    }
+
+    private boolean matchesDate(LocalDateTime actual, String date) {
+        if (date == null || date.isBlank()) {
+            return true;
+        }
+        LocalDate day;
+        try {
+            day = LocalDate.parse(date.trim());
+        } catch (DateTimeParseException ex) {
+            return false;
+        }
+        return actual != null && day.equals(actual.toLocalDate());
     }
 }

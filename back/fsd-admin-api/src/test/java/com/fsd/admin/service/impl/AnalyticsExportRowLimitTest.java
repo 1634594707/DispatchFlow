@@ -71,6 +71,22 @@ class AnalyticsExportRowLimitTest {
     }
 
     @Test
+    void filteredExportShouldOnlyIncludeMatchingRows() {
+        String day = LocalDateTime.now().toLocalDate().toString();
+        OrderAdminListItemResponse sameDayCompleted = order("OD-301", LocalDateTime.now().minusHours(2));
+        OrderAdminListItemResponse sameDayFailed = order("OD-302", LocalDateTime.now().minusHours(1));
+        sameDayFailed.setStatus("FAILED");
+        OrderAdminListItemResponse otherDayCompleted = order("OD-301", LocalDateTime.now().minusDays(3));
+        when(orderAdminQueryService.listOrdersSince(any(), org.mockito.ArgumentMatchers.isNull()))
+                .thenReturn(List.of(sameDayCompleted, sameDayFailed, otherDayCompleted));
+
+        String csv = service.exportCsv("orders", "week", null, "COMPLETED", "OD-301", day);
+
+        assertEquals(2, csv.split("\n").length, "表头 + 仅 1 行匹配订单");
+        assertTrue(csv.contains("OD-301"));
+    }
+
+    @Test
     void exportBeyondLimitShouldFailWithGuidance() {
         when(orderAdminQueryService.listOrdersSince(any(), org.mockito.ArgumentMatchers.isNull())).thenReturn(List.of(
                 order("O1", LocalDateTime.now().minusDays(1)),

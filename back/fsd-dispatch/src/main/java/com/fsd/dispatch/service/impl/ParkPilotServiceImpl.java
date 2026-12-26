@@ -18,6 +18,7 @@ import com.fsd.dispatch.vo.ParkGeofenceResponse;
 import com.fsd.dispatch.vo.ParkLayoutResponse;
 import com.fsd.dispatch.vo.ParkOverviewResponse;
 import com.fsd.dispatch.vo.ParkResponse;
+import com.fsd.dispatch.vo.ParkOrderHistoryResponse;
 import com.fsd.dispatch.vo.ParkOrderSnapshotListResponse;
 import com.fsd.dispatch.vo.ParkOrderSnapshotResponse;
 import com.fsd.dispatch.vo.ParkPointResponse;
@@ -436,14 +437,31 @@ public class ParkPilotServiceImpl implements ParkPilotService {
     @Override
     public com.fsd.common.model.PageResponse<ParkOrderSnapshotResponse> listOrderHistoryByClient(
             String clientId, Long parkId, int pageNo, int pageSize) {
-        String owner = clientId == null ? "" : clientId.trim();
+        var response = listOrderHistoryByClient(
+                new com.fsd.order.service.OrderQueryService.ClientOrderQuery(
+                        clientId, parkId, com.fsd.order.service.OrderQueryService.STATUS_GROUP_ALL, null, null),
+                pageNo, pageSize);
+        return com.fsd.common.model.PageResponse.<ParkOrderSnapshotResponse>builder()
+                .total(response.getTotal())
+                .pageNo(response.getPageNo())
+                .pageSize(response.getPageSize())
+                .records(response.getRecords())
+                .build();
+    }
+
+    @Override
+    public ParkOrderHistoryResponse listOrderHistoryByClient(
+            com.fsd.order.service.OrderQueryService.ClientOrderQuery query, int pageNo, int pageSize) {
+        String owner = query.clientId() == null ? "" : query.clientId().trim();
         if (!owner.matches("^[A-Za-z0-9._:-]{8,64}$")) {
             throw new BusinessException("ORDER_CLIENT_ID_INVALID",
                     "clientId 格式非法：仅允许字母数字与 . _ : -，长度 8-64");
         }
         int page = Math.max(1, pageNo);
         int size = Math.min(Math.max(1, pageSize), 50);
-        var orderPage = orderQueryService.pageClientOrders(owner, parkId, page, size);
+        var safeQuery = new com.fsd.order.service.OrderQueryService.ClientOrderQuery(
+                owner, query.parkId(), query.statusGroup(), query.keyword(), query.date());
+        var orderPage = orderQueryService.pageClientOrders(safeQuery, page, size);
         List<OrderSnapshot> orders = orderPage.getRecords();
         Map<Long, DispatchTaskEntity> taskById = loadTasksFor(orders);
         // 历史可能跨园区：按订单所属园区分别加载站点表，避免拿错园区的标签。
@@ -459,11 +477,12 @@ public class ParkPilotServiceImpl implements ParkPilotService {
                         : taskById.get(order.getDispatchTaskId()), vehicleByTaskId,
                         stationsByPark.getOrDefault(order.getParkId(), Map.of())))
                 .toList();
-        return com.fsd.common.model.PageResponse.<ParkOrderSnapshotResponse>builder()
+        return ParkOrderHistoryResponse.builder()
                 .total(orderPage.getTotal())
                 .pageNo(page)
                 .pageSize(size)
                 .records(records)
+                .counts(orderQueryService.countClientOrderStatusGroups(safeQuery))
                 .build();
     }
 

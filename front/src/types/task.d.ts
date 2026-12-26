@@ -8,6 +8,7 @@ export interface TaskQueryRequest {
   status?: TaskStatus
   manualFlag?: boolean
   withOpenExceptionOnly?: boolean
+  date?: string
   pageNo: number
   pageSize: number
 }

@@ -9,6 +9,8 @@ export const ORDER_ENDPOINT_REJECT_LABELS: Record<string, string> = {
   ORDER_ENDPOINT_SNAP_FAILED: '这个点附近没有可派车的道路',
   ORDER_ENDPOINT_UNREACHABLE: '取货点与送货点之间没有可通行道路',
   ORDER_ROAD_GRAPH_EMPTY: '园区路网暂不可用，暂时无法按坐标下单',
+  ORDER_ENDPOINT_MISSING: '请提供完整的取货与送货位置',
+  ORDER_ENDPOINT_CHANGED_RECONFIRM: '交接点或地图版本已变化，请重新确认',
 }
 
 export interface OrderRejection {
@@ -44,6 +46,11 @@ export function describeOrderRejection(err: unknown): OrderRejection {
     detail,
     guidance: needsServiceAreaGuidance(code) ? ORDER_REJECT_SERVICE_AREA_GUIDANCE : undefined,
   }
+}
+
+/** 预检以 HTTP 200 + accepted=false 返回拒绝原因，与提交拒单共用同一套文案与引导。 */
+export function describePrecheckRejection(reasonCode?: string | null, reasonMessage?: string | null): OrderRejection {
+  return describeOrderRejection({ code: reasonCode, message: reasonMessage })
 }
 
 /** 坐标端点是否填全了 —— 半个坐标不许提交，避免后端把缺经纬度的请求当成"没给坐标"。 */

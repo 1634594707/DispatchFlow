@@ -2,7 +2,17 @@
   <PageContainer title="异常任务" subtitle="管理所有调度异常">
     <template #actions>
       <a-button @click="handleRefresh"> <ReloadOutlined /> 刷新 </a-button>
-      <a-button @click="handleExport"> <DownloadOutlined /> 导出 </a-button>
+      <a-dropdown :disabled="store.total === 0">
+        <a-button>
+          <DownloadOutlined /> 导出
+        </a-button>
+        <template #overlay>
+          <a-menu @click="handleExport">
+            <a-menu-item key="page">导出当前页</a-menu-item>
+            <a-menu-item key="filtered">导出筛选结果</a-menu-item>
+          </a-menu>
+        </template>
+      </a-dropdown>
       <a-divider type="vertical" />
       <a-button v-if="authStore.canWrite && selectedRowKeys.length > 0" :loading="batchResolveLoading" type="primary" @click="handleBatchClose">
         批量关闭 ({{ selectedRowKeys.length }})
@@ -50,6 +60,7 @@
         style="width: 140px"
         :min="1"
       />
+      <a-input v-model:value="queryForm.date" type="date" placeholder="日期" allow-clear style="width: 150px" />
       <a-button type="primary" @click="handleSearch"> <SearchOutlined /> 查询 </a-button>
       <a-button @click="handleReset">重置</a-button>
     </QueryToolbar>
@@ -236,7 +247,7 @@ import StatusBadge from '@/components/common/StatusBadge.vue'
 import { useExceptionStore } from '@/stores/exception'
 import { getVehicleList } from '@/api/vehicle'
 import { getExceptionById } from '@/api/exception'
-import { downloadAnalyticsFile, getAnalyticsExportUrl } from '@/api/analytics'
+import { buildCsv, downloadAnalyticsFile, downloadCsvText, getAnalyticsExportUrl } from '@/api/analytics'
 import { useParkScopeStore } from '@/stores/parkScope'
 import { useAuthStore } from '@/stores/auth'
 import { exceptionTypeMap, exceptionStatusMap, enumLabel } from '@/constants/statusMap'
@@ -258,6 +269,7 @@ const queryForm = reactive({
   exceptionStatus: undefined as ExceptionStatus | undefined,
   orderId: undefined as number | undefined,
   vehicleId: undefined as number | undefined,
+  date: '',
 })
 
 const activeFilterChips = computed((): FilterChip[] => {
@@ -276,6 +288,7 @@ const activeFilterChips = computed((): FilterChip[] => {
   }
   if (queryForm.orderId) chips.push({ key: 'orderId', label: `订单：${queryForm.orderId}` })
   if (queryForm.vehicleId) chips.push({ key: 'vehicleId', label: `车辆：${queryForm.vehicleId}` })
+  if (queryForm.date) chips.push({ key: 'date', label: `日期：${queryForm.date}` })
   return chips
 })
 
@@ -331,6 +344,7 @@ function removeFilterChip(key: string) {
   if (key === 'exceptionStatus') queryForm.exceptionStatus = undefined
   if (key === 'orderId') queryForm.orderId = undefined
   if (key === 'vehicleId') queryForm.vehicleId = undefined
+  if (key === 'date') queryForm.date = ''
   handleSearch()
 }
 
@@ -344,6 +358,7 @@ function handleReset() {
   queryForm.exceptionStatus = undefined
   queryForm.orderId = undefined
   queryForm.vehicleId = undefined
+  queryForm.date = ''
   pageNo.value = 1
   fetchData()
 }
@@ -352,12 +367,25 @@ function handleRefresh() {
   fetchData()
 }
 
-async function handleExport() {
+async function handleExport(info: { key: unknown }) {
   try {
-    await downloadAnalyticsFile(
-      getAnalyticsExportUrl('exceptions', 'week', parkScope.selectedParkId),
-      'exceptions-week.csv',
-    )
+    if (String(info.key) === 'page') {
+      const csv = buildCsv(
+        ['exceptionType', 'status', 'occurTime', 'resolvedTime'],
+        store.list.map((item) => [
+          item.exceptionType, item.exceptionStatus, item.occurTime, item.resolvedTime,
+        ]),
+      )
+      downloadCsvText(csv, `exceptions-page-${pageNo.value}.csv`)
+    } else {
+      await downloadAnalyticsFile(
+        getAnalyticsExportUrl('exceptions', 'week', parkScope.selectedParkId, {
+          status: queryForm.exceptionStatus,
+          date: queryForm.date || undefined,
+        }),
+        `exceptions-${queryForm.date || 'filtered'}.csv`,
+      )
+    }
     message.success('异常导出已开始')
   } catch (err) {
     message.error(err instanceof Error && err.message ? err.message : '异常导出失败，请重试')
@@ -564,6 +592,10 @@ onMounted(() => {
   if (statusParam === 'OPEN') {
     queryForm.exceptionStatus = 'OPEN' as ExceptionStatus
   }
+  const dateParam = (route.query.date || route.query.trendLabel) as string
+  if (dateParam) queryForm.date = dateParam
+  const parkParam = Number(route.query.parkId)
+  if (Number.isFinite(parkParam) && parkParam > 0) parkScope.setParkId(parkParam)
   fetchData()
 })
 

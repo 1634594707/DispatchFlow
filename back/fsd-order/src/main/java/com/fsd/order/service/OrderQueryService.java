@@ -10,6 +10,16 @@ import java.util.Map;
 
 public interface OrderQueryService {
 
+    String STATUS_GROUP_ALL = "ALL";
+    String STATUS_GROUP_ACTIVE = "ACTIVE";
+    String STATUS_GROUP_COMPLETED = "COMPLETED";
+    String STATUS_GROUP_FAILED = "FAILED";
+    String STATUS_GROUP_CANCELLED = "CANCELLED";
+
+    /** 个人订单历史查询条件：先筛选再分页，标签数量与分页同口径。 */
+    record ClientOrderQuery(String clientId, Long parkId, String statusGroup, String keyword, String date) {
+    }
+
     OrderSnapshot getOrder(Long orderId);
 
     OrderSnapshot findTrackedOrder(Long orderId);
@@ -19,7 +29,14 @@ public interface OrderQueryService {
 
     long countActiveOrders(Long parkId);
 
-    PageResponse<OrderSnapshot> pageClientOrders(String clientId, Long parkId, int page, int size);
+    default PageResponse<OrderSnapshot> pageClientOrders(String clientId, Long parkId, int page, int size) {
+        return pageClientOrders(new ClientOrderQuery(clientId, parkId, STATUS_GROUP_ALL, null, null), page, size);
+    }
+
+    PageResponse<OrderSnapshot> pageClientOrders(ClientOrderQuery query, int page, int size);
+
+    /** 个人历史各状态档的完整数量（与分页筛选同口径，不受当前页影响）。 */
+    Map<String, Long> countClientOrderStatusGroups(ClientOrderQuery query);
 
     List<Long> orderIdsOnRoute(Long routeId);
 

@@ -32,7 +32,9 @@ import com.fsd.order.service.OrderQueryService;
 import com.fsd.order.service.OrderQueryService.DispatchOrder;
 import com.fsd.order.service.OrderQueryService.OrderCreation;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -443,6 +445,16 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
             } else {
                 wrapper.ne(DispatchTaskEntity::getStatus, DispatchTaskStatus.MANUAL_PENDING.name());
             }
+        }
+        if (request.getDate() != null && !request.getDate().isBlank()) {
+            LocalDate day;
+            try {
+                day = LocalDate.parse(request.getDate().trim());
+            } catch (DateTimeParseException ex) {
+                throw new com.fsd.common.exception.BusinessException("INVALID_PARAMETER", "日期格式应为 yyyy-MM-dd");
+            }
+            wrapper.ge(DispatchTaskEntity::getCreatedAt, day.atStartOfDay())
+                    .lt(DispatchTaskEntity::getCreatedAt, day.plusDays(1).atStartOfDay());
         }
         return wrapper;
     }

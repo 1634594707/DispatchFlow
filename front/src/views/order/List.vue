@@ -30,12 +30,27 @@
         allow-clear
         style="width: 200px"
       />
+      <a-input
+        v-model:value="queryForm.date"
+        type="date"
+        placeholder="日期"
+        allow-clear
+        style="width: 150px"
+      />
       <a-button type="primary" @click="handleSearch"> <SearchOutlined /> 查询 </a-button>
       <a-button @click="handleReset">重置</a-button>
       <template #extra>
-        <a-button :disabled="store.total === 0" @click="handleExport">
-          <DownloadOutlined /> 导出
-        </a-button>
+        <a-dropdown :disabled="store.total === 0">
+          <a-button>
+            <DownloadOutlined /> 导出
+          </a-button>
+          <template #overlay>
+            <a-menu @click="handleExport">
+              <a-menu-item key="page">导出当前页</a-menu-item>
+              <a-menu-item key="filtered">导出筛选结果</a-menu-item>
+            </a-menu>
+          </template>
+        </a-dropdown>
       </template>
     </QueryToolbar>
 
@@ -132,7 +147,7 @@ import { orderStatusMap, enumLabel } from '@/constants/statusMap'
 import { OrderStatus } from '@/constants/enums'
 import { DEFAULT_PAGE_SIZE } from '@/config'
 import { cancelOrder } from '@/api/order'
-import { downloadAnalyticsFile, getAnalyticsExportUrl } from '@/api/analytics'
+import { buildCsv, downloadAnalyticsFile, downloadCsvText, getAnalyticsExportUrl } from '@/api/analytics'
 import dayjs from 'dayjs'
 import type { OrderAdminListItem } from '@/types/order'
 
@@ -146,6 +161,7 @@ const realtimeStore = useRealtimeStore()
 const queryForm = reactive({
   status: undefined as OrderStatus | undefined,
   orderNo: '',
+  date: '',
 })
 
 const pageNo = ref(1)
@@ -184,12 +200,16 @@ const activeFilterChips = computed((): FilterChip[] => {
   if (queryForm.orderNo.trim()) {
     chips.push({ key: 'orderNo', label: `编号：${queryForm.orderNo.trim()}` })
   }
+  if (queryForm.date) {
+    chips.push({ key: 'date', label: `日期：${queryForm.date}` })
+  }
   return chips
 })
 
 function removeFilterChip(key: string) {
   if (key === 'status') queryForm.status = undefined
   if (key === 'orderNo') queryForm.orderNo = ''
+  if (key === 'date') queryForm.date = ''
   handleSearch()
 }
 
@@ -224,6 +244,7 @@ function handleSearch() {
 function handleReset() {
   queryForm.status = undefined
   queryForm.orderNo = ''
+  queryForm.date = ''
   pageNo.value = 1
   fetchData()
 }
@@ -248,12 +269,24 @@ async function handleCancel(record: OrderAdminListItem) {
   }
 }
 
-async function handleExport() {
+async function handleExport(info: { key: unknown }) {
   try {
-    await downloadAnalyticsFile(
-      getAnalyticsExportUrl('orders', 'week', parkScope.selectedParkId),
-      'orders-week.csv',
-    )
+    if (String(info.key) === 'page') {
+      const csv = buildCsv(
+        ['orderNo', 'status', 'priority', 'createdAt'],
+        store.list.map((order) => [order.orderNo, order.status, order.priority, order.createdAt]),
+      )
+      downloadCsvText(csv, `orders-page-${pageNo.value}.csv`)
+    } else {
+      await downloadAnalyticsFile(
+        getAnalyticsExportUrl('orders', 'week', parkScope.selectedParkId, {
+          status: queryForm.status,
+          orderNo: queryForm.orderNo.trim() || undefined,
+          date: queryForm.date || undefined,
+        }),
+        `orders-${queryForm.date || 'filtered'}.csv`,
+      )
+    }
     message.success('订单导出已开始')
   } catch (err) {
     message.error(err instanceof Error && err.message ? err.message : '订单导出失败，请重试')
@@ -265,6 +298,12 @@ onMounted(() => {
   if (statusParam && orderStatusMap[statusParam as OrderStatus]) {
     queryForm.status = statusParam as OrderStatus
   }
+  const dateParam = (route.query.date || route.query.dateLabel) as string
+  if (dateParam) queryForm.date = dateParam
+  const orderNoParam = route.query.orderNo as string
+  if (orderNoParam) queryForm.orderNo = orderNoParam
+  const parkParam = Number(route.query.parkId)
+  if (Number.isFinite(parkParam) && parkParam > 0) parkScope.setParkId(parkParam)
   fetchData()
   stopRealtimeRefresh = realtimeStore.subscribeRefresh(() => {
     if (!store.loading) return fetchData()

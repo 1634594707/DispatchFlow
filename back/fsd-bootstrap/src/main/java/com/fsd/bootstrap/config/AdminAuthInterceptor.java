@@ -99,6 +99,10 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
                 && (HttpMethod.POST.matches(request.getMethod()) || HttpMethod.GET.matches(request.getMethod()))) {
             return true;
         }
+        // 移动端提交前地址预检：与管理端、正式下单共用同一套只读判据，凭证在 Controller 内校验
+        if ("/api/admin/park/order-precheck".equals(path) && HttpMethod.POST.matches(request.getMethod())) {
+            return true;
+        }
         if (("/api/admin/parks".equals(path)
                 || "/api/admin/park/layout".equals(path)
                 || "/api/admin/park/geofences".equals(path)

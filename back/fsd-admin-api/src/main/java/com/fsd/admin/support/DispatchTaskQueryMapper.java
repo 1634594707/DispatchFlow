@@ -18,6 +18,7 @@ public final class DispatchTaskQueryMapper {
         target.setWithOpenExceptionOnly(request.getWithOpenExceptionOnly());
         target.setParkId(request.getParkId());
         target.setPoolStatus(request.getPoolStatus());
+        target.setDate(request.getDate());
         target.setPageNo(request.getPageNo());
         target.setPageSize(request.getPageSize());
         return target;

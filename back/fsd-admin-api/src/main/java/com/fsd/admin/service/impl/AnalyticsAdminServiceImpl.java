@@ -379,13 +379,22 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
                 .build();
     }
 
+    private record ExportFilter(String status, String orderNo, LocalDate day) {
+    }
+
     @Override
-    public String exportCsv(String dataset, String period, Long parkId) {
+    public String exportCsv(String dataset, String period, Long parkId,
+                            String status, String orderNo, String date) {
         String normalized = normalizePeriod(period);
+        LocalDate day = parseExportDate(date);
+        ExportFilter filter = new ExportFilter(
+                status == null || status.isBlank() ? null : status.trim(),
+                orderNo == null || orderNo.isBlank() ? null : orderNo.trim(),
+                day);
         AtomicInteger rows = new AtomicInteger();
         String datasetTag = dataset == null ? "unknown" : dataset.toLowerCase(Locale.ROOT);
         try {
-            return doExportCsv(dataset, normalized, parkId, rows, datasetTag);
+            return doExportCsv(dataset, normalized, parkId, rows, datasetTag, filter);
         } catch (BusinessException ex) {
             meterRegistry.counter("dispatchflow.export.requests",
                     "dataset", datasetTag, "result", ex.getCode()).increment();
@@ -403,22 +412,43 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
         }
     }
 
+    private LocalDate parseExportDate(String date) {
+        if (date == null || date.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(date.trim());
+        } catch (java.time.format.DateTimeParseException ex) {
+            throw new BusinessException("INVALID_PARAMETER", "日期格式应为 yyyy-MM-dd");
+        }
+    }
+
     private String doExportCsv(String dataset, String normalized, Long parkId,
-                               AtomicInteger rows, String datasetTag) {
+                               AtomicInteger rows, String datasetTag, ExportFilter filter) {
         StringBuilder sb = new StringBuilder();
+        LocalDateTime windowStart = filter.day() != null ? filter.day().atStartOfDay() : rangeStart(normalized);
+        LocalDateTime windowEnd = filter.day() != null
+                ? filter.day().plusDays(1).atStartOfDay()
+                : LocalDateTime.now().plusDays(1);
         switch (dataset == null ? "" : dataset.toLowerCase(Locale.ROOT)) {
             case "orders" -> {
                 sb.append("orderNo,status,priority,createdAt\n");
-                orderAdminQueryService.listOrdersSince(rangeStart(normalized), parkId).forEach(order ->
-                        appendRow(sb, rows, () -> sb.append(csv(order.getOrderNo())).append(',')
+                orderAdminQueryService.listOrdersSince(windowStart, parkId).stream()
+                        .filter(order -> inWindow(order.getCreatedAt(), windowStart, windowEnd)
+                                && matchesExportValue(order.getStatus(), filter.status())
+                                && matchesExportContains(order.getOrderNo(), filter.orderNo()))
+                        .forEach(order -> appendRow(sb, rows, () -> sb.append(csv(order.getOrderNo())).append(',')
                                 .append(csv(order.getStatus())).append(',')
                                 .append(csv(order.getPriority())).append(',')
                                 .append(order.getCreatedAt()).append('\n')));
             }
             case "tasks" -> {
                 sb.append("taskNo,status,orderId,vehicleId,createdAt,finishTime\n");
-                filterTasksByPark(analytics.tasks(rangeStart(normalized), null), parkId).forEach(task ->
-                        appendRow(sb, rows, () -> sb.append(csv(task.taskNo())).append(',')
+                analytics.tasks(windowStart, null).stream()
+                        .filter(task -> adminParkScopeService.matchesOrder(task.orderId(), parkId))
+                        .filter(task -> inWindow(task.createdAt(), windowStart, windowEnd)
+                                && matchesExportValue(task.status(), filter.status()))
+                        .forEach(task -> appendRow(sb, rows, () -> sb.append(csv(task.taskNo())).append(',')
                                 .append(csv(task.status())).append(',')
                                 .append(task.orderId()).append(',')
                                 .append(task.vehicleId()).append(',')
@@ -427,8 +457,10 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
             }
             case "exceptions" -> {
                 sb.append("exceptionType,status,severity,occurTime,resolvedTime\n");
-                analytics.exceptions(rangeStart(normalized), null, TimeOrder.NEWEST_FIRST).stream()
+                analytics.exceptions(windowStart, null, TimeOrder.NEWEST_FIRST).stream()
                         .filter(item -> adminParkScopeService.matchesOrder(item.orderId(), parkId))
+                        .filter(item -> inWindow(item.occurTime(), windowStart, windowEnd)
+                                && matchesExportValue(item.exceptionStatus(), filter.status()))
                         .forEach(item -> appendRow(sb, rows, () -> sb.append(csv(item.exceptionType())).append(',')
                                 .append(csv(item.exceptionStatus())).append(',')
                                 .append(csv(item.severity())).append(',')
@@ -638,6 +670,18 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
         }
         String escaped = value.replace("\"", "\"\"");
         return "\"" + escaped + "\"";
+    }
+
+    private boolean inWindow(LocalDateTime timestamp, LocalDateTime start, LocalDateTime end) {
+        return timestamp != null && !timestamp.isBefore(start) && timestamp.isBefore(end);
+    }
+
+    private boolean matchesExportValue(String actual, String expected) {
+        return expected == null || expected.equals(actual);
+    }
+
+    private boolean matchesExportContains(String actual, String expected) {
+        return expected == null || (actual != null && actual.contains(expected));
     }
 
     @Override

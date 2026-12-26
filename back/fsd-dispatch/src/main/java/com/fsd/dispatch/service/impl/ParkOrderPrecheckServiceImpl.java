@@ -3,6 +3,7 @@ package com.fsd.dispatch.service.impl;
 import com.fsd.common.exception.BusinessException;
 import com.fsd.dispatch.vo.ParkStationResponse;
 import com.fsd.dispatch.geo.OrderEndpointResolver;
+import com.fsd.dispatch.service.DispatchPauseControlService;
 import com.fsd.dispatch.service.MapReleaseService;
 import com.fsd.dispatch.service.ParkOrderPrecheckService;
 import com.fsd.dispatch.service.ParkRoutePlannerService;
@@ -22,15 +23,18 @@ public class ParkOrderPrecheckServiceImpl implements ParkOrderPrecheckService {
     private final ParkStationService stationService;
     private final ParkRoutePlannerService routePlannerService;
     private final MapReleaseService mapReleaseService;
+    private final DispatchPauseControlService dispatchPauseControlService;
 
     public ParkOrderPrecheckServiceImpl(OrderEndpointResolver endpointResolver,
                                         ParkStationService stationService,
                                         ParkRoutePlannerService routePlannerService,
-                                        MapReleaseService mapReleaseService) {
+                                        MapReleaseService mapReleaseService,
+                                        DispatchPauseControlService dispatchPauseControlService) {
         this.endpointResolver = endpointResolver;
         this.stationService = stationService;
         this.routePlannerService = routePlannerService;
         this.mapReleaseService = mapReleaseService;
+        this.dispatchPauseControlService = dispatchPauseControlService;
     }
 
     @Override
@@ -39,35 +43,43 @@ public class ParkOrderPrecheckServiceImpl implements ParkOrderPrecheckService {
             return PrecheckResult.rejected("PARK_REQUIRED", "缺少园区标识", null);
         }
         String mapVersion = mapReleaseService.versionString(command.parkId());
+        boolean paused = dispatchPauseControlService.isDispatchPaused(command.parkId());
+        String pauseReason = paused ? dispatchPauseControlService.pauseState(command.parkId()).reason() : null;
         try {
+            PrecheckResult result;
             // 两端都是登记站点时 resolver 返回 null（老路径），这里补一次同判据的有向可达检查。
             if (command.pickupStationId() != null && command.dropoffStationId() != null) {
-                return precheckRegisteredStations(command, mapVersion);
+                result = precheckRegisteredStations(command, mapVersion);
+            } else {
+                OrderEndpointResolver.Accepted accepted = endpointResolver.resolveForAcceptance(
+                        command.parkId(),
+                        command.pickupStationId(), command.pickupLng(), command.pickupLat(),
+                        command.dropoffStationId(), command.dropoffLng(), command.dropoffLat(),
+                        true);
+                if (accepted == null) {
+                    result = PrecheckResult.rejected("ORDER_ENDPOINT_MISSING",
+                            "请提供取货与送货的完整地址或已登记站点", mapVersion);
+                } else {
+                    result = new PrecheckResult(
+                            true,
+                            doorOf(accepted.pickup()),
+                            doorOf(accepted.dropoff()),
+                            nameOf(accepted.pickup()),
+                            nameOf(accepted.dropoff()),
+                            "以园区已发布时段为准（自动落点未现场核验）",
+                            mapVersion,
+                            null, null,
+                            snapOf(accepted.pickup()),
+                            snapOf(accepted.dropoff()),
+                            false, null);
+                }
             }
-            OrderEndpointResolver.Accepted accepted = endpointResolver.resolveForAcceptance(
-                    command.parkId(),
-                    command.pickupStationId(), command.pickupLng(), command.pickupLat(),
-                    command.dropoffStationId(), command.dropoffLng(), command.dropoffLat(),
-                    true);
-            if (accepted == null) {
-                return PrecheckResult.rejected("ORDER_ENDPOINT_MISSING",
-                        "请提供取货与送货的完整地址或已登记站点", mapVersion);
-            }
-            return new PrecheckResult(
-                    true,
-                    doorOf(accepted.pickup()),
-                    doorOf(accepted.dropoff()),
-                    nameOf(accepted.pickup()),
-                    nameOf(accepted.dropoff()),
-                    "以园区已发布时段为准（自动落点未现场核验）",
-                    mapVersion,
-                    null, null,
-                    snapOf(accepted.pickup()),
-                    snapOf(accepted.dropoff()));
+            return result.withPauseState(paused, pauseReason);
         } catch (BusinessException ex) {
             // 直接透传受理侧的原因码：预检和提交给出同一个码，用户看到的理由才不会前后不一。
             log.info("预检未通过：park={} reason={} message={}", command.parkId(), ex.getCode(), ex.getMessage());
-            return PrecheckResult.rejected(ex.getCode(), ex.getMessage(), mapVersion);
+            return PrecheckResult.rejected(ex.getCode(), ex.getMessage(), mapVersion)
+                    .withPauseState(paused, pauseReason);
         }
     }
 
@@ -116,7 +128,7 @@ public class ParkOrderPrecheckServiceImpl implements ParkOrderPrecheckService {
                 "STATION-" + command.dropoffStationId(),
                 pickup.getStationName(), dropoff.getStationName(),
                 pickup.getServiceHours(),
-                mapVersion, null, null, null, null);
+                mapVersion, null, null, null, null, false, null);
     }
 
     private static String doorOf(OrderEndpointResolver.Anchor anchor) {

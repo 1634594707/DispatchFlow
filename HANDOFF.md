@@ -2,34 +2,38 @@
 
 ## 当前总目标与验收标准
 
-按 `docs/DispatchFlow_高频用户体验与功能优化分析_2026-12-25.md` 完成高频下单、派车、追踪和异常处置优化，并通过前端类型检查、生产构建、lint 与后端干净测试。
+按 `docs/DispatchFlow_高频用户体验与功能优化分析_2026-12-25.md` 完成 P0/P1 优化，并通过前端类型检查、生产构建、lint 与后端干净测试。本轮接手后补齐了 P1 的 06 地址预检、07 个人订单筛选分页与跨园区追踪、10 报表钻取与导出范围一致。
 
 ## 已完成改动清单
 
-- 园区切换统一走 `setParkId`，园区范围变化清空旧页面数据，阻止旧请求迟到回写，并刷新工作台、订单、任务、车辆和异常数据。
-- 订单重量贯通移动端请求、幂等指纹、订单存储、订单快照、详情回显和派车载重校验，载重比较保留小数精度。
-- 人工派车、改派和异常改派复用后端车辆可行性校验，异常批量处置增加行锁、园区复核和逐条结果反馈。
-- 移动订单追踪补齐请求序号、断线状态、指数退避、最后更新时间、失败/取消/完成状态提示和园区参数传递。
-- 工作台增加人工介入队列、任务优先级排序、失败原因展示、地图/详情入口和批量结果反馈。
-- 订单、任务、异常详情及移动订单列表补充重量、失败原因、处理时间和处理说明等高频判断信息。
-- `front/src/components/mobile/OrderTrackingPanel.vue`、`front/src/views/mobile/ParkOrder.vue`、`front/src/views/workbench/OperationsCockpit.vue` 及对应 dispatch 查询接口完成追踪和工作台交互收尾。
+- 上一轮暂存的 274 个文件（01~05、08 及分层重构）已整理 `.gitignore` 后提交为 `9b96bc6`，并推送到 `origin/codex/open-map-road-delivery`。
+- 06 地址预检与拒单反馈：
+  - `front/src/utils/request.ts` 将 HTTP 4xx 的 `{code, message}` 统一转成 `ApiError`，修复 `ERR_BAD_REQUEST` 吞掉业务拒因；`front/src/views/mobile/ParkOrder.vue` 的 `errorCodeOf` 同步兼容。
+  - `AdminAuthInterceptor` 与 `AdminOrderPrecheckController` 放行 `X-Mobile-Api-Key` 调用只读预检；`ParkOrderPrecheckServiceImpl` / `PrecheckResult` 增加 `dispatchPaused`、`pauseReason`。
+  - `front/src/views/mobile/ParkOrder.vue`、`QuickOrderPanel.vue` 防抖预检、展示实际交接点/吸附距离/服务时段、暂停派单禁用按钮，提交携带 `precheckPickupDoor`/`precheckDropoffDoor`/`precheckMapVersion` 并在 `ORDER_ENDPOINT_CHANGED_RECONFIRM` 时重新预检。
+- 07 个人订单筛选分页与跨园区追踪：
+  - `OrderQueryService.ClientOrderQuery` + `pageClientOrders`/`countClientOrderStatusGroups` 实现服务端先按状态/编号/日期/园区筛选再分页；`ParkOrderHistoryResponse` 返回各状态档完整计数；`AdminDispatchController.listMyParkOrders` 暴露新参数。
+  - `front/src/views/mobile/MobileOrders.vue` 改为服务端计数与分页、补「已取消」筛选和编号/日期检索、保存筛选与滚动位置；跳转追踪时携带 `parkId`，`ParkOrder.vue` 首个追踪请求即使用该园区。
+- 10 报表钻取与导出：
+  - `front/src/views/analytics/Index.vue` 趋势下钻传递完整 `date` 与 `parkId`；订单/任务/异常列表读取 `date`/`status`/`parkId` 并展示可清除筛选标签。
+  - 三个查询 DTO 与 `AdminQueryFacadeServiceImpl` / `DispatchAdminQueryServiceImpl` 支持 `date` 过滤；`/admin/analytics/export/csv` 支持 `status`/`orderNo`/`date`，`date` 覆盖 `period` 时间窗。
+  - 列表导出拆为「导出当前页」（`buildCsv`/`downloadCsvText`）与「导出筛选结果」（后端跨分页 CSV）。
 
 ## 已运行验证与真实结果
 
-- `cd front && npm.cmd run typecheck` 通过。
-- `cd front && npm.cmd run build` 通过。Vite 仅输出既有的 `runtime-config.js` 非 module 提示。
-- `cd front && npm.cmd run lint` 通过，0 errors，22 个既有 warning。
-- `cd back && mvn -pl fsd-admin-api -am clean test` 通过。dispatch 583 个测试、admin-api 104 个测试全部通过，整体 BUILD SUCCESS。
-- `git diff --check` 通过，仅有仓库现存 CRLF 转换警告。
-- 真实车队和生产数据库环境未验证。工作区原有的大批分层重构改动已保留，未执行 reset、restore 或提交。
+- `npm --prefix front run typecheck` 通过。
+- `npm --prefix front run lint` 通过，0 errors，22 个既有 warning。
+- `npm --prefix front run build` 通过，仅输出既有的 `runtime-config.js` 非 module 提示。
+- `cd back && mvn -q -pl fsd-admin-api -am test` 通过（含新增的 `ParkOrderPrecheckServiceImplTest`、`ParkPilotServiceOrderHistoryTest`、`AnalyticsExportRowLimitTest` 用例）。
+- 真实车队、生产数据库与浏览器端到端流程未验证。
 
 ## 未完成事项与下一步第一条指令
 
-当前本轮目标已完成。若继续迭代，第一条指令是先读取本文件并运行 `git status --short --branch`，再从分析文档的地址预检、个人订单筛选分页和报表钻取导出事项继续。
+本轮 06/07/10 已完成。若继续迭代，第一条指令是读取本文件并运行 `git status --short --branch`，然后从分析文档的第 09 项（个人统计口径与位置分享）和第 11 项（批量改派逐任务分车与冲突检查）继续；P2 的 12/13 与待评估的 14/15 需先结合运营记录排期。
 
 ## 关键约束与已排雷结论
 
-- 不要覆盖工作区已有改动。当前改动已按原会话约定暂存，未提交。
+- 不要覆盖工作区已有改动；本轮新改动尚未提交，当前分支 `codex/open-map-road-delivery` 上一次提交为 `9b96bc6`。
 - 不要手工修改 `back/sql/baseline/schema.sql` 或冻结历史迁移。
-- 载重校验不能使用整数截断。
-- 园区切换请求必须按发起时的园区和版本校验，批量异常必须逐条复核当前园区和状态。
+- 载重校验不能使用整数截断；园区切换请求必须按发起时的园区和版本校验；批量异常必须逐条复核当前园区和状态。
+- 修改 `AdminOrderPrecheckController` 或 `AnalyticsAdminController` 签名时保留旧重载，避免破坏已有单测与旧调用方。
