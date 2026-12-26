@@ -36,6 +36,9 @@ public class VehicleTelemetryRequest {
     /** Optional GCJ-02 latitude from on-vehicle GPS; falls back to park x/y transform. */
     private BigDecimal latitude;
 
+    /** Optional device heading in degrees, where 0 is north and values increase clockwise. */
+    private Double heading;
+
     @NotNull(message = "reportTime is required")
     private LocalDateTime reportTime;
 

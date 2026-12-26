@@ -68,6 +68,22 @@ class ParkOrderIdempotencyServiceImplTest {
     }
 
     @Test
+    void replayComparesNumericWeightWithoutRounding() {
+        ParkOrderCreateRequest request = buildRequest();
+        request.setWeight(new java.math.BigDecimal("20.00"));
+        OrderIdempotencyEntity existing = completedRecord();
+        existing.setRequestHash(fingerprintOf(request));
+        when(idempotencyMapper.selectOne(any())).thenReturn(existing);
+
+        request.setWeight(new java.math.BigDecimal("20"));
+        assertEquals(5001L, idempotencyService.tryReserve(request, 3L).getOrderId());
+        request.setWeight(new java.math.BigDecimal("20.5"));
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> idempotencyService.tryReserve(request, 3L));
+        assertEquals("IDEMPOTENCY_KEY_MISMATCH", ex.getCode());
+    }
+
+    @Test
     void duplicateRequestWithDifferentBodyShouldBeRejected() {
         when(idempotencyMapper.selectOne(any())).thenReturn(completedRecord());
 

@@ -1,5 +1,6 @@
 package com.fsd.order.vo;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import lombok.Builder;
 import lombok.Data;
@@ -9,6 +10,8 @@ import lombok.Data;
 public class OrderAdminListItemResponse {
 
     private Long orderId;
+
+    private BigDecimal weight;
 
     private String orderNo;
 
@@ -21,6 +24,12 @@ public class OrderAdminListItemResponse {
     private Long dispatchTaskId;
 
     private Long parkId;
+
+    private Long pickupPointId;
+
+    private Long dropoffPointId;
+
+    private String pickupNodeCode;
 
     private LocalDateTime createdAt;
 

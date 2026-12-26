@@ -25,7 +25,6 @@
     "perf:all": "npm run build && npm run perf:lighthouse && npm run perf:nav"
   },
   "dependencies": {
-    "@amap/amap-jsapi-loader": "^1.0.1",
     "@ant-design/icons-vue": "^7.0.1",
     "@capacitor/android": "^8.4.1",
     "@capacitor/cli": "^8.4.1",

@@ -1,15 +1,15 @@
 package com.fsd.admin.service;
 
-import com.fsd.dispatch.entity.DispatchTaskEntity;
-import com.fsd.dispatch.mapper.DispatchTaskMapper;
+import com.fsd.dispatch.vo.DispatchTaskListItemResponse;
+import com.fsd.dispatch.service.DispatchPlanningService;
 import com.fsd.dispatch.service.ParkPilotService;
 import com.fsd.dispatch.service.ParkStationService;
 import com.fsd.dispatch.vo.ParkOrderSnapshotResponse;
 import com.fsd.dispatch.vo.ParkStationResponse;
 import com.fsd.order.service.OrderQueryService;
 import com.fsd.order.vo.OrderDetailResponse;
-import com.fsd.vehicle.entity.VehicleEntity;
-import com.fsd.vehicle.mapper.VehicleMapper;
+import com.fsd.vehicle.vo.VehicleAdminListItemResponse;
+import com.fsd.vehicle.service.VehicleAdminQueryService;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -17,19 +17,19 @@ public class OrderAdminDetailService {
 
     private final OrderQueryService orderQueryService;
     private final ParkStationService parkStationService;
-    private final DispatchTaskMapper dispatchTaskMapper;
-    private final VehicleMapper vehicleMapper;
+    private final DispatchPlanningService planningService;
+    private final VehicleAdminQueryService vehicleQueryService;
     private final ParkPilotService parkPilotService;
 
     public OrderAdminDetailService(OrderQueryService orderQueryService,
                                    ParkStationService parkStationService,
-                                   DispatchTaskMapper dispatchTaskMapper,
-                                   VehicleMapper vehicleMapper,
+                                   DispatchPlanningService planningService,
+                                   VehicleAdminQueryService vehicleQueryService,
                                    ParkPilotService parkPilotService) {
         this.orderQueryService = orderQueryService;
         this.parkStationService = parkStationService;
-        this.dispatchTaskMapper = dispatchTaskMapper;
-        this.vehicleMapper = vehicleMapper;
+        this.planningService = planningService;
+        this.vehicleQueryService = vehicleQueryService;
         this.parkPilotService = parkPilotService;
     }
 
@@ -66,15 +66,15 @@ public class OrderAdminDetailService {
         if (detail.getDispatchTaskId() == null) {
             return;
         }
-        DispatchTaskEntity task = dispatchTaskMapper.selectById(detail.getDispatchTaskId());
-        if (task == null || (task.getDeleted() != null && task.getDeleted() != 0)) {
+        DispatchTaskListItemResponse task = planningService.findTask(detail.getDispatchTaskId());
+        if (task == null) {
             return;
         }
         if (task.getVehicleId() == null) {
             return;
         }
         detail.setVehicleId(task.getVehicleId());
-        VehicleEntity vehicle = vehicleMapper.selectById(task.getVehicleId());
+        VehicleAdminListItemResponse vehicle = vehicleQueryService.findVehicle(task.getVehicleId());
         if (vehicle != null) {
             detail.setVehicleCode(vehicle.getVehicleCode());
         }

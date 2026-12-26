@@ -18,4 +18,6 @@ public class DispatchExceptionResolveRequest {
     private String remark;
 
     private Long vehicleId;
+
+    private Long parkId;
 }

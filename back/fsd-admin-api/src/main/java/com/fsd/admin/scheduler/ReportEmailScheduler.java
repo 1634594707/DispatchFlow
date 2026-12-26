@@ -1,9 +1,7 @@
 package com.fsd.admin.scheduler;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fsd.admin.service.AnalyticsAdminService;
-import com.fsd.dispatch.entity.ReportScheduleEntity;
-import com.fsd.dispatch.mapper.ReportScheduleMapper;
+import com.fsd.dispatch.service.ReportScheduleService;
 import jakarta.mail.MessagingException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -24,7 +22,7 @@ public class ReportEmailScheduler {
 
     private static final Logger log = LoggerFactory.getLogger(ReportEmailScheduler.class);
 
-    private final ReportScheduleMapper reportScheduleMapper;
+    private final ReportScheduleService reportScheduleService;
     private final AnalyticsAdminService analyticsAdminService;
     private final JavaMailSender mailSender;
 
@@ -34,10 +32,10 @@ public class ReportEmailScheduler {
     @Value("${fsd.report.mail.enabled:false}")
     private boolean mailEnabled;
 
-    public ReportEmailScheduler(ReportScheduleMapper reportScheduleMapper,
+    public ReportEmailScheduler(ReportScheduleService reportScheduleService,
                                 AnalyticsAdminService analyticsAdminService,
                                 JavaMailSender mailSender) {
-        this.reportScheduleMapper = reportScheduleMapper;
+        this.reportScheduleService = reportScheduleService;
         this.analyticsAdminService = analyticsAdminService;
         this.mailSender = mailSender;
     }
@@ -48,33 +46,30 @@ public class ReportEmailScheduler {
         if (!mailEnabled) {
             return;
         }
-        List<ReportScheduleEntity> schedules = reportScheduleMapper.selectList(
-                new LambdaQueryWrapper<ReportScheduleEntity>()
-                        .eq(ReportScheduleEntity::getEnabled, 1));
+        List<ReportScheduleService.ScheduleView> schedules = reportScheduleService.listEnabled();
         LocalDateTime now = LocalDateTime.now();
-        for (ReportScheduleEntity schedule : schedules) {
+        for (ReportScheduleService.ScheduleView schedule : schedules) {
             if (!shouldFire(schedule, now)) {
                 continue;
             }
             try {
                 sendReport(schedule);
-                schedule.setLastSentAt(now);
-                reportScheduleMapper.updateById(schedule);
+                reportScheduleService.markSent(schedule.id(), now);
             } catch (RuntimeException | MessagingException ex) {
-                log.warn("Failed to send scheduled report id={}: {}", schedule.getId(), ex.getMessage());
+                log.warn("Failed to send scheduled report id={}: {}", schedule.id(), ex.getMessage());
             }
         }
     }
 
-    private boolean shouldFire(ReportScheduleEntity schedule, LocalDateTime now) {
-        if (schedule.getCronExpression() == null || schedule.getCronExpression().isBlank()) {
+    private boolean shouldFire(ReportScheduleService.ScheduleView schedule, LocalDateTime now) {
+        if (schedule.cronExpression() == null || schedule.cronExpression().isBlank()) {
             return false;
         }
         try {
-            CronExpression cron = CronExpression.parse(schedule.getCronExpression());
-            LocalDateTime last = schedule.getLastSentAt() == null
+            CronExpression cron = CronExpression.parse(schedule.cronExpression());
+            LocalDateTime last = schedule.lastSentAt() == null
                     ? now.minusMinutes(2)
-                    : schedule.getLastSentAt();
+                    : schedule.lastSentAt();
             LocalDateTime next = cron.next(last);
             return next != null && !next.isAfter(now);
         } catch (IllegalArgumentException ex) {
@@ -82,9 +77,9 @@ public class ReportEmailScheduler {
         }
     }
 
-    private void sendReport(ReportScheduleEntity schedule) throws MessagingException {
-        byte[] pdf = analyticsAdminService.exportPdf(LocalDate.now(), schedule.getParkId());
-        List<String> recipients = Arrays.stream(schedule.getRecipients().split(","))
+    private void sendReport(ReportScheduleService.ScheduleView schedule) throws MessagingException {
+        byte[] pdf = analyticsAdminService.exportPdf(LocalDate.now(), schedule.parkId());
+        List<String> recipients = Arrays.stream(schedule.recipients().split(","))
                 .map(String::trim)
                 .filter(s -> !s.isBlank())
                 .toList();

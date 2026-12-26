@@ -40,7 +40,17 @@ export type ResolveExceptionAction =
   | 'CLOSE'
   | 'VEHICLE_OFFLINE'
 
+export interface ExceptionBatchResult {
+  successCount: number
+  items: {
+    exceptionId: number
+    status: 'CLOSED' | 'ALREADY_RESOLVED' | 'NOT_FOUND' | 'PARK_SCOPE_DENIED' | 'FAILED'
+    message: string
+  }[]
+}
+
 export interface ResolveExceptionRequest {
+  parkId?: number
   resolverId: string
   resolverName: string
   action: ResolveExceptionAction

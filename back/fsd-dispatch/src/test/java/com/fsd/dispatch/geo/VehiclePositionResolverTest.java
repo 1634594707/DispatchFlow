@@ -11,7 +11,7 @@ import static org.mockito.Mockito.when;
 import com.fsd.common.enums.VehicleLinkMode;
 import com.fsd.dispatch.geo.ParkGeoTransformService.GeoPoint;
 import com.fsd.dispatch.geo.ParkGeoTransformService.ParkPoint;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import java.math.BigDecimal;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -21,8 +21,8 @@ import org.junit.jupiter.api.Test;
  */
 class VehiclePositionResolverTest {
 
-    private static VehicleEntity vehicle(String linkMode, BigDecimal lng, BigDecimal lat) {
-        VehicleEntity v = new VehicleEntity();
+    private static FleetVehicle vehicle(String linkMode, BigDecimal lng, BigDecimal lat) {
+        FleetVehicle v = new FleetVehicle();
         v.setLinkMode(linkMode);
         v.setCurrentLongitude(lng);
         v.setCurrentLatitude(lat);
@@ -35,7 +35,7 @@ class VehiclePositionResolverTest {
         when(t.toGcj02(any(), any()))
                 .thenReturn(Optional.of(new GeoPoint(new BigDecimal("121.08"), new BigDecimal("31.96"))));
         VehiclePositionResolver r = new VehiclePositionResolver(t);
-        VehicleEntity sim = vehicle(VehicleLinkMode.SIM.name(), new BigDecimal("668.437"), new BigDecimal("624.45"));
+        FleetVehicle sim = vehicle(VehicleLinkMode.SIM.name(), new BigDecimal("668.437"), new BigDecimal("624.45"));
 
         ParkPoint park = r.toPark(sim).orElseThrow();
         assertEquals(0, new BigDecimal("668.437").compareTo(park.x()), "SIM 行：toPark 直取列值");
@@ -53,7 +53,7 @@ class VehiclePositionResolverTest {
         when(t.fromGcj02(any(), any()))
                 .thenReturn(Optional.of(new ParkPoint(new BigDecimal("668.4"), new BigDecimal("624.4"))));
         VehiclePositionResolver r = new VehiclePositionResolver(t);
-        VehicleEntity real = vehicle(VehicleLinkMode.REAL.name(),
+        FleetVehicle real = vehicle(VehicleLinkMode.REAL.name(),
                 new BigDecimal("121.080081"), new BigDecimal("31.960592"));
 
         GeoPoint geo = r.toGeo(real).orElseThrow();
@@ -73,8 +73,8 @@ class VehiclePositionResolverTest {
         when(t.fromGcj02(any(), any()))
                 .thenReturn(Optional.of(new ParkPoint(new BigDecimal("10"), new BigDecimal("20"))));
         VehiclePositionResolver r = new VehiclePositionResolver(t);
-        VehicleEntity sim = vehicle(VehicleLinkMode.SIM.name(), new BigDecimal("668"), new BigDecimal("624"));
-        VehicleEntity real = vehicle(VehicleLinkMode.VDA5050.name(), new BigDecimal("121.08"), new BigDecimal("31.96"));
+        FleetVehicle sim = vehicle(VehicleLinkMode.SIM.name(), new BigDecimal("668"), new BigDecimal("624"));
+        FleetVehicle real = vehicle(VehicleLinkMode.VDA5050.name(), new BigDecimal("121.08"), new BigDecimal("31.96"));
 
         assertEquals(0, new BigDecimal("668").compareTo(r.toPark(sim).orElseThrow().x()));
         assertEquals(0, new BigDecimal("10").compareTo(r.toPark(real).orElseThrow().x()));
@@ -86,7 +86,7 @@ class VehiclePositionResolverTest {
     void missingCoordinatesYieldEmptyRegardlessOfLinkMode() {
         ParkGeoTransformService t = mock(ParkGeoTransformService.class);
         VehiclePositionResolver r = new VehiclePositionResolver(t);
-        VehicleEntity none = vehicle(VehicleLinkMode.REAL.name(), null, null);
+        FleetVehicle none = vehicle(VehicleLinkMode.REAL.name(), null, null);
         assertTrue(r.toPark(none).isEmpty() && r.toGeo(none).isEmpty());
         verify(t, never()).toGcj02(any(), any());
         verify(t, never()).fromGcj02(any(), any());

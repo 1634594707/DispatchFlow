@@ -94,10 +94,45 @@ export function getAnalyticsPdfUrl(date?: string, parkId?: number | null) {
   return `/admin/analytics/export/pdf${qs ? `?${qs}` : ''}`
 }
 
-export function getAnalyticsExportUrl(dataset: string, period = 'week', parkId?: number | null) {
+export interface AnalyticsExportFilters {
+  status?: string
+  orderNo?: string
+  date?: string
+}
+
+export function getAnalyticsExportUrl(
+  dataset: string,
+  period = 'week',
+  parkId?: number | null,
+  filters?: AnalyticsExportFilters,
+) {
   const params = new URLSearchParams({ dataset, period })
   if (parkId != null && Number.isFinite(parkId) && parkId > 0) params.set('parkId', String(parkId))
+  if (filters?.status) params.set('status', filters.status)
+  if (filters?.orderNo) params.set('orderNo', filters.orderNo)
+  if (filters?.date) params.set('date', filters.date)
   return `/admin/analytics/export/csv?${params.toString()}`
+}
+
+/** 导出当前页：直接把页面已加载的行写成 CSV，不与后端筛选结果混淆。 */
+export function buildCsv(headers: string[], rows: Array<Array<unknown>>): string {
+  const escape = (value: unknown) => {
+    const text = value == null ? '' : String(value)
+    return `"${text.replace(/"/g, '""')}"`
+  }
+  return [headers.map(escape).join(','), ...rows.map((row) => row.map(escape).join(','))].join('\n')
+}
+
+export function downloadCsvText(csv: string, filename: string) {
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
+  const blobUrl = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = blobUrl
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(blobUrl)
 }
 
 export async function downloadAnalyticsFile(url: string, filename?: string) {

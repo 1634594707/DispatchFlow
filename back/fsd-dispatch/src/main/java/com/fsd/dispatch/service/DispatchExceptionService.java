@@ -2,6 +2,7 @@ package com.fsd.dispatch.service;
 
 import com.fsd.dispatch.dto.DispatchExceptionResolveRequest;
 import com.fsd.dispatch.entity.DispatchExceptionRecordEntity;
+import java.time.LocalDateTime;
 
 public interface DispatchExceptionService {
 
@@ -31,4 +32,7 @@ public interface DispatchExceptionService {
     long countOpenExceptions(Long parkId);
 
     java.util.List<DispatchExceptionRecordEntity> listOpenExceptionsByTaskId(Long taskId);
+
+    /** 标记超时未处理的 OPEN 异常并发布升级事件，返回升级条数。 */
+    int escalateStaleOpenExceptions(LocalDateTime threshold, int adminCount);
 }

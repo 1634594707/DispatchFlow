@@ -5,15 +5,13 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fsd.common.enums.ExceptionSeverity;
 import com.fsd.common.exception.BusinessException;
 import com.fsd.dispatch.dto.DispatchExceptionResolveRequest;
-import com.fsd.dispatch.dto.DispatchTaskManualAssignRequest;
 import com.fsd.dispatch.entity.DispatchExceptionRecordEntity;
 import com.fsd.dispatch.event.DispatchEventPublisher;
 import com.fsd.dispatch.event.DispatchEventType;
 import com.fsd.dispatch.mapper.DispatchExceptionRecordMapper;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.order.mapper.OrderMapper;
-import com.fsd.vehicle.entity.VehicleEntity;
-import com.fsd.vehicle.mapper.VehicleMapper;
+import com.fsd.order.service.OrderQueryService;
+import com.fsd.vehicle.dto.FleetVehicle;
+import com.fsd.vehicle.service.FleetVehicleQueryService;
 import com.fsd.dispatch.service.DispatchExceptionService;
 import com.fsd.dispatch.service.DispatchTaskOperateLogService;
 import java.time.LocalDateTime;
@@ -41,8 +39,8 @@ public class DispatchExceptionServiceImpl implements DispatchExceptionService {
     private final DispatchExceptionRecordMapper exceptionRecordMapper;
     private final DispatchEventPublisher eventPublisher;
     private final DispatchTaskOperateLogService operateLogService;
-    private final OrderMapper orderMapper;
-    private final VehicleMapper vehicleMapper;
+    private final OrderQueryService orderQueryService;
+    private final FleetVehicleQueryService fleetQueryService;
 
     public DispatchExceptionServiceImpl(DispatchExceptionRecordMapper exceptionRecordMapper,
                                         DispatchEventPublisher eventPublisher,
@@ -55,13 +53,13 @@ public class DispatchExceptionServiceImpl implements DispatchExceptionService {
     public DispatchExceptionServiceImpl(DispatchExceptionRecordMapper exceptionRecordMapper,
                                         DispatchEventPublisher eventPublisher,
                                         DispatchTaskOperateLogService operateLogService,
-                                        OrderMapper orderMapper,
-                                        VehicleMapper vehicleMapper) {
+                                        OrderQueryService orderQueryService,
+                                        FleetVehicleQueryService fleetQueryService) {
         this.exceptionRecordMapper = exceptionRecordMapper;
         this.eventPublisher = eventPublisher;
         this.operateLogService = operateLogService;
-        this.orderMapper = orderMapper;
-        this.vehicleMapper = vehicleMapper;
+        this.orderQueryService = orderQueryService;
+        this.fleetQueryService = fleetQueryService;
     }
 
     @Override
@@ -159,11 +157,14 @@ public class DispatchExceptionServiceImpl implements DispatchExceptionService {
     @Transactional
     public void resolveException(Long exceptionId, DispatchExceptionResolveRequest request) {
         validateAction(request.getAction());
-        DispatchExceptionRecordEntity entity = exceptionRecordMapper.selectById(exceptionId);
+        DispatchExceptionRecordEntity entity = exceptionRecordMapper.lockById(exceptionId);
         if (entity == null) {
             throw new BusinessException("DISPATCH_EXCEPTION_NOT_FOUND", "Dispatch exception not found");
         }
-        if ("RESOLVED".equals(entity.getExceptionStatus())) {
+        if (request.getParkId() != null && !request.getParkId().equals(resolveParkId(entity))) {
+            throw new BusinessException("PARK_SCOPE_DENIED", "记录不属于当前园区");
+        }
+        if (!"OPEN".equals(entity.getExceptionStatus())) {
             throw new BusinessException("DISPATCH_EXCEPTION_ALREADY_RESOLVED", "Dispatch exception already resolved");
         }
         markResolved(entity, request.getResolverId(), request.getAction(), request.getRemark());
@@ -176,18 +177,21 @@ public class DispatchExceptionServiceImpl implements DispatchExceptionService {
         if (exceptionIds == null || exceptionIds.isEmpty()) {
             return;
         }
-        java.util.List<DispatchExceptionRecordEntity> entities = exceptionRecordMapper.selectList(
-                new LambdaQueryWrapper<DispatchExceptionRecordEntity>()
-                        .in(DispatchExceptionRecordEntity::getId, exceptionIds)
-                        .eq(DispatchExceptionRecordEntity::getExceptionStatus, "OPEN"));
-        for (DispatchExceptionRecordEntity entity : entities) {
-            markResolved(entity, request.getResolverId(), request.getAction(), request.getRemark());
+        for (Long id : exceptionIds.stream().distinct().toList()) {
+            resolveException(id, request);
         }
+    }
+
+    private Long resolveParkId(DispatchExceptionRecordEntity entity) {
+        if (entity.getOrderId() != null) return orderQueryService.findParkId(entity.getOrderId());
+        if (entity.getVehicleId() == null) return null;
+        FleetVehicle vehicle = fleetQueryService.findMonitored(entity.getVehicleId());
+        return vehicle == null ? null : vehicle.getParkId();
     }
 
     @Override
     public DispatchExceptionRecordEntity getException(Long exceptionId) {
-        DispatchExceptionRecordEntity entity = exceptionRecordMapper.selectById(exceptionId);
+        DispatchExceptionRecordEntity entity = exceptionRecordMapper.lockById(exceptionId);
         if (entity == null) {
             throw new BusinessException("DISPATCH_EXCEPTION_NOT_FOUND", "Dispatch exception not found");
         }
@@ -213,32 +217,12 @@ public class DispatchExceptionServiceImpl implements DispatchExceptionService {
 
     @Override
     public List<DispatchExceptionRecordEntity> listOpenExceptions(Long parkId, int limit) {
-        LambdaQueryWrapper<DispatchExceptionRecordEntity> wrapper = openExceptionWrapper(parkId)
-                .orderByDesc(DispatchExceptionRecordEntity::getOccurTime);
-        if (limit > 0) {
-            wrapper.last("LIMIT " + limit);
-        }
-        return exceptionRecordMapper.selectList(wrapper);
+        return exceptionRecordMapper.selectOpen(parkId, limit);
     }
 
     @Override
     public long countOpenExceptions(Long parkId) {
-        Long count = exceptionRecordMapper.selectCount(openExceptionWrapper(parkId));
-        return count == null ? 0L : count;
-    }
-
-    /**
-     * 开放异常的园区判据收在 SQL 里：之前是取出全部 OPEN 再逐条 selectById 订单判断，
-     * 异常一多就是 N+1，而且 SSE 每 3 s 会走一遍（P1-02）。
-     */
-    private LambdaQueryWrapper<DispatchExceptionRecordEntity> openExceptionWrapper(Long parkId) {
-        LambdaQueryWrapper<DispatchExceptionRecordEntity> wrapper = new LambdaQueryWrapper<DispatchExceptionRecordEntity>()
-                .eq(DispatchExceptionRecordEntity::getExceptionStatus, "OPEN");
-        if (parkId != null) {
-            wrapper.apply("(order_id IN (SELECT id FROM t_order WHERE deleted = 0 AND park_id = {0})"
-                    + " OR vehicle_id IN (SELECT id FROM t_vehicle WHERE deleted = 0 AND park_id = {0}))", parkId);
-        }
-        return wrapper;
+        return exceptionRecordMapper.countOpen(parkId);
     }
 
     @Override
@@ -247,6 +231,28 @@ public class DispatchExceptionServiceImpl implements DispatchExceptionService {
                 .eq(DispatchExceptionRecordEntity::getTaskId, taskId)
                 .eq(DispatchExceptionRecordEntity::getExceptionStatus, "OPEN")
                 .orderByDesc(DispatchExceptionRecordEntity::getOccurTime));
+    }
+
+    @Override
+    @Transactional
+    public int escalateStaleOpenExceptions(LocalDateTime threshold, int adminCount) {
+        List<DispatchExceptionRecordEntity> stale = exceptionRecordMapper.selectList(
+                new LambdaQueryWrapper<DispatchExceptionRecordEntity>()
+                        .eq(DispatchExceptionRecordEntity::getExceptionStatus, "OPEN")
+                        .isNull(DispatchExceptionRecordEntity::getEscalatedAt)
+                        .lt(DispatchExceptionRecordEntity::getOccurTime, threshold));
+        LocalDateTime escalatedAt = LocalDateTime.now();
+        for (DispatchExceptionRecordEntity record : stale) {
+            record.setEscalatedAt(escalatedAt);
+            exceptionRecordMapper.updateById(record);
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("exceptionId", record.getId());
+            payload.put("exceptionType", record.getExceptionType());
+            payload.put("message", record.getExceptionMsg());
+            payload.put("adminCount", adminCount);
+            eventPublisher.publish(DispatchEventType.EXCEPTION_ESCALATED, String.valueOf(record.getId()), payload);
+        }
+        return stale.size();
     }
 
     private void markResolved(DispatchExceptionRecordEntity entity, String resolverId, String action, String remark) {
@@ -289,13 +295,10 @@ public class DispatchExceptionServiceImpl implements DispatchExceptionService {
         payload.put("exceptionId", entity.getId());
         payload.put("taskId", entity.getTaskId());
         payload.put("orderId", entity.getOrderId());
-        Long parkId = null;
-        if (entity.getOrderId() != null) {
-            OrderEntity order = orderMapper == null ? null : orderMapper.selectById(entity.getOrderId());
-            parkId = order == null ? null : order.getParkId();
-        }
-        if (parkId == null && entity.getVehicleId() != null) {
-            VehicleEntity vehicle = vehicleMapper == null ? null : vehicleMapper.selectById(entity.getVehicleId());
+        Long parkId = orderQueryService == null || entity.getOrderId() == null
+                ? null : orderQueryService.findHistoricalParkId(entity.getOrderId());
+        if (parkId == null && entity.getVehicleId() != null && fleetQueryService != null) {
+            FleetVehicle vehicle = fleetQueryService.findIncludingDeleted(entity.getVehicleId());
             parkId = vehicle == null ? null : vehicle.getParkId();
         }
         payload.put("parkId", parkId);

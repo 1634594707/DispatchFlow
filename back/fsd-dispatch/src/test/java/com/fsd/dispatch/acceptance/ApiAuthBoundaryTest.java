@@ -15,7 +15,7 @@ import com.fsd.dispatch.infra.VehicleTelemetryIdempotencyService;
 import com.fsd.dispatch.mapper.ExternalApiKeyMapper;
 import com.fsd.dispatch.service.impl.MobileOrderAuthServiceImpl;
 import com.fsd.dispatch.service.impl.VehicleGatewayServiceImpl;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -76,7 +76,7 @@ class ApiAuthBoundaryTest {
     void gatewayShouldRejectSimVehicleTelemetry() {
         com.fsd.vehicle.service.VehicleService vehicleService =
                 mock(com.fsd.vehicle.service.VehicleService.class);
-        VehicleEntity simVehicle = simVehicle();
+        FleetVehicle simVehicle = simVehicle();
         VehicleTelemetryIdempotencyService idempotencyService =
                 mock(VehicleTelemetryIdempotencyService.class);
         when(idempotencyService.markIfFirstTelemetry(any())).thenReturn(true);
@@ -102,8 +102,8 @@ class ApiAuthBoundaryTest {
         return entity;
     }
 
-    private VehicleEntity simVehicle() {
-        VehicleEntity vehicle = new VehicleEntity();
+    private FleetVehicle simVehicle() {
+        FleetVehicle vehicle = new FleetVehicle();
         vehicle.setId(2L);
         vehicle.setVehicleCode("SIM-001");
         vehicle.setLinkMode(VehicleLinkMode.SIM.name());

@@ -1,7 +1,9 @@
 package com.fsd.dispatch.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Pattern;
 import java.math.BigDecimal;
 import lombok.Data;
@@ -62,6 +64,10 @@ public class ParkOrderCreateRequest {
     private Long routeId;
 
     private String priority;
+
+    @Positive(message = "货物重量必须大于 0 kg")
+    @Digits(integer = 8, fraction = 2, message = "货物重量最多 8 位整数、2 位小数")
+    private BigDecimal weight;
 
     private String remark;
 }

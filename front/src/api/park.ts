@@ -1,11 +1,11 @@
 import request from '@/utils/request'
 import { readRuntimeConfigValue } from '@/config/runtime'
-import type { ApiResponse, PageResponse } from '@/types/api'
+import type { ApiResponse } from '@/types/api'
 import type {
   ParkLayout,
   ParkOrderCreateRequest,
   ParkOrderCreateResponse,
-  ParkOrderSnapshot,
+  ParkOrderPrecheckResult,
   ParkOrderSnapshotList,
   ParkStation,
   ParkSummary,
@@ -52,13 +52,19 @@ export function getParkStations(parkId?: number) {
 export function getMyParkOrders(options: {
   clientId: string
   parkId?: number
+  statusGroup?: string
+  keyword?: string
+  date?: string
   pageNo?: number
   pageSize?: number
 }) {
-  return request.get<any, ApiResponse<PageResponse<ParkOrderSnapshot>>>('/admin/park/orders/mine', {
+  return request.get<any, ApiResponse<import('@/types/park').ParkOrderHistoryPage>>('/admin/park/orders/mine', {
     params: {
       clientId: options.clientId,
       ...(options.parkId != null ? { parkId: options.parkId } : {}),
+      ...(options.statusGroup ? { statusGroup: options.statusGroup } : {}),
+      ...(options.keyword ? { keyword: options.keyword } : {}),
+      ...(options.date ? { date: options.date } : {}),
       pageNo: options.pageNo ?? 1,
       pageSize: options.pageSize ?? 10,
     },
@@ -132,9 +138,7 @@ export interface RouteProviderHealthEntry {
 }
 
 export interface RoadRouteHealth {
-  amapDriving: boolean
   localGraph: boolean
-  amapSuccessCount: number
   fallbackCount: number
   localGraphSegments: number
   detail?: string
@@ -176,6 +180,25 @@ export function validateRoadRoute(data: {
   polyline?: Array<{ longitude: number; latitude: number }>
 }) {
   return request.post<any, ApiResponse<RoadRouteValidateResult>>('/admin/park/road-route/validate', data)
+}
+
+export interface ParkOrderPrecheckCommand {
+  parkId?: number
+  pickupStationId?: number
+  pickupLng?: number
+  pickupLat?: number
+  dropoffStationId?: number
+  dropoffLng?: number
+  dropoffLat?: number
+}
+
+/** 下单前只读预检：与正式下单共用后端判据，不落自动站点；拒因以 accepted=false 返回。 */
+export function precheckParkOrder(data: ParkOrderPrecheckCommand, mobileApiKey?: string) {
+  const key = mobileApiKey?.trim() || resolveMobileApiKey()
+  return request.post<any, ApiResponse<ParkOrderPrecheckResult>>('/admin/park/order-precheck', data, {
+    headers: key ? { 'X-Mobile-Api-Key': key } : undefined,
+    skipErrorToast: true,
+  })
 }
 
 export function createParkOrder(data: ParkOrderCreateRequest, mobileApiKey?: string) {

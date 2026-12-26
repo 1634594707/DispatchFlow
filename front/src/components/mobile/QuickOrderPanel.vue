@@ -98,10 +98,24 @@
         <em>系统不会自动换成最近的服务点，请改一个范围内的位置或换用服务点下单。</em>
       </div>
 
+      <div v-if="pauseReason" class="pause-note" role="alert" data-testid="order-pause-note">
+        <strong>当前园区已暂停派单</strong>
+        <span>{{ pauseReason }}</span>
+      </div>
+
       <div class="route-preview">
         <span class="preview-station">{{ pickupPreview }}</span>
         <span class="arrow">→</span>
         <span class="preview-station">{{ dropoffPreview }}</span>
+      </div>
+
+      <div v-if="precheck?.accepted" class="precheck-note" data-testid="order-precheck">
+        <strong>交接点已核验</strong>
+        <span>{{ precheck.pickupName }} → {{ precheck.dropoffName }}</span>
+        <span v-if="precheck.pickupSnapMeters != null || precheck.dropoffSnapMeters != null">
+          吸附距离：取 {{ formatSnap(precheck.pickupSnapMeters) }} / 送 {{ formatSnap(precheck.dropoffSnapMeters) }}
+        </span>
+        <span v-if="precheck.serviceHours">服务时段：{{ precheck.serviceHours }}</span>
       </div>
 
       <div class="spec-block">
@@ -136,7 +150,8 @@
           v-show="customWeightActive"
           class="weight-input"
           :value="weight ?? undefined"
-          :min="0"
+          :min="0.01"
+          :max="99999999.99"
           :step="0.5"
           :precision="2"
           placeholder="输入重量 kg，如 1.5"
@@ -169,10 +184,10 @@
       <button
         type="button"
         class="submit-btn"
-        :disabled="submitting"
+        :disabled="submitting || !!pauseReason"
         @click="$emit('submitCustom')"
       >
-        {{ submitting ? '正在叫车…' : '确认下单' }}
+        {{ submitting ? '正在叫车…' : pauseReason ? '暂停派单' : '确认下单' }}
       </button>
     </footer>
   </section>
@@ -192,7 +207,7 @@ import { formatDeliveryEta, formatDistance, haversineMeters } from '@/maps/geoDi
 import type { OrderRejection } from '@/constants/orderEndpoints'
 import { buildGroupedMobileStationOptions, filterMobileOrderStations } from '@/maps/stationLayers'
 import type { ServiceAreaShape } from '@/maps/parkGeoMapLayers'
-import type { ParkOrderEndpoint, ParkStation } from '@/types/park'
+import type { ParkOrderEndpoint, ParkOrderPrecheckResult, ParkStation } from '@/types/park'
 
 const props = defineProps<{
   stations: ParkStation[]
@@ -203,6 +218,9 @@ const props = defineProps<{
   pickupEndpoint: ParkOrderEndpoint | null
   dropoffEndpoint: ParkOrderEndpoint | null
   rejection?: OrderRejection | null
+  precheck?: ParkOrderPrecheckResult | null
+  precheckLoading?: boolean
+  pauseReason?: string | null
   priority: string
   orderPriority: 'HIGH' | 'NORMAL' | 'LOW'
   weight?: number | null
@@ -241,6 +259,10 @@ function swapEndpoints() {
 
 function onRemarkChange(value: string) {
   emit('update:remark', value)
+}
+
+function formatSnap(meters?: number | null): string {
+  return meters == null ? '—' : `${Math.round(meters)} m`
 }
 
 function onWeightChange(value: unknown) {
@@ -732,6 +754,40 @@ const etaPreview = computed(() => {
     color: var(--fsd-text-tertiary);
     font-size: 11px;
     font-style: normal;
+  }
+}
+
+/* ── 预检确认 / 暂停派单 ── */
+.precheck-note,
+.pause-note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--fsd-success) 40%, transparent);
+  border-left-width: 3px;
+  background: color-mix(in srgb, var(--fsd-success) 8%, transparent);
+
+  strong {
+    color: var(--fsd-success);
+    font-size: var(--fsd-text-sm);
+    font-weight: var(--fsd-font-semibold);
+  }
+
+  span {
+    color: var(--fsd-text-secondary);
+    font-size: 11px;
+  }
+}
+
+.pause-note {
+  border-color: color-mix(in srgb, var(--fsd-warning) 40%, transparent);
+  background: color-mix(in srgb, var(--fsd-warning) 8%, transparent);
+
+  strong {
+    color: var(--fsd-warning);
   }
 }
 

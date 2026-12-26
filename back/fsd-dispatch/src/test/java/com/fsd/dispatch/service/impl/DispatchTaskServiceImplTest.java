@@ -27,9 +27,10 @@ import com.fsd.dispatch.service.ParkingFacilityService;
 import com.fsd.dispatch.service.VehicleCommandService;
 import com.fsd.dispatch.vo.DispatchTaskAssignResponse;
 import com.fsd.dispatch.vo.DispatchTaskCreateResponse;
-import com.fsd.order.entity.OrderEntity;
+import com.fsd.order.dto.OrderSnapshot;
+import com.fsd.order.service.OrderQueryService;
 import com.fsd.order.service.OrderStateService;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.service.VehicleService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,8 @@ class DispatchTaskServiceImplTest {
     private DispatchTaskOperateLogService operateLogService;
     @Mock
     private DispatchExceptionService dispatchExceptionService;
+    @Mock
+    private OrderQueryService orderQueryService;
     @Mock
     private OrderStateService orderStateService;
     @Mock
@@ -74,6 +77,7 @@ class DispatchTaskServiceImplTest {
                 dispatchTaskStateService,
                 operateLogService,
                 dispatchExceptionService,
+                orderQueryService,
                 orderStateService,
                 vehicleService,
                 dispatchVehicleAssignService,
@@ -91,10 +95,10 @@ class DispatchTaskServiceImplTest {
         request.setDispatchType("AUTO");
         request.setRemark("new task");
 
-        OrderEntity orderEntity = new OrderEntity();
-        orderEntity.setId(1001L);
-        orderEntity.setStatus("WAITING_DISPATCH");
-        when(orderStateService.getOrder(1001L)).thenReturn(orderEntity);
+        OrderSnapshot orderSnapshot = new OrderSnapshot();
+        orderSnapshot.setId(1001L);
+        orderSnapshot.setStatus("WAITING_DISPATCH");
+        when(orderQueryService.getOrder(1001L)).thenReturn(orderSnapshot);
         doNothing().when(dispatchTaskStateService).assertCanCreateTask(1001L);
         when(dispatchTaskMapper.insert(any(DispatchTaskEntity.class))).thenAnswer(invocation -> {
             DispatchTaskEntity entity = invocation.getArgument(0);
@@ -123,19 +127,19 @@ class DispatchTaskServiceImplTest {
         taskEntity.setOrderId(1002L);
         taskEntity.setStatus(DispatchTaskStatus.PENDING.name());
 
-        OrderEntity orderEntity = new OrderEntity();
-        orderEntity.setId(1002L);
+        OrderSnapshot orderSnapshot = new OrderSnapshot();
+        orderSnapshot.setId(1002L);
 
-        VehicleEntity vehicleEntity = new VehicleEntity();
-        vehicleEntity.setId(9002L);
-        vehicleEntity.setVehicleCode("PARK-02");
-        vehicleEntity.setBatteryLevel(75);
+        FleetVehicle fleetVehicle = new FleetVehicle();
+        fleetVehicle.setId(9002L);
+        fleetVehicle.setVehicleCode("PARK-02");
+        fleetVehicle.setBatteryLevel(75);
 
         when(dispatchTaskStateService.getTask(3002L)).thenReturn(taskEntity);
         doNothing().when(dispatchTaskStateService).assertCanAutoAssign(taskEntity);
-        when(orderStateService.getOrder(1002L)).thenReturn(orderEntity);
-        when(dispatchVehicleAssignService.selectBestVehicle(orderEntity))
-                .thenReturn(DispatchAssignResult.success(vehicleEntity, "scored", 120.0, 100.0, 3.0, 75.0));
+        when(orderQueryService.getOrder(1002L)).thenReturn(orderSnapshot);
+        when(dispatchVehicleAssignService.selectBestVehicleForTask(orderSnapshot, taskEntity.getId()))
+                .thenReturn(DispatchAssignResult.success(fleetVehicle, "scored", 120.0, 100.0, 3.0, 75.0));
         when(dispatchLockService.acquireTaskLock(3002L)).thenReturn("lock-2");
         when(vehicleService.tryOccupyVehicle(9002L, 3002L, 1002L)).thenReturn(false);
 
@@ -155,20 +159,20 @@ class DispatchTaskServiceImplTest {
         taskEntity.setOrderId(1001L);
         taskEntity.setStatus(DispatchTaskStatus.PENDING.name());
 
-        OrderEntity orderEntity = new OrderEntity();
-        orderEntity.setId(1001L);
-        orderEntity.setPickupPointId(501L);
+        OrderSnapshot orderSnapshot = new OrderSnapshot();
+        orderSnapshot.setId(1001L);
+        orderSnapshot.setPickupPointId(501L);
 
-        VehicleEntity vehicleEntity = new VehicleEntity();
-        vehicleEntity.setId(9001L);
-        vehicleEntity.setVehicleCode("PARK-01");
-        vehicleEntity.setBatteryLevel(80);
+        FleetVehicle fleetVehicle = new FleetVehicle();
+        fleetVehicle.setId(9001L);
+        fleetVehicle.setVehicleCode("PARK-01");
+        fleetVehicle.setBatteryLevel(80);
 
         when(dispatchTaskStateService.getTask(3001L)).thenReturn(taskEntity);
         doNothing().when(dispatchTaskStateService).assertCanAutoAssign(taskEntity);
-        when(orderStateService.getOrder(1001L)).thenReturn(orderEntity);
-        when(dispatchVehicleAssignService.selectBestVehicle(orderEntity))
-                .thenReturn(DispatchAssignResult.success(vehicleEntity, "scored", 120.0, 100.0, 3.0, 80.0));
+        when(orderQueryService.getOrder(1001L)).thenReturn(orderSnapshot);
+        when(dispatchVehicleAssignService.selectBestVehicleForTask(orderSnapshot, taskEntity.getId()))
+                .thenReturn(DispatchAssignResult.success(fleetVehicle, "scored", 120.0, 100.0, 3.0, 80.0));
         when(dispatchLockService.acquireTaskLock(3001L)).thenReturn("lock-1");
         when(vehicleService.tryOccupyVehicle(9001L, 3001L, 1001L)).thenReturn(true);
 
@@ -190,13 +194,13 @@ class DispatchTaskServiceImplTest {
         taskEntity.setStatus(DispatchTaskStatus.PENDING.name());
         taskEntity.setRetryCount(0);
 
-        OrderEntity orderEntity = new OrderEntity();
-        orderEntity.setId(1002L);
+        OrderSnapshot orderSnapshot = new OrderSnapshot();
+        orderSnapshot.setId(1002L);
 
         when(dispatchTaskStateService.getTask(3002L)).thenReturn(taskEntity);
         doNothing().when(dispatchTaskStateService).assertCanAutoAssign(taskEntity);
-        when(orderStateService.getOrder(1002L)).thenReturn(orderEntity);
-        when(dispatchVehicleAssignService.selectBestVehicle(orderEntity))
+        when(orderQueryService.getOrder(1002L)).thenReturn(orderSnapshot);
+        when(dispatchVehicleAssignService.selectBestVehicleForTask(orderSnapshot, taskEntity.getId()))
                 .thenReturn(DispatchAssignResult.failure(DispatchAssignFailReason.NO_VEHICLE, "no vehicle"));
         when(dispatchLockService.acquireTaskLock(3002L)).thenReturn("lock-2");
 
@@ -215,13 +219,13 @@ class DispatchTaskServiceImplTest {
         taskEntity.setOrderId(1004L);
         taskEntity.setStatus(DispatchTaskStatus.PENDING.name());
 
-        OrderEntity orderEntity = new OrderEntity();
-        orderEntity.setId(1004L);
+        OrderSnapshot orderSnapshot = new OrderSnapshot();
+        orderSnapshot.setId(1004L);
 
         when(dispatchTaskStateService.getTask(3004L)).thenReturn(taskEntity);
         doNothing().when(dispatchTaskStateService).assertCanAutoAssign(taskEntity);
-        when(orderStateService.getOrder(1004L)).thenReturn(orderEntity);
-        when(dispatchVehicleAssignService.selectBestVehicle(orderEntity))
+        when(orderQueryService.getOrder(1004L)).thenReturn(orderSnapshot);
+        when(dispatchVehicleAssignService.selectBestVehicleForTask(orderSnapshot, taskEntity.getId()))
                 .thenReturn(DispatchAssignResult.failure(DispatchAssignFailReason.UNREACHABLE, "unreachable"));
         when(dispatchLockService.acquireTaskLock(3004L)).thenReturn("lock-4");
 

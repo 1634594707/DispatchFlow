@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { gcj02ToWgs84, toLeaflet, wgs84ToGcj02 } from '../../src/maps/coordinates'
 
 /**
  * §4 M2「手机端下单与展示补强」的闸门（T2-a ~ T2-f）。
@@ -8,7 +9,7 @@ import { fileURLToPath } from 'node:url'
  * 分两层写：
  *  - 纯函数门：图层是纯计算，`buildGeofencePolygons` / `buildVehicleGeoMarkers` / 站点过滤直接在
  *    Node 里跑，不起浏览器 —— 这是 T2-b「可选参数只在移动端过滤、共用函数的默认行为不许变」最便宜的守法。
- *  - 页面门：marker 画在高德 canvas 上、DOM 数不到，所以 e2e 读追踪面板那行图层读数
+ *  - 页面门：通过追踪面板图层读数核对传给地图的业务标记集合
  *    （`data-testid=tracking-map-legend` 的 data-*，值就是传给地图图层的 marker 数）。
  *
  * ⚠ T2-c 的判据在 2026-09-25 被本人**翻转**过一次：原来是"移动端也画 35 个补能点位"，
@@ -20,6 +21,7 @@ import {
   MOBILE_SERVICE_FENCE_PREFIX,
   buildGeofencePolygons,
   buildGeoPolylines,
+  buildRoadGeoPolylines,
   buildVehicleGeoMarkers,
   countVehiclesWithUnknownPosition,
 } from '../../src/maps/parkGeoMapLayers'
@@ -41,6 +43,32 @@ const api = (path: string) => {
   }
   return (url: URL) => url.pathname === apiPath
 }
+
+test('地图转换与 OSM 导入坐标基准一致并可往返', () => {
+  const known = wgs84ToGcj02([116.404, 39.915])
+  expect(known[0]).toBeCloseTo(116.41024449916938, 8)
+  expect(known[1]).toBeCloseTo(39.91640428150164, 8)
+  const business: [number, number] = [121.080681, 31.960337]
+  const wgs = gcj02ToWgs84(business)
+  const roundtrip = wgs84ToGcj02(wgs)
+  expect(roundtrip[0]).toBeCloseTo(business[0], 8)
+  expect(roundtrip[1]).toBeCloseTo(business[1], 8)
+  expect(toLeaflet(business)).toEqual([wgs[1], wgs[0]])
+  expect(gcj02ToWgs84([-0.1276, 51.5072])).toEqual([-0.1276, 51.5072])
+})
+
+test('道路图层保留业务坐标和道路转角，兼容旧布局无路网字段', () => {
+  const segment = [
+    { longitude: 121.08, latitude: 31.96 },
+    { longitude: 121.081, latitude: 31.96 },
+    { longitude: 121.081, latitude: 31.961 },
+  ]
+  expect(buildRoadGeoPolylines([segment])[0].path).toEqual([
+    [121.08, 31.96], [121.081, 31.96], [121.081, 31.961],
+  ])
+  expect(buildRoadGeoPolylines(undefined)).toEqual([])
+  expect(buildRoadGeoPolylines([[segment[0]], [{ longitude: NaN, latitude: 31.96 }, segment[1]]])).toEqual([])
+})
 
 function ok(data: unknown) {
   return { success: true, code: 'OK', message: 'ok', data }
@@ -318,8 +346,8 @@ test.describe('T2-d/T2-e/T2-f 文案、轮询基准与拒单引导', () => {
 // ───────────────────────────── 页面门（需要 dev server） ─────────────────────────────
 
 async function seedMobilePage(page: Page) {
-  // 高德 JSAPI 走真实网络在本机会飘；图层读数读的是传给图层的 marker，不依赖 canvas。
-  await page.route(/\.amap\.com|amap-jsapi|webapi\.amap/, (route) => route.abort())
+  // 瓦片网络失败时仍须支持矢量图层与坐标下单。
+  await page.route('https://tile.openstreetmap.org/**', (route) => route.abort())
   await page.route(api('/admin/parks'), (route) =>
     route.fulfill({
       json: ok([{ parkId: 1, parkCode: 'PARK', parkName: '园区 L1', defaultPark: true }]),
@@ -341,6 +369,11 @@ async function seedMobilePage(page: Page) {
         parkingSpots: [],
         roadNodes: [],
         roadSegments: [],
+        roadGeoSegments: [[
+          { longitude: BASE.lng, latitude: BASE.lat },
+          { longitude: BASE.lng + 0.001, latitude: BASE.lat },
+          { longitude: BASE.lng + 0.001, latitude: BASE.lat + 0.001 },
+        ]],
       }),
     }),
   )
@@ -420,6 +453,23 @@ async function seedMobilePage(page: Page) {
 }
 
 test.describe('移动端追踪地图页面门（乘客视角：只画本单车 + 本单 OD）', () => {
+  test('瓦片不可用时 Leaflet 仍显示本地道路、配送车辆与署名', async ({ page }) => {
+    const legacyRequests: string[] = []
+    page.on('request', (request) => {
+      if (/\.(amap|autonavi)\.com/.test(request.url())) legacyRequests.push(request.url())
+    })
+    await seedMobilePage(page)
+    await page.goto('/mobile/order')
+
+    const map = page.getByTestId('tracking-map-legend').locator('.leaflet-container')
+    await expect(map).toBeVisible()
+    await expect(page.getByRole('status')).toContainText('底图瓦片暂不可用')
+    await expect(map.locator('path[stroke="#64748b"]')).toHaveCount(1)
+    await expect(map.locator('.leaflet-marker-icon')).toHaveCount(3)
+    await expect(map.locator('.leaflet-control-attribution')).toContainText('OpenStreetMap')
+    expect(legacyRequests).toEqual([])
+  })
+
   test('20 个补能站全在场也不画；只画被指派那台车；补能读数恒为 0', async ({ page }) => {
     await seedMobilePage(page)
     await page.goto('/mobile/order')

@@ -5,8 +5,7 @@
 # 演示范围（纯测试上下文，JUnit + Mockito / 本地桩，无容器、无外部服务）：
 #   1. 路由 provider 配置选择（auto / local-graph / 未知 token）与有序降级链；
 #   2. 距离 provider 链（本地 haversine 兜底）；
-#   3. 健康响应旧六字段 + providers 数组映射；
-#   4. Amap 路线缓存上限配置（条目数淘汰行为由 dispatch 模块单测断言）。
+#   3. 本地路网健康响应与 providers 数组映射。
 #
 # 未演示环节（本机无头、离线，且本轮不启动）：
 #   - 完整 Spring Boot 服务启动（内嵌 Tomcat、应用上下文装配）；
@@ -20,7 +19,7 @@
 #   - data/map.corridor.osm、data/map.osm、data/map.expanded.osm、data/map.service.osm
 #   - front/src/maps/parkStationAnchors.ts（前端锚点常量，本轮后端不消费）
 #
-# 本脚本不调用 docker、npm、外网或真实高德接口；Maven 以离线模式（-o）运行。
+# 本脚本以本地桩运行，Maven 以离线模式（-o）运行。
 # =============================================================================
 set -euo pipefail
 
@@ -45,7 +44,7 @@ echo "[1/2] 离线编译并运行定向 SPI 演示测试（无 DB / Redis / MQTT
 mvn -B -o -Dmaven.repo.local="$M2_REPO" \
   -pl fsd-dispatch,fsd-admin-api -am test \
   -Dfsd.geo.demo.snapshot="$SNAPSHOT" \
-  -Dtest='GeoSpiOfflineDemoTest,RoadRouteHealthAdminServiceTest,AmapRoadRouteServiceCacheTest,ChainedRoadRouteServiceDegradeTest,RouteProviderChainTest,RouteProviderChainAssemblyTest,DistanceProviderChainTest,DistanceProviderChainAssemblyTest' \
+  -Dtest='GeoSpiOfflineDemoTest,RoadRouteHealthAdminServiceTest,ChainedRoadRouteServiceDegradeTest,RouteProviderChainTest,RouteProviderChainAssemblyTest,DistanceProviderChainTest,DistanceProviderChainAssemblyTest' \
   -Dsurefire.failIfNoSpecifiedTests=false 2>&1 | tee "$DEMO_LOG"
 
 echo

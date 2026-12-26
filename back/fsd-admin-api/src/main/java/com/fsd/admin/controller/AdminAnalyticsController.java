@@ -196,20 +196,34 @@ public class AdminAnalyticsController {
         response.getOutputStream().write(pdf);
     }
 
-    @GetMapping("/export/csv")
-    @Operation(summary = "Export analytics dataset as CSV")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "CSV file returned"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Not authenticated")
     })
+    public void exportCsv(String dataset, String period, Long parkId,
+                          HttpServletRequest httpRequest,
+                          HttpServletResponse response) throws IOException {
+        exportCsv(dataset, period, parkId, null, null, null, httpRequest, response);
+    }
+
+    @GetMapping("/export/csv")
+    @Operation(summary = "Export analytics dataset as CSV")
     public void exportCsv(@RequestParam String dataset,
                           @RequestParam(defaultValue = "week") String period,
                           @RequestParam(required = false) Long parkId,
+                          @RequestParam(required = false) String status,
+                          @RequestParam(required = false) String orderNo,
+                          @RequestParam(required = false) String date,
                           HttpServletRequest httpRequest,
                           HttpServletResponse response) throws IOException {
         adminPermissionService.check(httpRequest, AdminResource.ANALYTICS_EXPORT, AdminAction.EXECUTE);
-        String csv = analyticsAdminService.exportCsv(dataset, period, parkId);
-        String filename = dataset + "-" + period + ".csv";
+        boolean hasFilter = (status != null && !status.isBlank())
+                || (orderNo != null && !orderNo.isBlank())
+                || (date != null && !date.isBlank());
+        String csv = hasFilter
+                ? analyticsAdminService.exportCsv(dataset, period, parkId, status, orderNo, date)
+                : analyticsAdminService.exportCsv(dataset, period, parkId);
+        String filename = dataset + "-" + (date != null && !date.isBlank() ? date : period) + ".csv";
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.setContentType("text/csv; charset=UTF-8");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"");

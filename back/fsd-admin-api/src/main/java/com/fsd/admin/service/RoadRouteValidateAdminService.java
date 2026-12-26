@@ -2,7 +2,6 @@ package com.fsd.admin.service;
 
 import com.fsd.admin.vo.RoadRouteValidateRequest;
 import com.fsd.admin.vo.RoadRouteValidateResponse;
-import com.fsd.dispatch.entity.MapDataVersionEntity;
 import com.fsd.dispatch.geo.ParkGeoTransformService.GeoPoint;
 import com.fsd.dispatch.geo.RoadRouteCollisionValidator;
 import com.fsd.dispatch.geo.RoadRouteResult;
@@ -14,10 +13,9 @@ import com.fsd.dispatch.geo.RouteMetrics;
 import com.fsd.dispatch.geo.RouteMetricsCalculator;
 import com.fsd.dispatch.geo.RouteUnreachableReason;
 import com.fsd.dispatch.geo.VehicleRoutingProfile;
-import com.fsd.dispatch.mapper.MapDataVersionMapper;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.fsd.vehicle.entity.VehicleEntity;
-import com.fsd.vehicle.mapper.VehicleMapper;
+import com.fsd.vehicle.service.VehicleAdminQueryService;
+import com.fsd.vehicle.vo.VehicleRoutingDetails;
+import com.fsd.dispatch.service.MapReleaseService;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,23 +47,23 @@ public class RoadRouteValidateAdminService {
     private final RouteMetricsCalculator routeMetricsCalculator;
     private final RouteEndpointSnapper endpointSnapper;
     private final RouteAuditService routeAuditService;
-    private final VehicleMapper vehicleMapper;
-    private final MapDataVersionMapper mapDataVersionMapper;
+    private final VehicleAdminQueryService vehicleAdminQueryService;
+    private final MapReleaseService mapReleaseService;
 
     public RoadRouteValidateAdminService(RoadRouteService roadRouteService,
                                          RoadRouteCollisionValidator collisionValidator,
                                          RouteMetricsCalculator routeMetricsCalculator,
                                          RouteEndpointSnapper endpointSnapper,
                                          RouteAuditService routeAuditService,
-                                         VehicleMapper vehicleMapper,
-                                         MapDataVersionMapper mapDataVersionMapper) {
+                                         VehicleAdminQueryService vehicleAdminQueryService,
+                                         MapReleaseService mapReleaseService) {
         this.roadRouteService = roadRouteService;
         this.collisionValidator = collisionValidator;
         this.routeMetricsCalculator = routeMetricsCalculator;
         this.endpointSnapper = endpointSnapper;
         this.routeAuditService = routeAuditService;
-        this.vehicleMapper = vehicleMapper;
-        this.mapDataVersionMapper = mapDataVersionMapper;
+        this.vehicleAdminQueryService = vehicleAdminQueryService;
+        this.mapReleaseService = mapReleaseService;
     }
 
     public RoadRouteValidateResponse validate(RoadRouteValidateRequest request) {
@@ -282,7 +280,7 @@ public class RoadRouteValidateAdminService {
         if (vehicleId == null) {
             return VehicleRoutingProfile.unknown(null);
         }
-        VehicleEntity vehicle = vehicleMapper.selectById(vehicleId);
+        VehicleRoutingDetails vehicle = vehicleAdminQueryService.findRoutingDetails(vehicleId);
         if (vehicle == null) {
             return VehicleRoutingProfile.unknown(vehicleId);
         }
@@ -290,7 +288,7 @@ public class RoadRouteValidateAdminService {
                 ? vehicle.getSafetyBufferMeters().doubleValue()
                 : VehicleRoutingProfile.DEFAULT_SAFETY_BUFFER_METERS;
         return new VehicleRoutingProfile(
-                vehicle.getId(),
+                vehicle.getVehicleId(),
                 vehicle.getVehicleType(),
                 vehicle.getWidthCm(),
                 vehicle.getLengthCm(),
@@ -310,15 +308,7 @@ public class RoadRouteValidateAdminService {
             return request.getMapVersion();
         }
         if (request.getParkId() != null) {
-            LambdaQueryWrapper<MapDataVersionEntity> wrapper = new LambdaQueryWrapper<>();
-            wrapper.eq(MapDataVersionEntity::getParkId, request.getParkId())
-                    .eq(MapDataVersionEntity::getIsActive, 1)
-                    .eq(MapDataVersionEntity::getDeleted, 0)
-                    .last("LIMIT 1");
-            MapDataVersionEntity entity = mapDataVersionMapper.selectOne(wrapper);
-            if (entity != null) {
-                return entity.getVersionCode();
-            }
+            return mapReleaseService.activeVersionCode(request.getParkId());
         }
         return null;
     }

@@ -5,11 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.fsd.admin.vo.AdminDispatchDeadLetterResponse;
 import com.fsd.common.exception.BusinessException;
 import com.fsd.common.model.ApiResponse;
-import com.fsd.dispatch.entity.DispatchEventOutboxEntity;
 import com.fsd.dispatch.event.DispatchEventOutboxService;
+import com.fsd.dispatch.vo.AdminDispatchDeadLetterResponse;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,16 +38,12 @@ class AdminDispatchOutboxControllerTest {
     }
 
     @Test
-    void shouldReturnDeadLettersWithoutPayload() {
-        DispatchEventOutboxEntity entity = new DispatchEventOutboxEntity();
-        entity.setId(1L);
-        entity.setEventId("evt-1");
-        entity.setEventType("dispatch.task.failed");
-        entity.setBusinessKey("task-10");
-        entity.setPayload("{\"secret\":\"not-exposed\"}");
-        entity.setRetryCount(5);
-        entity.setLastError("broker unavailable");
-        when(outboxService.listDeadLetterEvents(50)).thenReturn(List.of(entity));
+    void shouldReturnDeadLetters() {
+        var deadLetter = AdminDispatchDeadLetterResponse.builder()
+                .eventId("evt-1")
+                .lastError("broker unavailable")
+                .build();
+        when(outboxService.listDeadLetterEvents(50)).thenReturn(List.of(deadLetter));
 
         ApiResponse<List<AdminDispatchDeadLetterResponse>> response =
                 controller.listDeadLetters(50, request);

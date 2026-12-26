@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fsd.common.enums.VehicleDispatchStatus;
 import com.fsd.common.enums.VehicleOnlineStatus;
 import com.fsd.common.exception.BusinessException;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.dto.VehicleReportRequest;
 import com.fsd.vehicle.entity.VehicleEntity;
 import com.fsd.vehicle.mapper.VehicleMapper;
@@ -25,16 +26,20 @@ public class VehicleServiceImpl implements VehicleService {
     }
 
     @Override
-    public VehicleEntity getById(Long vehicleId) {
+    public FleetVehicle getById(Long vehicleId) {
         VehicleEntity vehicleEntity = vehicleMapper.selectById(vehicleId);
         if (vehicleEntity == null || Integer.valueOf(1).equals(vehicleEntity.getDeleted())) {
             throw new BusinessException("VEHICLE_NOT_FOUND", "Vehicle not found");
         }
-        return vehicleEntity;
+        return FleetVehicleAssembler.snapshot(vehicleEntity);
     }
 
     @Override
-    public VehicleEntity getByVehicleCode(String vehicleCode) {
+    public FleetVehicle getByVehicleCode(String vehicleCode) {
+        return FleetVehicleAssembler.snapshot(requireByCode(vehicleCode));
+    }
+
+    private VehicleEntity requireByCode(String vehicleCode) {
         Page<VehicleEntity> page = vehicleMapper.selectPage(new Page<>(1, 1, false), new LambdaQueryWrapper<VehicleEntity>()
                 .eq(VehicleEntity::getVehicleCode, vehicleCode)
                 .eq(VehicleEntity::getDeleted, 0));
@@ -47,12 +52,13 @@ public class VehicleServiceImpl implements VehicleService {
     }
 
     @Override
-    public List<VehicleEntity> listAssignableVehicles() {
+    public List<FleetVehicle> listAssignableVehicles() {
         return vehicleMapper.selectList(new LambdaQueryWrapper<VehicleEntity>()
                 .eq(VehicleEntity::getDeleted, 0)
                 .eq(VehicleEntity::getOnlineStatus, VehicleOnlineStatus.ONLINE.name())
                 .eq(VehicleEntity::getDispatchStatus, VehicleDispatchStatus.IDLE.name())
-                .orderByDesc(VehicleEntity::getUpdatedAt));
+                .orderByDesc(VehicleEntity::getUpdatedAt))
+                .stream().map(FleetVehicleAssembler::snapshot).toList();
     }
 
     @Override
@@ -101,8 +107,8 @@ public class VehicleServiceImpl implements VehicleService {
 
     @Override
     @Transactional
-    public VehicleEntity updateSnapshot(VehicleReportRequest request) {
-        VehicleEntity vehicleEntity = getByVehicleCode(request.getVehicleCode());
+    public FleetVehicle updateSnapshot(VehicleReportRequest request) {
+        VehicleEntity vehicleEntity = requireByCode(request.getVehicleCode());
         vehicleEntity.setOnlineStatus(request.getOnlineStatus());
         vehicleEntity.setDispatchStatus(request.getDispatchStatus());
         // 坐标语义按 linkMode 逐行判定（§7.2 定约）：真车行存 GCJ-02、仿真行存 schematic 像素。
@@ -114,7 +120,34 @@ public class VehicleServiceImpl implements VehicleService {
         vehicleEntity.setBatteryLevel(request.getBatteryLevel());
         vehicleEntity.setLastReportTime(request.getReportTime());
         vehicleMapper.updateById(vehicleEntity);
-        return vehicleEntity;
+        return FleetVehicleAssembler.snapshot(vehicleEntity);
+    }
+
+    @Override
+    public Long registerSimulatedVehicle(FleetVehicle vehicle) {
+        VehicleEntity row = FleetVehicleAssembler.simulationState(vehicle);
+        row.setParkId(vehicle.getParkId());
+        row.setVehicleCode(vehicle.getVehicleCode());
+        row.setVehicleName(vehicle.getVehicleName());
+        row.setVehicleType(vehicle.getVehicleType());
+        row.setLinkMode(vehicle.getLinkMode());
+        row.setRemark(vehicle.getRemark());
+        row.setDeleted(0);
+        vehicleMapper.insert(row);
+        return row.getId();
+    }
+
+    @Override
+    public void updateSimulationState(FleetVehicle vehicle) {
+        // 仿真读取后可能发生抢车或释放，旧 tick 不能覆盖新任务的调度状态。
+        Long taskId = vehicle.getCurrentTaskId();
+        var guard = new LambdaUpdateWrapper<VehicleEntity>()
+                .eq(VehicleEntity::getId, vehicle.getId())
+                .eq(VehicleEntity::getDeleted, 0)
+                .eq(taskId != null, VehicleEntity::getCurrentTaskId, taskId)
+                .isNull(taskId == null, VehicleEntity::getCurrentTaskId)
+                .set(taskId == null && vehicle.getCurrentOrderId() == null, VehicleEntity::getCurrentOrderId, null);
+        vehicleMapper.update(FleetVehicleAssembler.simulationState(vehicle), guard);
     }
 
     @Override

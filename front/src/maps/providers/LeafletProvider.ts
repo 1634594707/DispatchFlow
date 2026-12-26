@@ -1,6 +1,7 @@
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { readRuntimeConfigValue } from '@/config/runtime'
+import { getMapConfig } from '../config'
+import { toLeaflet } from '../coordinates'
 import type {
   GeoMapCircle,
   GeoMapHandle,
@@ -11,21 +12,7 @@ import type {
   MapProvider,
 } from '../types'
 
-/**
- * Leaflet 开源栅格底图适配器（provider id `LEAFLET`）。
- *
- * 职责边界：
- * - 只实现 `MapProvider` / `GeoMapHandle`；业务视图不 import 本类。
- * - 坐标交换只发生在本文件内部：业务口径 `[lng, lat]` 进入，Leaflet 用 `[lat, lng]`；
- *   点击回调向外回传原始 `[lng, lat]`。
- * - 瓦片 URL 来自运行时配置（`VITE_MAP_TILE_URL`），代码内不写死任何远程 CDN；
- *   未配置瓦片时地图仍可渲染标记与矢量图层（空背景）。
- * - 不新增 npm 依赖：`leaflet` / `@types/leaflet` 已在 package.json。
- *
- * 已知剩余偏差（不在本轮处理）：
- * - Leaflet 核心 `L.Marker` 不支持车头朝向旋转；`heading` 暂未映射到图标旋转。
- * - GCJ-02 点位叠加到 WGS-84 公共瓦片存在已知偏移，前端不做基准换算（归属后端）。
- */
+/** Leaflet adapter. Converts business GCJ-02 geometry to WGS-84 tile coordinates. */
 export class LeafletProvider implements MapProvider {
   readonly id = 'LEAFLET' as const
 
@@ -35,9 +22,6 @@ export class LeafletProvider implements MapProvider {
   }
 
   async createMap(options: GeoMapInitOptions): Promise<GeoMapHandle> {
-    // Leaflet 坐标顺序：[lat, lng]；入参业务口径为 [lng, lat]。
-    const toLeaflet = (point: [number, number]): [number, number] => [point[1], point[0]]
-
     const map = L.map(options.container, {
       center: toLeaflet(options.center),
       zoom: options.zoom,
@@ -53,18 +37,17 @@ export class LeafletProvider implements MapProvider {
       return paneName
     }
 
-    const tileUrl = readRuntimeConfigValue('VITE_MAP_TILE_URL')
-    if (tileUrl) {
-      const attribution = readRuntimeConfigValue('VITE_MAP_ATTRIBUTION')
-      L.tileLayer(tileUrl, {
-        minZoom: 3,
-        maxZoom: 19,
-        attribution: attribution || undefined,
-      }).addTo(map)
-    }
+    const config = getMapConfig()
+    const tileLayer = L.tileLayer(config.tileUrl, {
+      minZoom: 3,
+      maxZoom: 19,
+      attribution: config.attribution,
+    })
+    tileLayer.on('tileerror', () => options.onBasemapStatusChange?.(false))
+    tileLayer.on('tileload', () => options.onBasemapStatusChange?.(true))
+    tileLayer.addTo(map)
 
-    type MarkerLayer = L.Marker | L.CircleMarker
-    const markerEntries = new Map<string, { layer: MarkerLayer; item: GeoMapMarker }>()
+    const markerEntries = new Map<string, { layer: L.Marker; item: GeoMapMarker }>()
     let polygons: L.Polygon[] = []
     let polylines: L.Polyline[] = []
     let circles: L.Circle[] = []
@@ -74,50 +57,63 @@ export class LeafletProvider implements MapProvider {
       return []
     }
 
-    const markerIcon = (item: GeoMapMarker): L.Icon | undefined => {
-      if (!item.iconUrl) return undefined
+    const markerIcon = (item: GeoMapMarker): L.DivIcon => {
       const size = item.selected ? 44 : 36
-      return L.icon({
-        iconUrl: item.iconUrl,
+      const host = document.createElement('div')
+      host.style.cssText = 'position:relative;width:100%;height:100%'
+      if (item.iconUrl) {
+        const image = document.createElement('img')
+        image.src = item.iconUrl
+        image.alt = ''
+        image.style.cssText = `width:100%;height:100%;transform:rotate(${item.heading ?? 0}deg)`
+        host.append(image)
+      } else {
+        host.style.cssText += ';border-radius:50%;background:#56b9c8;border:2px solid #fff;box-sizing:border-box'
+      }
+      if ((item.aggregatedCount ?? 0) > 1) {
+        const badge = document.createElement('span')
+        badge.textContent = String(item.aggregatedCount)
+        badge.style.cssText = 'position:absolute;top:-5px;right:-7px;min-width:18px;padding:2px;border-radius:10px;background:#163545;color:#fff;text-align:center;font:600 11px sans-serif'
+        host.append(badge)
+      }
+      return L.divIcon({
+        html: host,
+        className: 'geo-map-marker',
         iconSize: [size, size],
         iconAnchor: [size / 2, size / 2],
       })
     }
 
-    const buildMarker = (item: GeoMapMarker): MarkerLayer => {
-      const position = toLeaflet(item.position)
-      const icon = markerIcon(item)
-      if (icon) {
-        const marker = L.marker(position, {
-          icon,
-          title: item.label ?? item.id,
-          zIndexOffset: item.selected ? 180 : item.markerType === 'vehicle' ? 160 : 140,
-        })
-        marker.on('click', () => {
-          const current = markerEntries.get(item.id)
-          options.onMarkerClick?.(current ? current.item : item)
-        })
-        if (item.label && item.showLabel !== false) {
-          marker.bindTooltip(item.label, { permanent: true, direction: 'top', offset: [0, -18] })
-        }
-        return marker
+    const updateLabel = (marker: L.Marker, item: GeoMapMarker) => {
+      marker.unbindTooltip()
+      const element = marker.getElement()
+      if (element) {
+        element.title = item.aggregatedLabels?.join('、') || item.label || item.id
+        element.setAttribute('aria-label', element.title)
       }
-      // 无图标 URL 时用圆形标记，避免引用 Leaflet 默认缺失图片资源。
-      const marker = L.circleMarker(position, {
-        radius: item.selected ? 20 : 16,
-        color: '#56B9C8',
-        weight: 2,
-        fillColor: '#56B9C8',
-        fillOpacity: 0.85,
-        pane: paneFor(item.selected ? 180 : 140, 'marker'),
+      if (!item.label || item.showLabel === false) return
+      const label = document.createElement('span')
+      label.textContent = item.label
+      marker.bindTooltip(label, {
+        permanent: true,
+        direction: item.labelDirection ?? 'top',
+        offset: item.labelOffset ?? [0, -18],
+      })
+    }
+
+    const markerOrder = (item: GeoMapMarker) =>
+      item.selected ? 1000 : item.markerType === 'vehicle' ? 800 : 600
+
+    const buildMarker = (item: GeoMapMarker): L.Marker => {
+      const marker = L.marker(toLeaflet(item.position), {
+        icon: markerIcon(item),
+        title: item.label ?? item.id,
+        zIndexOffset: markerOrder(item),
       })
       marker.on('click', () => {
         const current = markerEntries.get(item.id)
         options.onMarkerClick?.(current ? current.item : item)
       })
-      if (item.label && item.showLabel !== false) {
-        marker.bindTooltip(item.label, { permanent: true, direction: 'top', offset: [0, -12] })
-      }
       return marker
     }
 
@@ -144,14 +140,24 @@ export class LeafletProvider implements MapProvider {
           if (!existing) {
             const layer = buildMarker(item)
             layer.addTo(map)
+            updateLabel(layer, item)
             markerEntries.set(item.id, { layer, item })
             continue
           }
-          // 位置/图标变化：简化为按 id 重建（与高德适配器的复用补间不同，Leaflet 侧首帧落位）。
-          existing.layer.remove()
-          const layer = buildMarker(item)
-          layer.addTo(map)
-          markerEntries.set(item.id, { layer, item })
+          const previous = existing.item
+          existing.layer.setLatLng(toLeaflet(item.position))
+          const iconChanged = previous.iconUrl !== item.iconUrl || previous.selected !== item.selected
+            || previous.heading !== item.heading || previous.aggregatedCount !== item.aggregatedCount
+          if (iconChanged) {
+            existing.layer.setIcon(markerIcon(item))
+          }
+          existing.layer.setZIndexOffset(markerOrder(item))
+          if (iconChanged || previous.label !== item.label || previous.showLabel !== item.showLabel
+            || previous.labelDirection !== item.labelDirection || previous.labelOffset !== item.labelOffset
+            || previous.aggregatedLabels !== item.aggregatedLabels) {
+            updateLabel(existing.layer, item)
+          }
+          existing.item = item
         }
         markerEntries.forEach((entry, id) => {
           if (alive.has(id)) return
@@ -208,7 +214,11 @@ export class LeafletProvider implements MapProvider {
           return
         }
         const bounds = L.latLngBounds(points.map(toLeaflet))
-        map.fitBounds(bounds, { padding: [padding[0] ?? 72, padding[1] ?? 72], maxZoom: 19 })
+        map.fitBounds(bounds, {
+          paddingTopLeft: [padding[3] ?? 72, padding[0] ?? 72],
+          paddingBottomRight: [padding[1] ?? 72, padding[2] ?? 72],
+          maxZoom: 19,
+        })
       },
       resize() {
         map.invalidateSize()

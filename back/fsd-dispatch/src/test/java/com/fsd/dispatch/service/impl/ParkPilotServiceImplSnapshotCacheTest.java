@@ -3,6 +3,7 @@ package com.fsd.dispatch.service.impl;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -19,9 +20,9 @@ import com.fsd.dispatch.service.ParkStationService;
 import com.fsd.dispatch.service.ParkingFacilityService;
 import com.fsd.dispatch.vo.ParkStationResponse;
 import com.fsd.dispatch.vo.ParkVehicleSnapshotResponse;
-import com.fsd.order.mapper.OrderMapper;
-import com.fsd.vehicle.entity.VehicleEntity;
-import com.fsd.vehicle.mapper.VehicleMapper;
+import com.fsd.order.service.OrderQueryService;
+import com.fsd.vehicle.dto.FleetVehicle;
+import com.fsd.vehicle.service.FleetVehicleQueryService;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -44,9 +45,9 @@ class ParkPilotServiceImplSnapshotCacheTest {
     @Mock private ParkPilotProperties parkPilotProperties;
     @Mock private ParkStationService parkStationService;
     @Mock private ParkPilotSimulationService parkPilotSimulationService;
-    @Mock private VehicleMapper vehicleMapper;
+    @Mock private FleetVehicleQueryService fleetQueryService;
     @Mock private ParkRoutePlannerService parkRoutePlannerService;
-    @Mock private OrderMapper orderMapper;
+    @Mock private OrderQueryService orderQueryService;
     @Mock private DispatchTaskMapper dispatchTaskMapper;
     @Mock private FleetRuntimeService fleetRuntimeService;
     @Mock private FleetSnapshotAssembler fleetSnapshotAssembler;
@@ -60,19 +61,18 @@ class ParkPilotServiceImplSnapshotCacheTest {
 
     @BeforeEach
     void oneSimVehicle() {
-        when(vehicleMapper.selectList(any())).thenReturn(List.of(simVehicle()));
+        when(fleetQueryService.listMonitored(any())).thenReturn(List.of(simVehicle()));
         when(parkPilotSimulationService.buildSnapshots(anyList()))
                 .thenReturn(List.of(ParkVehicleSnapshotResponse.builder()
                         .vehicleCode("PARK-AV-01").parkId(PARK_ID).build()));
     }
 
-    private static VehicleEntity simVehicle() {
-        VehicleEntity vehicle = new VehicleEntity();
+    private static FleetVehicle simVehicle() {
+        FleetVehicle vehicle = new FleetVehicle();
         vehicle.setId(9001L);
         vehicle.setVehicleCode("PARK-AV-01");
         vehicle.setParkId(PARK_ID);
         vehicle.setLinkMode(VehicleLinkMode.SIM.name());
-        vehicle.setDeleted(0);
         return vehicle;
     }
 
@@ -82,7 +82,7 @@ class ParkPilotServiceImplSnapshotCacheTest {
         for (int i = 0; i < 3; i++) {
             service.listVehicleSnapshots(PARK_ID);
         }
-        verify(vehicleMapper, times(1)).selectList(any());
+        verify(fleetQueryService, times(1)).listMonitored(any());
     }
 
     @Test
@@ -90,7 +90,7 @@ class ParkPilotServiceImplSnapshotCacheTest {
     void shouldKeepAllParkKeyApartFromParkScopedKey() {
         service.listVehicleSnapshots();
         service.listVehicleSnapshots(PARK_ID);
-        verify(vehicleMapper, times(2)).selectList(any());
+        verify(fleetQueryService, times(2)).listMonitored(any());
     }
 
     @Test
@@ -99,7 +99,7 @@ class ParkPilotServiceImplSnapshotCacheTest {
         service.listVehicleSnapshots(PARK_ID);
         Thread.sleep(600L);
         service.listVehicleSnapshots(PARK_ID);
-        verify(vehicleMapper, times(2)).selectList(any());
+        verify(fleetQueryService, times(2)).listMonitored(any());
     }
 
     @Test
@@ -107,12 +107,12 @@ class ParkPilotServiceImplSnapshotCacheTest {
     void orderSnapshotShouldNotReAssembleTheFleet() {
         when(parkStationService.requirePark(PARK_ID)).thenReturn(park());
         when(parkStationService.listStations(PARK_ID)).thenReturn(List.<ParkStationResponse>of());
-        when(orderMapper.selectList(any())).thenReturn(List.of());
+        when(orderQueryService.recentOrders(eq(60), any(java.time.LocalDateTime.class))).thenReturn(List.of());
 
         service.listOrderSnapshots(PARK_ID);
         service.listOrderSnapshots(PARK_ID);
 
-        verify(vehicleMapper, times(1)).selectList(any());
+        verify(fleetQueryService, times(1)).listMonitored(any());
         assertEquals(0, service.listOrderSnapshots(PARK_ID).getItems().size());
     }
 

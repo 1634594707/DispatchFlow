@@ -2,9 +2,9 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import * as authApi from '@/api/auth'
 import type { AdminUser } from '@/types/auth'
-import { ADMIN_AUTH_ENABLED } from '@/config'
+import { ADMIN_AUTH_ENABLED, TOKEN_KEY } from '@/config'
 
-export const TOKEN_KEY = 'fsd_admin_token'
+export { TOKEN_KEY }
 const USER_KEY = 'fsd_admin_user'
 
 /**

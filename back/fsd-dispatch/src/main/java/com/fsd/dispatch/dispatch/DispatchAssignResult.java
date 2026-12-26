@@ -1,7 +1,7 @@
 package com.fsd.dispatch.dispatch;
 
 import com.fsd.common.enums.DispatchAssignFailReason;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import lombok.Builder;
 import lombok.Data;
 
@@ -11,7 +11,7 @@ public class DispatchAssignResult {
 
     private boolean success;
 
-    private VehicleEntity vehicle;
+    private FleetVehicle vehicle;
 
     private DispatchAssignFailReason failReason;
 
@@ -27,7 +27,7 @@ public class DispatchAssignResult {
 
     private Double pluggedStandbyBonus;
 
-    public static DispatchAssignResult success(VehicleEntity vehicle, String message, double totalScore,
+    public static DispatchAssignResult success(FleetVehicle vehicle, String message, double totalScore,
                                                double distanceScore, double socScore, double pluggedBonus) {
         return DispatchAssignResult.builder()
                 .success(true)

@@ -58,7 +58,7 @@ class DispatchExceptionServiceImplTest {
         entity.setId(1L);
         entity.setTaskId(100L);
         entity.setExceptionStatus("OPEN");
-        when(exceptionRecordMapper.selectById(1L)).thenReturn(entity);
+        when(exceptionRecordMapper.lockById(1L)).thenReturn(entity);
 
         DispatchExceptionResolveRequest request = new DispatchExceptionResolveRequest();
         request.setResolverId("u1");
@@ -77,7 +77,7 @@ class DispatchExceptionServiceImplTest {
         DispatchExceptionRecordEntity entity = new DispatchExceptionRecordEntity();
         entity.setId(2L);
         entity.setExceptionStatus("RESOLVED");
-        when(exceptionRecordMapper.selectById(2L)).thenReturn(entity);
+        when(exceptionRecordMapper.lockById(2L)).thenReturn(entity);
 
         DispatchExceptionResolveRequest request = new DispatchExceptionResolveRequest();
         request.setResolverId("u1");

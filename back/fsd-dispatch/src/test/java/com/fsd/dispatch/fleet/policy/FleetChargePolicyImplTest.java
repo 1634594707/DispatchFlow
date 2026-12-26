@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 
 import com.fsd.dispatch.config.FleetEnergyProperties;
 import com.fsd.dispatch.fleet.model.FleetRuntime;
-import com.fsd.vehicle.entity.VehicleEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -46,28 +45,24 @@ class FleetChargePolicyImplTest {
 
     @Test
     void pluggedInFullStandbyShouldSkipDrain() {
-        VehicleEntity vehicle = new VehicleEntity();
-        vehicle.setBatteryLevel(100);
         FleetRuntime runtime = FleetRuntime.builder()
                 .runtimeStage("STANDBY")
                 .pluggedIn(true)
                 .build();
 
-        assertTrue(fleetChargePolicy.shouldSkipDrain(vehicle, runtime));
-        assertTrue(fleetChargePolicy.isAssignable(vehicle));
+        assertTrue(fleetChargePolicy.shouldSkipDrain(100, runtime));
+        assertTrue(fleetChargePolicy.isAssignable(100));
         assertFalse(fleetChargePolicy.isActivelyCharging("STANDBY"));
     }
 
     @Test
     void lowSocVehicleShouldNotBeAssignable() {
-        VehicleEntity vehicle = new VehicleEntity();
-        vehicle.setBatteryLevel(20);
-
         assertTrue(fleetChargePolicy.isLowSoc(20));
         assertTrue(fleetChargePolicy.shouldReturnToCharge(15));
         assertTrue(fleetChargePolicy.isCriticalSoc(5));
         assertTrue(fleetChargePolicy.isChargeSessionComplete(90));
-        assertFalse(fleetChargePolicy.isAssignable(vehicle));
+        assertFalse(fleetChargePolicy.isAssignable(20));
+        assertTrue(fleetChargePolicy.isAssignable(30));
     }
 
     @Test

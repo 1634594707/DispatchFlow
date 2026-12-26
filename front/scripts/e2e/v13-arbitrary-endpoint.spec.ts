@@ -56,8 +56,8 @@ async function seedMobileOrderPage(page: Page): Promise<CapturedOrder[]> {
   const accepted: unknown[] = []
   let nextOrderId = 9001
 
-  // 高德 JSAPI 走真实网络会在 CI 上飘；断掉它，顺带验证"地图打不开时仍能手输坐标"。
-  await page.route(/\.amap\.com|amap-jsapi|webapi\.amap/, (route) => route.abort())
+  // 瓦片网络失败时仍须支持矢量图层与坐标下单。
+  await page.route('https://tile.openstreetmap.org/**', (route) => route.abort())
 
   await page.route(api('/admin/parks'), (r) =>
     r.fulfill({ json: ok([{ parkId: 1, parkCode: 'PARK', parkName: '园区 L1', defaultPark: true }]) }),

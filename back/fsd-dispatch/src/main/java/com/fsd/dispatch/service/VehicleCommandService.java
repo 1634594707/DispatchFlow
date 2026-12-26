@@ -2,12 +2,12 @@ package com.fsd.dispatch.service;
 
 import com.fsd.dispatch.entity.DispatchTaskEntity;
 import com.fsd.dispatch.vo.VehicleCommandResponse;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.order.dto.OrderSnapshot;
+import com.fsd.vehicle.dto.FleetVehicle;
 
 public interface VehicleCommandService {
 
-    void issueDispatchCommandIfNeeded(VehicleEntity vehicle, DispatchTaskEntity task, OrderEntity order);
+    void issueDispatchCommandIfNeeded(FleetVehicle vehicle, DispatchTaskEntity task, OrderSnapshot order);
 
     VehicleCommandResponse pollNextCommand(String vehicleCode);
 

@@ -23,6 +23,8 @@ public class AdminExceptionQueryRequest {
     /** 仅返回关联任务为 MANUAL_PENDING 的异常 */
     private Boolean onlyManualPendingTask;
 
+    private String date;
+
     private Integer pageNo = 1;
 
     private Integer pageSize = 20;

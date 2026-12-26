@@ -127,6 +127,18 @@ class DecisionReplayTest {
     }
 
     @Test
+    void currentVehicleSchemaUsesOnlineStatusAndIgnoresDeletedVehicles() throws Exception {
+        try (Connection current = DriverManager.getConnection("jdbc:h2:mem:current_replay;MODE=MySQL");
+             Statement statement = current.createStatement()) {
+            assertTrue(DecisionReplay.orderStatusCounts(current).isEmpty());
+            assertTrue(DecisionReplay.vehicleStatusCounts(current).isEmpty());
+            statement.execute("CREATE TABLE t_vehicle (online_status VARCHAR(32), dispatch_status VARCHAR(32), deleted INT)");
+            statement.execute("INSERT INTO t_vehicle VALUES ('ONLINE','IDLE',0), ('ONLINE','BUSY',0), ('OFFLINE','IDLE',1)");
+            assertEquals(java.util.Map.of("ONLINE", 2L), DecisionReplay.vehicleStatusCounts(current));
+        }
+    }
+
+    @Test
     @DisplayName("报告带复核清单与边界声明；main 入口对 H2 全程可跑并落盘")
     void reportListsViolationsAndWritesFile() throws Exception {
         AuditResult result = DecisionReplay.auditAll(

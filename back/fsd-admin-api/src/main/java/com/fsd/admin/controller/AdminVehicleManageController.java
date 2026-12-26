@@ -2,17 +2,17 @@ package com.fsd.admin.controller;
 
 import com.fsd.admin.auth.AdminAuthContext;
 import com.fsd.admin.auth.AdminAuthSupport;
-import com.fsd.admin.dto.AdminVehicleMaintenanceUpsertRequest;
-import com.fsd.admin.dto.AdminVehicleUpsertRequest;
-import com.fsd.admin.service.VehicleAdminManageService;
 import com.fsd.admin.service.VehicleHealthAdminService;
 import com.fsd.admin.service.VehicleTrajectoryAdminService;
 import com.fsd.admin.vo.AdminTrajectoryDwellResponse;
 import com.fsd.admin.vo.AdminTrajectoryPointResponse;
 import com.fsd.admin.vo.AdminVehicleHealthResponse;
-import com.fsd.admin.vo.AdminVehicleCredentialResponse;
-import com.fsd.admin.vo.AdminVehicleMaintenanceResponse;
 import com.fsd.common.model.ApiResponse;
+import com.fsd.vehicle.dto.AdminVehicleMaintenanceUpsertRequest;
+import com.fsd.vehicle.dto.AdminVehicleUpsertRequest;
+import com.fsd.vehicle.service.VehicleAdminManageService;
+import com.fsd.vehicle.vo.AdminVehicleCredentialResponse;
+import com.fsd.vehicle.vo.AdminVehicleMaintenanceResponse;
 import com.fsd.vehicle.vo.VehicleAdminDetailResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -20,17 +20,17 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.time.LocalDateTime;
 import java.util.List;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import java.time.LocalDateTime;
 
 @RestController
 @RequestMapping("/api/admin/vehicles/manage")

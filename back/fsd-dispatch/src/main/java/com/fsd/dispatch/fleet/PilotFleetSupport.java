@@ -1,7 +1,7 @@
 package com.fsd.dispatch.fleet;
 
 import com.fsd.dispatch.vo.ParkStationResponse;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 
 /**
  * 园区地理仿真车队（{@code PARK-AV-*}）判定。
@@ -24,7 +24,7 @@ public final class PilotFleetSupport {
         return vehicleCode != null && vehicleCode.startsWith(GEO_VEHICLE_PREFIX);
     }
 
-    public static boolean isGeoPilotVehicle(VehicleEntity vehicle) {
+    public static boolean isGeoPilotVehicle(FleetVehicle vehicle) {
         return vehicle != null && isGeoPilotVehicleCode(vehicle.getVehicleCode());
     }
 
@@ -40,7 +40,7 @@ public final class PilotFleetSupport {
     }
 
     /** 只有地理池可派单：示意池已删，历史遗留的 {@code PARK-*} 车不再参与撮合。 */
-    public static boolean matchesOrderFleet(VehicleEntity vehicle) {
+    public static boolean matchesOrderFleet(FleetVehicle vehicle) {
         return isGeoPilotVehicle(vehicle);
     }
 }

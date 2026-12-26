@@ -8,7 +8,7 @@ import com.fsd.dispatch.geo.ParkGeoTransformService.ParkPoint;
 import com.fsd.dispatch.geo.spi.DistanceMatrixResult;
 import com.fsd.dispatch.mapper.ParkMapper;
 import com.fsd.dispatch.vo.ParkStationResponse;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -55,7 +55,7 @@ public class DispatchGeoDistanceService {
      * 车辆位姿只从 {@link VehiclePositionResolver} 取（列的空间语义按 linkMode 而变，见 §7.2）：
      * 像素经仿射变换推 GPS；真车列里已是 GCJ-02，直取即可。
      */
-    public Optional<GeoPoint> resolveVehicleGeo(VehicleEntity vehicle) {
+    public Optional<GeoPoint> resolveVehicleGeo(FleetVehicle vehicle) {
         Optional<ParkPoint> park = vehiclePositionResolver.toPark(vehicle);
         return fleetRuntimeService.get(vehicle.getId())
                 .flatMap(runtime -> fleetGeoResolver.resolve(
@@ -76,7 +76,7 @@ public class DispatchGeoDistanceService {
     /**
      * 对候选车辆批量应用 N-1 距离混合（索引与 candidates 对齐）。
      */
-    public List<Double> applyGeoBlend(List<VehicleEntity> candidates,
+    public List<Double> applyGeoBlend(List<FleetVehicle> candidates,
                                       ParkStationResponse pickup,
                                       List<Double> parkDistancesPx) {
         if (!isGeoBlendEnabled() || candidates.isEmpty()) {
@@ -87,7 +87,7 @@ public class DispatchGeoDistanceService {
             return parkDistancesPx;
         }
         List<GeoPoint> origins = new ArrayList<>(candidates.size());
-        for (VehicleEntity vehicle : candidates) {
+        for (FleetVehicle vehicle : candidates) {
             origins.add(resolveVehicleGeo(vehicle).orElse(null));
         }
         if (origins.stream().allMatch(point -> point == null)) {

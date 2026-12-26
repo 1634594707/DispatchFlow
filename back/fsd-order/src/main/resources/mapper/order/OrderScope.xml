@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fsd.order.read.OrderScope">
+    <!-- 只投影订单主键。调用方绑定 parkId，未指定园区时由调用方省略整个条件。 -->
+    <sql id="activeIdsInPark">
+        SELECT id FROM t_order WHERE deleted = 0 AND park_id = #{parkId}
+    </sql>
+
+    <!-- 订单优先级排序权重：调用方通过 ${orderIdExpr} 传入任务表的订单主键列。 -->
+    <sql id="priorityRankForOrderId">
+        (SELECT CASE o.priority
+            WHEN 'P0' THEN 0
+            WHEN 'P1' THEN 1
+            WHEN 'P2' THEN 2
+            WHEN 'P3' THEN 3
+            ELSE 9
+        END
+        FROM t_order o
+        WHERE o.id = ${orderIdExpr})
+    </sql>
+</mapper>

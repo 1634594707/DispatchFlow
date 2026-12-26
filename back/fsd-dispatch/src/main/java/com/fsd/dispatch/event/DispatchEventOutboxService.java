@@ -1,6 +1,7 @@
 package com.fsd.dispatch.event;
 
 import com.fsd.dispatch.entity.DispatchEventOutboxEntity;
+import com.fsd.dispatch.vo.AdminDispatchDeadLetterResponse;
 import java.util.List;
 
 public interface DispatchEventOutboxService {
@@ -21,7 +22,7 @@ public interface DispatchEventOutboxService {
 
     List<DispatchEventOutboxEntity> listRetryableEvents(int limit);
 
-    List<DispatchEventOutboxEntity> listDeadLetterEvents(int limit);
+    List<AdminDispatchDeadLetterResponse> listDeadLetterEvents(int limit);
 
     DispatchDomainEvent rebuildDomainEvent(DispatchEventOutboxEntity entity);
 }

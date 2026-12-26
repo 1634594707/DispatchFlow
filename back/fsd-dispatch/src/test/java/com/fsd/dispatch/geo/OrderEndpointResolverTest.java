@@ -160,6 +160,17 @@ class OrderEndpointResolverTest {
     }
 
     @Test
+    void acceptsEndpointsWithinTheExpandedFourHundredMeterSnapRadius() {
+        OrderEndpointResolver.Accepted accepted = resolver.resolveForAcceptance(
+                PARK_ID, null, bd(121.0845), bd(31.9600),
+                null, bd(121.0800), bd(31.9600));
+
+        assertEquals("N2", accepted.auditResolution().pickupNodeCode());
+        assertTrue(accepted.auditResolution().pickupSnapMeters().doubleValue() > 250D);
+        assertTrue(accepted.auditResolution().pickupSnapMeters().doubleValue() <= 400D);
+    }
+
+    @Test
     void rejectsCoordinatesOutsideEveryDispatchableFence() {
         BusinessException error = assertThrows(BusinessException.class, () -> resolver.resolveForAcceptance(
                 PARK_ID, null, bd(121.2000), bd(31.9900),
@@ -192,7 +203,7 @@ class OrderEndpointResolverTest {
 
     @Test
     void rejectsWhenNoGraphNodeIsWithinSnapRadius() {
-        // 在范围内（围栏覆盖）但离任何节点都超过 250 m —— 这就是"图框里那一半没有路"的地方。
+        // 在范围内（围栏覆盖）但离任何节点都超过 400 m —— 这就是"图框里那一半没有路"的地方。
         BusinessException error = assertThrows(BusinessException.class, () -> resolver.resolveForAcceptance(
                 PARK_ID, null, bd(121.0790), bd(31.9560),
                 null, bd(121.0810), bd(31.9600)));

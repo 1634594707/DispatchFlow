@@ -26,10 +26,8 @@ import com.fsd.common.exception.BusinessException;
 import com.fsd.dispatch.vo.DispatchExceptionListItemResponse;
 import com.fsd.dispatch.vo.DispatchInterventionQueueResponse;
 import com.fsd.dispatch.dto.ParkOrderCreateRequest;
-import com.fsd.dispatch.entity.DispatchExceptionRecordEntity;
-import com.fsd.dispatch.entity.DispatchTaskEntity;
-import com.fsd.dispatch.mapper.DispatchTaskMapper;
-import com.fsd.dispatch.service.DispatchExceptionService;
+import com.fsd.dispatch.service.DispatchExceptionResolutionService;
+import com.fsd.dispatch.service.ParkStationService;
 import com.fsd.dispatch.service.DispatchTaskService;
 import com.fsd.dispatch.service.DispatchAdminQueryService;
 import com.fsd.dispatch.service.MobileOrderAuthService;
@@ -45,7 +43,6 @@ import com.fsd.dispatch.vo.ParkOrderSnapshotResponse;
 import com.fsd.dispatch.vo.ParkStationResponse;
 import com.fsd.dispatch.vo.ParkVehicleSnapshotResponse;
 import com.fsd.order.service.OrderAdminQueryService;
-import com.fsd.order.service.OrderQueryService;
 import com.fsd.order.vo.OrderAdminListItemResponse;
 import com.fsd.order.vo.OrderDetailResponse;
 import com.fsd.vehicle.service.VehicleAdminQueryService;
@@ -66,8 +63,6 @@ class AdminDispatchControllerTest {
     @Mock
     private OrderAdminQueryService orderAdminQueryService;
     @Mock
-    private OrderQueryService orderQueryService;
-    @Mock
     private OrderAdminDetailService orderAdminDetailService;
     @Mock
     private TaskAdminDetailService taskAdminDetailService;
@@ -76,9 +71,9 @@ class AdminDispatchControllerTest {
     @Mock
     private DispatchTaskService dispatchTaskService;
     @Mock
-    private DispatchTaskMapper dispatchTaskMapper;
+    private ParkStationService parkStationService;
     @Mock
-    private DispatchExceptionService dispatchExceptionService;
+    private DispatchExceptionResolutionService exceptionResolutionService;
     @Mock
     private AdminDashboardService adminDashboardService;
     @Mock
@@ -174,11 +169,7 @@ class AdminDispatchControllerTest {
 
     @Test
     void shouldRejectTaskWriteOutsideParkScope() {
-        DispatchTaskEntity task = new DispatchTaskEntity();
-        task.setId(10L);
-        task.setOrderId(100L);
-        when(dispatchTaskMapper.selectById(10L)).thenReturn(task);
-        when(adminParkScopeService.matchesOrder(100L, 2L)).thenReturn(false);
+        when(adminParkScopeService.matchesTask(10L, 2L)).thenReturn(false);
 
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> adminDispatchController.autoAssignTask(10L, 2L, httpServletRequest));
@@ -341,16 +332,18 @@ class AdminDispatchControllerTest {
         request.setAction("MARK_FAILED");
         request.setRemark("done");
 
-        // 控制器对 getException 返回值有非空校验（commit 224b7d3 增加 null guard），需桩定非空实体。
-        DispatchExceptionRecordEntity entity = new DispatchExceptionRecordEntity();
-        entity.setId(1L);
-        entity.setTaskId(100L);
-        entity.setExceptionStatus("OPEN");
-        when(dispatchExceptionService.getException(1L)).thenReturn(entity);
-
         ApiResponse<Void> response = adminDispatchController.resolveException(1L, request, httpServletRequest);
 
         assertEquals("SUCCESS", response.getCode());
+        verify(exceptionResolutionService).resolveException(1L, request.toDispatchRequest());
+    }
+
+    @Test
+    void shouldReportMissingDefaultParkMetadata() {
+        var response = adminDispatchController.getParkMetadata(null, httpServletRequest);
+
+        assertEquals("PARK_NOT_FOUND", response.getCode());
+        verify(parkStationService).findParkMetadata(null);
     }
 
     @Test

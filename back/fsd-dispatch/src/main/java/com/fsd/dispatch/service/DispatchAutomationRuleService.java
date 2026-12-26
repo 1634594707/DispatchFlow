@@ -1,7 +1,7 @@
 package com.fsd.dispatch.service;
 
 import com.fsd.dispatch.fleet.simulation.SimulationMotionState;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 
 public interface DispatchAutomationRuleService {
 
@@ -9,11 +9,11 @@ public interface DispatchAutomationRuleService {
     double resolvePeakDistanceFactor(Long parkId, double defaultFactor);
 
     /** Evaluate SOC / peak rules during simulation tick. */
-    void evaluateSimulationTick(Long parkId, VehicleEntity vehicle, SimulationMotionState state);
+    void evaluateSimulationTick(Long parkId, FleetVehicle vehicle, SimulationMotionState state);
 
     /** Evaluate energy rules for real fleet vehicles (creates charge exception when matched). */
-    boolean evaluateFleetEnergyRules(Long parkId, VehicleEntity vehicle, String runtimeStage);
+    boolean evaluateFleetEnergyRules(Long parkId, FleetVehicle vehicle, String runtimeStage);
 
     /** Hook automation rules when a geofence breach is detected. */
-    void evaluateGeofenceBreach(Long parkId, VehicleEntity vehicle, String geofenceCode, String breachType);
+    void evaluateGeofenceBreach(Long parkId, FleetVehicle vehicle, String geofenceCode, String breachType);
 }

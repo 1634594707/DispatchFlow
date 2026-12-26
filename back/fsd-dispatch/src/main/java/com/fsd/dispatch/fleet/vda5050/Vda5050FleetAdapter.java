@@ -4,7 +4,7 @@ import com.fsd.common.enums.VehicleLinkMode;
 import com.fsd.dispatch.dto.VehicleTelemetryRequest;
 import com.fsd.dispatch.fleet.FleetAdapter;
 import com.fsd.dispatch.fleet.real.RealFleetAdapter;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -21,7 +21,7 @@ public class Vda5050FleetAdapter implements FleetAdapter {
         return VehicleLinkMode.VDA5050;
     }
 
-    public boolean ingestTelemetry(VehicleEntity vehicle, VehicleTelemetryRequest request) {
+    public boolean ingestTelemetry(FleetVehicle vehicle, VehicleTelemetryRequest request) {
         return realFleetAdapter.ingestTelemetry(vehicle, request);
     }
 }

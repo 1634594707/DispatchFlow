@@ -142,7 +142,7 @@ class DbRoadGraphRouteServiceTest {
     }
 
     @Test
-    void localGraphServiceFallsBackWhenTheDbGraphCannotProduceARoute() {
+    void localGraphServiceReturnsUnavailableWhenTheActiveGraphCannotProduceARoute() {
         LocalPilotRoadGraphService legacy = new LocalPilotRoadGraphService(OsmPilotGeoTestSupport.repository());
         DbRoadGraphRouteService stub = mock(DbRoadGraphRouteService.class);
         when(stub.isEnabled()).thenReturn(true);
@@ -150,6 +150,8 @@ class DbRoadGraphRouteServiceTest {
         legacy.setDbRoadGraphRouteService(stub);
 
         RoadRouteResult result = legacy.planDrivingRoute(ORIGIN, DEST);
-        assertNotNull(result, "DB 图算不出来要退回老路径，而不是把这一跳丢掉");
+        assertNotNull(result);
+        assertTrue(result.polyline().isEmpty());
+        assertTrue(result.isForbiddenFallback());
     }
 }

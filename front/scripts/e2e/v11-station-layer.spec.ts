@@ -67,6 +67,6 @@ test.describe('cockpit station layer (§6.4 站点几何改读接口)', () => {
     // 免得以后有人把 catch 改回"静默退回副本"却看不出来）。
     await expect(notice).toContainText(/Request failed with status code 503|HTTP 503/)
     // 关键判据：不能因为"有内置副本"就安静地画出一张少点的图
-    await expect(page.getByText('待处理任务')).toBeVisible()
+    await expect(page.getByRole('heading', { name: '待处理任务' })).toBeVisible()
   })
 })

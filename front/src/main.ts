@@ -2,6 +2,7 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
+import { installRequestEffects } from './requestEffects'
 import 'ant-design-vue/dist/reset.css'
 import './styles/tokens.css'
 import './styles/global.less'
@@ -65,7 +66,12 @@ window.addEventListener(
   true,
 )
 
-app.use(createPinia())
+const pinia = createPinia()
+app.use(pinia)
+const removeRequestEffects = installRequestEffects(pinia, router)
+if (import.meta.hot) {
+  import.meta.hot.dispose(removeRequestEffects)
+}
 app.use(router)
 
 app.mount('#app')

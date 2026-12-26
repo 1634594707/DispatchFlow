@@ -1,7 +1,5 @@
 package com.fsd.dispatch.scheduler;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.fsd.common.enums.VehicleLinkMode;
 import com.fsd.dispatch.fleet.model.FleetRuntime;
 import com.fsd.dispatch.fleet.policy.FleetChargePolicy;
 import com.fsd.dispatch.fleet.service.FleetRuntimeService;
@@ -9,8 +7,8 @@ import com.fsd.dispatch.service.ChargingSessionService;
 import com.fsd.dispatch.service.DispatchAutomationRuleService;
 import com.fsd.dispatch.service.ParkingFacilityService;
 import com.fsd.dispatch.infra.DistributedJobLock;
-import com.fsd.vehicle.entity.VehicleEntity;
-import com.fsd.vehicle.mapper.VehicleMapper;
+import com.fsd.vehicle.dto.FleetVehicle;
+import com.fsd.vehicle.service.FleetVehicleQueryService;
 import java.time.Duration;
 import java.util.List;
 import org.slf4j.Logger;
@@ -24,7 +22,7 @@ public class FleetAutomationScheduler {
 
     private static final Logger log = LoggerFactory.getLogger(FleetAutomationScheduler.class);
 
-    private final VehicleMapper vehicleMapper;
+    private final FleetVehicleQueryService fleetQueryService;
     private final FleetRuntimeService fleetRuntimeService;
     private final FleetChargePolicy fleetChargePolicy;
     private final DispatchAutomationRuleService automationRuleService;
@@ -40,14 +38,14 @@ public class FleetAutomationScheduler {
     @Value("${fsd.automation.default-park-id:1}")
     private long defaultParkId;
 
-    public FleetAutomationScheduler(VehicleMapper vehicleMapper,
+    public FleetAutomationScheduler(FleetVehicleQueryService fleetQueryService,
                                     FleetRuntimeService fleetRuntimeService,
                                     FleetChargePolicy fleetChargePolicy,
                                     DispatchAutomationRuleService automationRuleService,
                                     ChargingSessionService chargingSessionService,
                                     ParkingFacilityService parkingFacilityService,
                                     DistributedJobLock jobLock) {
-        this.vehicleMapper = vehicleMapper;
+        this.fleetQueryService = fleetQueryService;
         this.fleetRuntimeService = fleetRuntimeService;
         this.fleetChargePolicy = fleetChargePolicy;
         this.automationRuleService = automationRuleService;
@@ -72,12 +70,8 @@ public class FleetAutomationScheduler {
     @Scheduled(fixedDelayString = "${fsd.automation.fleet-check-ms:120000}")
     public void evaluateRealFleetRules() {
         runAsJob(FLEET_RULE_JOB, Duration.ofMinutes(2), () -> {
-            List<VehicleEntity> vehicles = vehicleMapper.selectList(new LambdaQueryWrapper<VehicleEntity>()
-                    .eq(VehicleEntity::getDeleted, 0)
-                    .in(VehicleEntity::getLinkMode,
-                            VehicleLinkMode.REAL.name(),
-                            VehicleLinkMode.VDA5050.name()));
-            for (VehicleEntity vehicle : vehicles) {
+            List<FleetVehicle> vehicles = fleetQueryService.listRealFleet();
+            for (FleetVehicle vehicle : vehicles) {
                 if (vehicle.getCurrentTaskId() != null) {
                     continue;
                 }

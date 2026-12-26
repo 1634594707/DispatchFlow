@@ -16,11 +16,14 @@ import com.fsd.dispatch.dto.DispatchTaskCreateRequest;
 import com.fsd.dispatch.dto.DispatchTaskManualAssignRequest;
 import com.fsd.dispatch.entity.DispatchTaskEntity;
 import com.fsd.dispatch.event.DispatchEventPublisher;
+import com.fsd.dispatch.fleet.service.FleetRuntimeService;
 import com.fsd.dispatch.infra.DispatchLockService;
 import com.fsd.dispatch.infra.DispatchReportIdempotencyService;
 import com.fsd.dispatch.mapper.DispatchTaskMapper;
 import com.fsd.dispatch.service.DispatchPauseControlService;
 import com.fsd.dispatch.service.DispatchTaskService;
+import com.fsd.dispatch.service.PeakModeService;
+import com.fsd.dispatch.service.TrafficZoneControlService;
 import com.fsd.order.dto.OrderCreateRequest;
 import com.fsd.order.service.OrderService;
 import com.fsd.vehicle.dto.VehicleReportRequest;
@@ -74,6 +77,12 @@ class DispatchConcurrencyIntegrationTest {
     private AdminAuthService adminAuthService;
     @MockBean
     private AdminParkScopeService adminParkScopeService;
+    @MockBean
+    private TrafficZoneControlService trafficZoneControlService;
+    @MockBean
+    private FleetRuntimeService fleetRuntimeService;
+    @MockBean
+    private PeakModeService peakModeService;
 
     private ExecutorService executorService;
 
@@ -96,11 +105,11 @@ class DispatchConcurrencyIntegrationTest {
 
     @Test
     void shouldAllowOnlyOneTaskToOccupySameVehicleUnderConcurrency() throws Exception {
-        insertVehicle("VH-101", "Vehicle 101", "ONLINE", "IDLE");
+        insertVehicle("PARK-AV-101", "Vehicle 101", "ONLINE", "IDLE");
 
         Long taskId1 = createPendingTask("EXT-C-1");
         Long taskId2 = createPendingTask("EXT-C-2");
-        Long vehicleId = jdbcTemplate.queryForObject("SELECT id FROM t_vehicle WHERE vehicle_code = 'VH-101'", Long.class);
+        Long vehicleId = jdbcTemplate.queryForObject("SELECT id FROM t_vehicle WHERE vehicle_code = 'PARK-AV-101'", Long.class);
 
         DispatchTaskManualAssignRequest request = new DispatchTaskManualAssignRequest();
         request.setVehicleId(vehicleId);
@@ -164,10 +173,10 @@ class DispatchConcurrencyIntegrationTest {
      */
     @Test
     void lateReportCannotOverwriteCommittedTransition() {
-        insertVehicle("VH-LATE-1", "Late Vehicle", "ONLINE", "IDLE");
+        insertVehicle("PARK-AV-LATE-1", "Late Vehicle", "ONLINE", "IDLE");
         Long taskId = createPendingTask("EXT-LATE-1");
         Long vehicleId = jdbcTemplate.queryForObject(
-                "SELECT id FROM t_vehicle WHERE vehicle_code = 'VH-LATE-1'", Long.class);
+                "SELECT id FROM t_vehicle WHERE vehicle_code = 'PARK-AV-LATE-1'", Long.class);
         DispatchTaskManualAssignRequest assignRequest = new DispatchTaskManualAssignRequest();
         assignRequest.setVehicleId(vehicleId);
         assignRequest.setOperatorId("dispatcher-late");
@@ -175,15 +184,15 @@ class DispatchConcurrencyIntegrationTest {
         dispatchTaskService.manualAssignTask(taskId, assignRequest);
         when(dispatchReportIdempotencyService.markIfFirstReport(any())).thenReturn(true);
 
-        vehicleReportService.handleReport(report(taskId, "VH-LATE-1", "START_EXECUTE"));
+        vehicleReportService.handleReport(report(taskId, "PARK-AV-LATE-1", "START_EXECUTE"));
         assertEquals("EXECUTING", taskStatus(taskId));
 
-        vehicleReportService.handleReport(report(taskId, "VH-LATE-1", "TASK_SUCCESS"));
+        vehicleReportService.handleReport(report(taskId, "PARK-AV-LATE-1", "TASK_SUCCESS"));
         assertEquals("SUCCESS", taskStatus(taskId));
 
         String outcome;
         try {
-            vehicleReportService.handleReport(report(taskId, "VH-LATE-1", "TASK_FAILED"));
+            vehicleReportService.handleReport(report(taskId, "PARK-AV-LATE-1", "TASK_FAILED"));
             outcome = "OK";
         } catch (BusinessException ex) {
             outcome = ex.getCode();
@@ -209,10 +218,10 @@ class DispatchConcurrencyIntegrationTest {
      */
     @Test
     void conditionalUpdateMustMissRowThatChangedAfterItWasRead() {
-        insertVehicle("VH-STALE-1", "Stale Vehicle", "ONLINE", "IDLE");
+        insertVehicle("PARK-AV-STALE-1", "Stale Vehicle", "ONLINE", "IDLE");
         Long taskId = createPendingTask("EXT-STALE-1");
         Long vehicleId = jdbcTemplate.queryForObject(
-                "SELECT id FROM t_vehicle WHERE vehicle_code = 'VH-STALE-1'", Long.class);
+                "SELECT id FROM t_vehicle WHERE vehicle_code = 'PARK-AV-STALE-1'", Long.class);
         DispatchTaskManualAssignRequest assignRequest = new DispatchTaskManualAssignRequest();
         assignRequest.setVehicleId(vehicleId);
         assignRequest.setOperatorId("dispatcher-stale");
@@ -258,8 +267,9 @@ class DispatchConcurrencyIntegrationTest {
         orderRequest.setExternalOrderNo(externalOrderNo);
         orderRequest.setSourceType("MANUAL");
         orderRequest.setBizType("DELIVERY");
-        orderRequest.setPickupPointId(11L);
-        orderRequest.setDropoffPointId(22L);
+        // 人工派车会复核站点归属，必须与 IntegrationTestSchema.seedParkData 中的 ACTIVE 站点一致
+        orderRequest.setPickupPointId(101L);
+        orderRequest.setDropoffPointId(201L);
         orderRequest.setPriority("P1");
 
         Long orderId = orderService.createOrder(orderRequest).getOrderId();
@@ -276,7 +286,7 @@ class DispatchConcurrencyIntegrationTest {
                     vehicle_code, vehicle_name, vehicle_type, online_status, dispatch_status,
                     current_task_id, current_order_id, current_latitude, current_longitude,
                     battery_level, last_report_time, remark, deleted
-                ) VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?, NULL, NULL, 0)
+                ) VALUES (?, ?, ?, ?, ?, NULL, NULL, 31.9604, 121.0744, ?, CURRENT_TIMESTAMP, NULL, 0)
                 """,
                 vehicleCode, vehicleName, "CAR", onlineStatus, dispatchStatus, 100);
     }

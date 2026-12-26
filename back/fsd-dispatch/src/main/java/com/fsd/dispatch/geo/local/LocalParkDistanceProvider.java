@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 /**
  * 本地距离兜底 provider：基于 haversine 球面距离（米），不依赖任何外部服务。
  *
- * <p>作为距离链的离线兜底，排在高德外部矩阵之后（{@code @Order(20)}）；
+ * <p>作为默认的离线距离 provider（{@code @Order(20)}）；
  * 全部 provider 失败时领域服务退回园区像素距离（parkDistancesPx）。
  */
 @Service

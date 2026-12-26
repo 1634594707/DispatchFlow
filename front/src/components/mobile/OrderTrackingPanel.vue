@@ -2,13 +2,21 @@
   <section class="tracking-panel">
     <div class="panel-head">
       <div>
-        <span class="panel-title">{{ isCompleted ? '配送已完成' : '配送进行中' }}</span>
+        <span class="panel-title">{{ panelTitle }}</span>
         <span class="panel-sub">{{ order.orderNo }}</span>
       </div>
       <span class="stage-badge" :class="stageClass(order.runtimeStage)">
         {{ stageLabel(order.runtimeStage) }}
       </span>
     </div>
+
+    <div v-if="connectionStale" class="connection-alert" role="status">
+      <strong>追踪连接中断</strong>
+      <span>当前显示最后一次成功获取的信息。</span>
+    </div>
+    <p v-if="lastUpdatedLabel" class="tracking-freshness">
+      追踪信息最近更新于 {{ lastUpdatedLabel }}
+    </p>
 
     <div v-if="activeOrders.length > 1" class="order-switch">
       <button
@@ -23,14 +31,9 @@
       </button>
     </div>
 
-    <!--
-      图层读数（§4 T2-a/T2-c）挂在 .map-shell 上：marker 画在高德 canvas 里、DOM 数不到，
-      这组 data-* 就是 e2e 唯一的计数钩子。**放在常驻可见的容器上而不是单独一个小条**，
-      因为单独的小条在两个 chip 都撤掉后会变成零高度（`toBeVisible()` 当场红），
-      而放进行内 v-if 的地图容器又会在"没配高德 Key"时整个消失（CI 就是那种环境）。
-      ⚠ 移动端这张图的判据是"设施必须为 0"（v14 钉 swap/charging/facility-points 三个 0）。
-    -->
+    <!-- 图层读数用于追踪地图回归验收。 -->
     <div
+      v-if="!isTerminalUnsuccessful"
       class="map-shell"
       data-testid="tracking-map-legend"
       :data-vehicle-markers="layerSummary?.vehicles ?? -1"
@@ -43,7 +46,7 @@
       <div v-if="routeAnomalyText" class="route-anomaly">{{ routeAnomalyText }}</div>
 
       <div v-if="geoMapAvailable" class="map-wrap geo">
-        <AmapGeoMap
+        <GeoMap
           class="geo-map"
           :center="mapCenter"
           :zoom="16"
@@ -57,8 +60,7 @@
         />
       </div>
       <div v-else class="map-wrap geo-map-unconfigured" data-testid="tracking-map-unconfigured">
-        <p>地理底图未配置：本页需要高德 JS Key（<code>VITE_AMAP_KEY</code> /
-          <code>VITE_AMAP_SECURITY_CODE</code>）。</p>
+        <p>地理底图当前不可用，请检查地图配置。</p>
       </div>
 
       <div class="map-meta">
@@ -81,12 +83,12 @@
       <p v-if="vehicleSpec" class="vehicle-spec" data-testid="vehicle-spec">{{ vehicleSpec }}</p>
     </div>
 
-    <div v-if="order.estimatedArrivalTime" class="eta-info">
+    <div v-if="!isCompleted && !isTerminalUnsuccessful && order.estimatedArrivalTime" class="eta-info">
       <span class="eta-label">预计到达</span>
       <span class="eta-time">{{ formatTime(order.estimatedArrivalTime) }}</span>
     </div>
 
-    <div class="summary-grid">
+    <div v-if="!isTerminalUnsuccessful" class="summary-grid">
       <div class="summary-cell">
         <label>取货</label>
         <strong>{{ order.pickupStation.stationCode }}</strong>
@@ -109,7 +111,7 @@
       </div>
     </div>
 
-    <div class="timeline">
+    <div v-if="!isTerminalUnsuccessful" class="timeline">
       <div
         v-for="step in timelineSteps"
         :key="step.key"
@@ -121,16 +123,28 @@
       </div>
     </div>
 
-    <div v-if="isCompleted" class="completed-cta">
-      <p>本单已送达，可继续下一单短驳配送。</p>
-      <button type="button" class="cta-btn" @click="$emit('orderAgain')">再下一单</button>
+    <div
+      v-if="isCompleted || isFailed || isCancelled"
+      class="completed-cta"
+      :class="{ 'terminal-failure': isFailed, 'terminal-cancelled': isCancelled }"
+      role="status"
+    >
+      <p v-if="isFailed">配送未能完成。{{ order.failReasonMsg || '暂未提供失败原因，可联系园区调度员核对。' }}</p>
+      <p v-else-if="isCancelled">此订单已取消，如仍需配送，可重新下单。</p>
+      <p v-else>本单已送达，可继续下一单短驳配送。</p>
+      <p v-if="isCompleted && order.finishTime" class="terminal-time">
+        完成时间 {{ formatTime(order.finishTime) }}
+      </p>
+      <button type="button" class="cta-btn" @click="$emit('orderAgain')">
+        {{ isCompleted ? '再下一单' : '重新下单' }}
+      </button>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import AmapGeoMap from '@/components/map/AmapGeoMap.vue'
+import GeoMap from '@/components/map/GeoMap.vue'
 import { parkDeliveryStageLabel } from '@/constants/parkDelivery'
 import type { GeoMapMarker, GeoMapPolygon, GeoMapPolyline } from '@/maps/types'
 import type { ParkOrderSnapshot, ParkOrderTrackRow, ParkStation, ParkVehicleSnapshot } from '@/types/park'
@@ -174,6 +188,38 @@ defineEmits<{
 }>()
 
 const isCompleted = computed(() => props.order.runtimeStage === 'COMPLETED')
+const isFailed = computed(() => props.order.runtimeStage === 'FAILED')
+const isCancelled = computed(() => props.order.runtimeStage === 'CANCELLED')
+const isTerminalUnsuccessful = computed(() => isFailed.value || isCancelled.value)
+
+const panelTitle = computed(() => {
+  switch (props.order.runtimeStage) {
+    case 'PENDING_ASSIGNMENT':
+    case 'PENDING_ASSIGN':
+    case 'WAITING_DISPATCH':
+      return '已接单，正在安排车辆'
+    case 'HEADING_TO_PICKUP':
+    case 'TO_PICKUP':
+      return '车辆正在前往取货点'
+    case 'LOADING':
+      return '车辆已到达，请完成装货'
+    case 'HEADING_TO_DROPOFF':
+    case 'TO_DROPOFF':
+      return '正在配送'
+    case 'UNLOADING':
+      return '车辆已到达送货点，请完成交接'
+    case 'MANUAL_PENDING':
+      return '配送遇到异常，调度员正在处理'
+    case 'FAILED':
+      return '配送失败'
+    case 'CANCELLED':
+      return '订单已取消'
+    case 'COMPLETED':
+      return '配送已完成'
+    default:
+      return parkDeliveryStageLabel(props.order.runtimeStage)
+  }
+})
 
 const currentTarget = computed((): ParkStation | null => {
   const stage = props.order.runtimeStage
@@ -193,6 +239,7 @@ const currentTargetLabel = computed(() => {
 
 const timelineState = computed(() => {
   const stage = props.order.runtimeStage
+  if (stage === 'FAILED' || stage === 'CANCELLED') return 0
   if (stage === 'COMPLETED') return 4
   if (['TO_DROPOFF', 'HEADING_TO_DROPOFF', 'UNLOADING'].includes(stage)) return 3
   if (['TO_PICKUP', 'HEADING_TO_PICKUP', 'LOADING'].includes(stage)) return 2
@@ -208,9 +255,14 @@ const timelineSteps = computed(() => [
 
 const timelineHint = computed(() => {
   if (isCompleted.value) return '可继续下单'
+  if (isFailed.value) return '配送未能完成，请查看处理说明'
+  if (isCancelled.value) return '此订单已取消'
+  if (props.order.runtimeStage === 'MANUAL_PENDING') return '调度员正在处理配送异常'
+  if (props.order.runtimeStage === 'LOADING') return '车辆已到达取货点，请完成装货'
+  if (props.order.runtimeStage === 'UNLOADING') return '车辆已到达送货点，请完成交接'
   if (timelineState.value >= 3) return '沿道路前往送货点'
   if (timelineState.value >= 2) return '沿道路前往取货点'
-  return '等待派车或已接单'
+  return '已接单，正在安排车辆'
 })
 
 function stageLabel(stage: string) {
@@ -219,6 +271,7 @@ function stageLabel(stage: string) {
 
 function stageClass(stage: string) {
   if (stage === 'COMPLETED') return 'done'
+  if (stage === 'CANCELLED') return 'cancelled'
   if (stage === 'FAILED' || stage === 'MANUAL_PENDING') return 'risk'
   if (stage === 'LOADING' || stage === 'UNLOADING') return 'hold'
   return 'run'
@@ -296,6 +349,12 @@ function formatTime(time: string): string {
   color: var(--fsd-success);
   background: var(--fsd-success-bg);
   border: 1px solid color-mix(in srgb, var(--fsd-success) 30%, transparent);
+}
+
+.stage-badge.cancelled {
+  color: var(--fsd-text-secondary);
+  background: var(--fsd-bg-elevated);
+  border: 1px solid var(--fsd-border);
 }
 
 .stage-badge.risk {
@@ -643,6 +702,22 @@ function formatTime(time: string): string {
   font-size: 13px;
   color: var(--fsd-text-secondary);
   line-height: 1.5;
+}
+
+.completed-cta.terminal-failure {
+  border-left-color: var(--fsd-error);
+  background: var(--fsd-error-bg);
+}
+
+.completed-cta.terminal-cancelled {
+  border-left-color: var(--fsd-border-active);
+  background: var(--fsd-bg-elevated);
+}
+
+.completed-cta .terminal-time {
+  margin-top: -6px;
+  font-family: var(--fsd-font-mono);
+  font-size: 11px;
 }
 
 .cta-btn {

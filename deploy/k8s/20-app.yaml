@@ -4,7 +4,6 @@
 # env 是**逐条抄 `docker-compose.prod.yml` 的 backend.environment**，只有下面三处刻意不同，
 # 每处都写了原因 —— 压测环境一旦与线上口径悄悄分叉，测出来的 p95 就没有对外意义：
 #   1) DB_USE_SSL=false          集群内同 pod 网络，TLS 握手噪声会进 p95（线上走 TLS 是另一条账）
-#   2) FSD_AMAP_DRIVING_ENABLED=false 见 k6 场景文件里的"外部依赖"一节：不关就是把高德的延迟当成我们的
 #   3) FSD_PARK_SIMULATION_ENABLED=false 起跑时序需要它，由 run-perf.sh 灌完 seed 后翻成 true
 apiVersion: apps/v1
 kind: Deployment
@@ -64,11 +63,8 @@ spec:
             # 天花板，是那行代码的天花板。
             - { name: MOBILE_ORDER_REQUIRE_KEY, value: "false" }
             - { name: FSD_MOBILE_ORDER_UNSAFE_NO_AUTH, value: "true" }
-            # 高德驾车规划：关掉。开着时每次路线规划都可能出网打 restapi.amap.com（4s 超时、1h 缓存），
             # 那会把第三方延迟和个人 key 的配额烧进"我们的 p95"里。关掉后 ChainedRoadRouteService 走
             # 本地路网图 —— 这才是被测对象。
-            - { name: FSD_AMAP_DRIVING_ENABLED, value: "false" }
-            - { name: FSD_AMAP_WEB_SERVICE_KEY, value: "" }
             - name: DB_PASSWORD
               valueFrom: { secretKeyRef: { name: dispatchflow-perf, key: MYSQL_ROOT_PASSWORD } }
             - name: RABBITMQ_USERNAME

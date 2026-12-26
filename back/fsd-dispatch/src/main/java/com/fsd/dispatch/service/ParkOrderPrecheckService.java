@@ -25,10 +25,19 @@ public interface ParkOrderPrecheckService {
                           String serviceHours,
                           String mapVersion,
                           String reasonCode, String reasonMessage,
-                          Double pickupSnapMeters, Double dropoffSnapMeters) {
+                          Double pickupSnapMeters, Double dropoffSnapMeters,
+                          boolean dispatchPaused, String pauseReason) {
 
         public static PrecheckResult rejected(String code, String message, String mapVersion) {
-            return new PrecheckResult(false, null, null, null, null, null, mapVersion, code, message, null, null);
+            return new PrecheckResult(false, null, null, null, null, null, mapVersion, code, message, null, null,
+                    false, null);
+        }
+
+        /** 附上园区暂停派单状态，让移动端营业提示和下单按钮共用同一份结论。 */
+        public PrecheckResult withPauseState(boolean paused, String reason) {
+            return new PrecheckResult(accepted, pickupDoor, dropoffDoor, pickupName, dropoffName,
+                    serviceHours, mapVersion, reasonCode, reasonMessage, pickupSnapMeters, dropoffSnapMeters,
+                    paused, reason);
         }
     }
 

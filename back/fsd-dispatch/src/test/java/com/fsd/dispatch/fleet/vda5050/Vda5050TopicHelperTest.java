@@ -3,14 +3,14 @@ package com.fsd.dispatch.fleet.vda5050;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import org.junit.jupiter.api.Test;
 
 class Vda5050TopicHelperTest {
 
     @Test
     void shouldBuildOrderTopicFromVehicle() {
-        VehicleEntity vehicle = new VehicleEntity();
+        FleetVehicle vehicle = new FleetVehicle();
         vehicle.setVdaManufacturer("DispatchFlow");
         vehicle.setVdaSerialNumber("AGV-001");
         vehicle.setVdaInterfaceName("uagv/v2");

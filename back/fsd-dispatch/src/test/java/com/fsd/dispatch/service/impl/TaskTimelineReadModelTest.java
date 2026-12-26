@@ -21,8 +21,8 @@ import com.fsd.dispatch.service.DispatchRouteService;
 import com.fsd.dispatch.service.DispatchTaskService;
 import com.fsd.dispatch.service.ParkPilotService;
 import com.fsd.dispatch.vo.TaskTimelineResponse;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.order.mapper.OrderMapper;
+import com.fsd.order.service.OrderQueryService;
+import com.fsd.order.service.OrderQueryService.OrderCreation;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,7 +36,7 @@ class TaskTimelineReadModelTest {
     private DispatchTaskMapper dispatchTaskMapper;
     private DispatchExceptionRecordMapper exceptionRecordMapper;
     private DispatchTaskOperateLogMapper operateLogMapper;
-    private OrderMapper orderMapper;
+    private OrderQueryService orderQueryService;
     private DispatchAdminQueryServiceImpl queryService;
 
     @BeforeEach
@@ -44,7 +44,7 @@ class TaskTimelineReadModelTest {
         dispatchTaskMapper = mock(DispatchTaskMapper.class);
         exceptionRecordMapper = mock(DispatchExceptionRecordMapper.class);
         operateLogMapper = mock(DispatchTaskOperateLogMapper.class);
-        orderMapper = mock(OrderMapper.class);
+        orderQueryService = mock(OrderQueryService.class);
         queryService = new DispatchAdminQueryServiceImpl(
                 dispatchTaskMapper,
                 exceptionRecordMapper,
@@ -54,7 +54,7 @@ class TaskTimelineReadModelTest {
                 mock(ParkPilotService.class),
                 mock(FleetRuntimeService.class),
                 mock(FleetChargePolicy.class),
-                orderMapper,
+                orderQueryService,
                 mock(DispatchRouteService.class));
     }
 
@@ -69,12 +69,7 @@ class TaskTimelineReadModelTest {
         task.setStatus("ASSIGNED");
         when(dispatchTaskMapper.selectById(11L)).thenReturn(task);
 
-        OrderEntity order = new OrderEntity();
-        order.setId(22L);
-        order.setSourceType("PARK");
-        order.setStatus("DISPATCHED");
-        order.setCreatedAt(base);
-        when(orderMapper.selectById(22L)).thenReturn(order);
+        when(orderQueryService.findOrderCreation(22L)).thenReturn(new OrderCreation(base, "DISPATCHED", "PARK"));
 
         DispatchTaskOperateLogEntity createLog = log("CREATE_TASK", null, "PENDING", "SYSTEM", "system", base.plusMinutes(1));
         DispatchTaskOperateLogEntity assignLog = log("AUTO_ASSIGN", "ASSIGNING", "ASSIGNED", "SYSTEM", "system", base.plusMinutes(2), "Auto assign success");

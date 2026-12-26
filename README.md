@@ -44,7 +44,7 @@ DispatchFlow 是面向园区短驳配送场景的无人车调度平台，覆盖
 
 | 层级 | 技术 |
 | --- | --- |
-| 前端 | Vue 3.5、TypeScript 5.7、Vite 6、Ant Design Vue 4.2、Pinia、高德地图 JS API、Capacitor 8、PWA |
+| 前端 | Vue 3.5、TypeScript 5.7、Vite 6、Ant Design Vue 4.2、Pinia、Leaflet / OpenStreetMap、Capacitor 8、PWA |
 | 后端 | Java 21、Spring Boot 3.3.12、MyBatis-Plus、Flyway、SpringDoc OpenAPI |
 | 数据与消息 | MySQL 8.4、Redis 7.4、RabbitMQ 3.13、Mosquitto MQTT |
 | 工程化 | Maven 多模块、ESLint、vue-tsc、Playwright、JaCoCo、Checkstyle、SpotBugs |
@@ -185,7 +185,6 @@ LOAD_DEMO_DATA=1 docker compose up -d
 | `FSD_ADMIN_AUTH_ENABLED` | 管理端鉴权 | `true` |
 | `FSD_ADMIN_TOKEN_HMAC_KEY` | 会话令牌签名密钥 | 空（生产必须设置） |
 | `FSD_CORS_ALLOWED_ORIGINS` | 允许的前端来源，逗号分隔 | 空 |
-| `FSD_AMAP_WEB_SERVICE_KEY` | 高德 Web 服务 Key（后端路线规划） | 空 |
 | `MOBILE_ORDER_REQUIRE_KEY` | 移动下单是否要求 API Key | `true` |
 | `FSD_MOBILE_ORDER_UNSAFE_NO_AUTH` | 显式允许匿名移动下单 | `false` |
 
@@ -195,8 +194,9 @@ LOAD_DEMO_DATA=1 docker compose up -d
 - 运行时：部署后编辑 `front/public/runtime-config.js`，参考
   `front/public/runtime-config.example.js`，无需重新打包。
 
-高德地图是可选依赖。未配置 `VITE_AMAP_KEY` 时，前端回退到园区示意图；
-后端未配置 Web 服务 Key 时，路线规划使用本地 OSM 路网。
+地图默认使用 Leaflet 与 OpenStreetMap 瓦片，可通过 `VITE_MAP_TILE_URL` 配置自托管底图。
+后端使用本地 OSM / 园区路网规划取送路径，车辆按道路折线行驶。路网不可达时返回任务失败原因。
+地图显示边界将业务 GCJ-02 坐标转换为 WGS-84，点选后转换回业务坐标。
 
 ## 开发命令
 
@@ -282,8 +282,9 @@ GitHub Release 工作流会构建后端 JAR、前端静态包、SQL 基线与数
 
 - **OpenStreetMap**：本地路网与部分地理数据来自 OSM，遵循
   [ODbL](https://www.openstreetmap.org/copyright)。再分发或衍生数据时请保留署名与许可。
-- **高德地图**：仅在配置了 Key 时按需调用在线服务。仓库不包含高德驾车路径的派生几何，
-  也不允许把高德返回的路线几何作为离线数据再分发；使用时请遵守高德开放平台协议与配额限制。
+- **地图与道路** 使用 Leaflet、OpenStreetMap 和园区本地路网。存量数据库可重复执行
+  `back/sql/seed/park_legacy_map_cleanup.sql` 清理历史派生路段，再装载当前 OSM 路网种子。
+  自托管瓦片时通过 `VITE_MAP_ATTRIBUTION` 配置对应署名。
 - **演示数据**：`deploy/data-packs/demo-business` 为合成数据，不含真实订单、用户或车辆信息。
 - **品牌与地点**：演示数据使用 `PARK-*` 与园区通用口径；底图上的公开地点名称仅用于演示，
   不包含真实客户订单、用户或车辆信息。

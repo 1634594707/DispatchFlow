@@ -19,7 +19,7 @@
 -- `coord_lng/coord_lat` **成对取自同一行 `t_station`**（GCJ↔像素互转只在 `ParkGeoTransformService`
 -- 一处，脚本里重算必漂）；`entry/exit_node_code` 取该设施最近的路网节点，只为给管理页一个可读流线，
 -- 不参与路由（代码里只有 `InfrastructureAdminServiceImpl` 读它）。
--- 分布：总仓库 6 + 基地充电站 3 + 其余 7 站（3/3/3/3/3/3/2）= 29。
+-- 分布：基地固定位 6 + 12 个充电站各 2–3 台 = 35；远端站点共 11 处，车辆不再集中在少数几个补能点。
 --
 -- ⚠ 这是地理内容，走 seed 不走迁移；灌 seed 前必须先停后端（否则仿真器每 tick 在写车位状态，
 --   灌完立刻被覆盖）。P1..P6 原有的 OCCUPIED/occupied_vehicle_id 不在本文件的更新列里，不会被解开。
@@ -43,63 +43,63 @@ SELECT s.park_id, m.slot_code, CONCAT('车场待命位 ', SUBSTRING(m.slot_code,
   0, s.coord_x, s.coord_y, s.coord_lng, s.coord_lat,
   'FREE', NULL, m.sort_order, CONCAT('落在设施 ', s.station_code, ' 位内（同点位）'), 0
 FROM (
-  SELECT 'P7' AS slot_code, 7 AS sort_order, 'FSD-HUB-01' AS station_code
+  SELECT 'P7' AS slot_code, 7 AS sort_order, 'FSD-CHG-01' AS station_code
   UNION ALL
-  SELECT 'P8' AS slot_code, 8 AS sort_order, 'FSD-HUB-01' AS station_code
+  SELECT 'P8' AS slot_code, 8 AS sort_order, 'FSD-CHG-01' AS station_code
   UNION ALL
-  SELECT 'P9' AS slot_code, 9 AS sort_order, 'FSD-HUB-01' AS station_code
+  SELECT 'P9' AS slot_code, 9 AS sort_order, 'FSD-CHG-02' AS station_code
   UNION ALL
-  SELECT 'P10' AS slot_code, 10 AS sort_order, 'FSD-HUB-01' AS station_code
+  SELECT 'P10' AS slot_code, 10 AS sort_order, 'FSD-CHG-02' AS station_code
   UNION ALL
-  SELECT 'P11' AS slot_code, 11 AS sort_order, 'FSD-HUB-01' AS station_code
+  SELECT 'P11' AS slot_code, 11 AS sort_order, 'FSD-CHG-02' AS station_code
   UNION ALL
-  SELECT 'P12' AS slot_code, 12 AS sort_order, 'FSD-HUB-01' AS station_code
+  SELECT 'P12' AS slot_code, 12 AS sort_order, 'FSD-CHG-03' AS station_code
   UNION ALL
-  SELECT 'P13' AS slot_code, 13 AS sort_order, 'FSD-CHG-01' AS station_code
+  SELECT 'P13' AS slot_code, 13 AS sort_order, 'FSD-CHG-03' AS station_code
   UNION ALL
-  SELECT 'P14' AS slot_code, 14 AS sort_order, 'FSD-CHG-01' AS station_code
+  SELECT 'P14' AS slot_code, 14 AS sort_order, 'FSD-CHG-03' AS station_code
   UNION ALL
-  SELECT 'P15' AS slot_code, 15 AS sort_order, 'FSD-CHG-01' AS station_code
+  SELECT 'P15' AS slot_code, 15 AS sort_order, 'FSD-CHG-04' AS station_code
   UNION ALL
-  SELECT 'P16' AS slot_code, 16 AS sort_order, 'FSD-CHG-11' AS station_code
+  SELECT 'P16' AS slot_code, 16 AS sort_order, 'FSD-CHG-04' AS station_code
   UNION ALL
-  SELECT 'P17' AS slot_code, 17 AS sort_order, 'FSD-CHG-11' AS station_code
+  SELECT 'P17' AS slot_code, 17 AS sort_order, 'FSD-CHG-04' AS station_code
   UNION ALL
-  SELECT 'P18' AS slot_code, 18 AS sort_order, 'FSD-CHG-11' AS station_code
+  SELECT 'P18' AS slot_code, 18 AS sort_order, 'FSD-CHG-05' AS station_code
   UNION ALL
-  SELECT 'P19' AS slot_code, 19 AS sort_order, 'FSD-CHG-02' AS station_code
+  SELECT 'P19' AS slot_code, 19 AS sort_order, 'FSD-CHG-05' AS station_code
   UNION ALL
-  SELECT 'P20' AS slot_code, 20 AS sort_order, 'FSD-CHG-02' AS station_code
+  SELECT 'P20' AS slot_code, 20 AS sort_order, 'FSD-CHG-05' AS station_code
   UNION ALL
-  SELECT 'P21' AS slot_code, 21 AS sort_order, 'FSD-CHG-02' AS station_code
+  SELECT 'P21' AS slot_code, 21 AS sort_order, 'FSD-CHG-06' AS station_code
   UNION ALL
-  SELECT 'P22' AS slot_code, 22 AS sort_order, 'FSD-CHG-12' AS station_code
+  SELECT 'P22' AS slot_code, 22 AS sort_order, 'FSD-CHG-06' AS station_code
   UNION ALL
-  SELECT 'P23' AS slot_code, 23 AS sort_order, 'FSD-CHG-12' AS station_code
+  SELECT 'P23' AS slot_code, 23 AS sort_order, 'FSD-CHG-06' AS station_code
   UNION ALL
-  SELECT 'P24' AS slot_code, 24 AS sort_order, 'FSD-CHG-12' AS station_code
+  SELECT 'P24' AS slot_code, 24 AS sort_order, 'FSD-CHG-07' AS station_code
   UNION ALL
-  SELECT 'P25' AS slot_code, 25 AS sort_order, 'FSD-CHG-03' AS station_code
+  SELECT 'P25' AS slot_code, 25 AS sort_order, 'FSD-CHG-07' AS station_code
   UNION ALL
-  SELECT 'P26' AS slot_code, 26 AS sort_order, 'FSD-CHG-03' AS station_code
+  SELECT 'P26' AS slot_code, 26 AS sort_order, 'FSD-CHG-08' AS station_code
   UNION ALL
-  SELECT 'P27' AS slot_code, 27 AS sort_order, 'FSD-CHG-03' AS station_code
+  SELECT 'P27' AS slot_code, 27 AS sort_order, 'FSD-CHG-08' AS station_code
   UNION ALL
-  SELECT 'P28' AS slot_code, 28 AS sort_order, 'FSD-CHG-04' AS station_code
+  SELECT 'P28' AS slot_code, 28 AS sort_order, 'FSD-CHG-09' AS station_code
   UNION ALL
-  SELECT 'P29' AS slot_code, 29 AS sort_order, 'FSD-CHG-04' AS station_code
+  SELECT 'P29' AS slot_code, 29 AS sort_order, 'FSD-CHG-09' AS station_code
   UNION ALL
-  SELECT 'P30' AS slot_code, 30 AS sort_order, 'FSD-CHG-04' AS station_code
+  SELECT 'P30' AS slot_code, 30 AS sort_order, 'FSD-CHG-10' AS station_code
   UNION ALL
-  SELECT 'P31' AS slot_code, 31 AS sort_order, 'FSD-CHG-05' AS station_code
+  SELECT 'P31' AS slot_code, 31 AS sort_order, 'FSD-CHG-10' AS station_code
   UNION ALL
-  SELECT 'P32' AS slot_code, 32 AS sort_order, 'FSD-CHG-05' AS station_code
+  SELECT 'P32' AS slot_code, 32 AS sort_order, 'FSD-CHG-11' AS station_code
   UNION ALL
-  SELECT 'P33' AS slot_code, 33 AS sort_order, 'FSD-CHG-05' AS station_code
+  SELECT 'P33' AS slot_code, 33 AS sort_order, 'FSD-CHG-11' AS station_code
   UNION ALL
-  SELECT 'P34' AS slot_code, 34 AS sort_order, 'FSD-CHG-06' AS station_code
+  SELECT 'P34' AS slot_code, 34 AS sort_order, 'FSD-CHG-12' AS station_code
   UNION ALL
-  SELECT 'P35' AS slot_code, 35 AS sort_order, 'FSD-CHG-06' AS station_code
+  SELECT 'P35' AS slot_code, 35 AS sort_order, 'FSD-CHG-12' AS station_code
 ) m
 JOIN t_station s ON s.station_code = m.station_code AND s.deleted = 0
 ON DUPLICATE KEY UPDATE `slot_name` = VALUES(`slot_name`), `slot_type` = VALUES(`slot_type`),

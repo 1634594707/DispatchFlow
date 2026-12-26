@@ -60,6 +60,7 @@ public class OrderServiceImpl implements OrderService {
         }
         orderEntity.setPriority(request.getPriority());
         orderEntity.setStatus(OrderStatus.WAITING_DISPATCH.name());
+        orderEntity.setWeight(request.getWeight());
         orderEntity.setRemark(request.getRemark());
         orderEntity.setCreatedBy(request.getClientId() == null || request.getClientId().isBlank()
                 ? "system"

@@ -4,7 +4,7 @@ import com.fsd.dispatch.config.DispatchPolicyProperties;
 import com.fsd.dispatch.core.AssignmentSolver;
 import com.fsd.dispatch.core.RankedCandidate;
 import com.fsd.dispatch.metrics.DispatchDecisionMetrics;
-import com.fsd.order.entity.OrderEntity;
+import com.fsd.order.dto.OrderSnapshot;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -58,19 +58,19 @@ public class DispatchBatchAssignServiceImpl implements DispatchBatchAssignServic
     }
 
     @Override
-    public BatchAssignOutcome assignOrders(List<OrderEntity> pendingOrders) {
+    public BatchAssignOutcome assignOrders(List<OrderSnapshot> pendingOrders) {
         long startedAt = System.nanoTime();
         if (pendingOrders == null || pendingOrders.isEmpty()) {
             return new BatchAssignOutcome("GREEDY", 0, 0, 0, 0D, 0D, null, Map.of());
         }
         int limit = properties.getBatchMaxPoolSize();
-        List<OrderEntity> pool = pendingOrders.size() <= limit
+        List<OrderSnapshot> pool = pendingOrders.size() <= limit
                 ? pendingOrders : new ArrayList<>(pendingOrders.subList(0, limit));
 
         List<List<RankedCandidate>> rankedPerOrder = new ArrayList<>(pool.size());
         Set<Long> vehicleIdSet = new LinkedHashSet<>();
         Map<Long, String> vehicleCodeById = new LinkedHashMap<>();
-        for (OrderEntity order : pool) {
+        for (OrderSnapshot order : pool) {
             List<RankedCandidate> ranked = assignService.rankCandidatesForBatch(order);
             rankedPerOrder.add(ranked);
             for (RankedCandidate candidate : ranked) {
@@ -91,7 +91,7 @@ public class DispatchBatchAssignServiceImpl implements DispatchBatchAssignServic
         // 配对按分数升序排出提交顺序：全局最划算的对先占车 —— 这就是"批量"相对"按到达顺序贪心"的差别
         Map<Long, String> planInOrder = new LinkedHashMap<>();
         for (Pair pair : chosen.pairs().stream().sorted(Comparator.comparingDouble(Pair::cost)).toList()) {
-            OrderEntity order = pool.get(pair.row());
+            OrderSnapshot order = pool.get(pair.row());
             String vehicleCode = vehicleCodeById.get(pair.columnVehicle(vehicleColumns));
             if (order.getId() != null && vehicleCode != null) {
                 planInOrder.put(order.getId(), vehicleCode);

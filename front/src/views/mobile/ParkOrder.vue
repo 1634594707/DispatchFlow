@@ -11,7 +11,11 @@
       <div class="header-stats">
         <span v-if="orderableStationCount !== null">{{ orderableStationCount }} 个服务点</span>
         <span>{{ activeOrderCount }} 单配送中</span>
-        <span class="service-open">今日可下单</span>
+        <span
+          class="service-open"
+          :class="{ 'service-open--paused': Boolean(pauseReason) }"
+          :title="serviceHoursHint"
+        >{{ serviceOpenLabel }}</span>
       </div>
     </header>
 
@@ -68,6 +72,9 @@
         :pickup-endpoint="pickupEndpoint"
         :dropoff-endpoint="dropoffEndpoint"
         :rejection="rejection"
+        :precheck="precheckResult"
+        :precheck-loading="precheckLoading"
+        :pause-reason="pauseReason"
         :priority="form.priority || 'P1'"
         :order-priority="form.orderPriority || 'NORMAL'"
         :weight="form.weight"
@@ -132,10 +139,12 @@ import {
   getParkStations,
   getParkTrack,
   listParks,
+  precheckParkOrder,
 } from '@/api/park'
 import {
   buildGeofencePolygons,
   buildGeoPolylines,
+  buildRoadGeoPolylines,
   buildStationGeoMarkers,
   buildVehicleGeoMarkers,
   collectRouteFitPoints,
@@ -154,6 +163,7 @@ import { buildGeoTrackingLink } from '@/constants/parkDelivery'
 import { PILOT_VEHICLE_SPEC } from '@/constants/vehicleSpec'
 import {
   describeOrderRejection,
+  describePrecheckRejection,
   endpointPayload,
   isCompleteEndpoint,
   needsServiceAreaGuidance,
@@ -166,6 +176,7 @@ import type {
   ParkLayout,
   ParkOrderCreateRequest,
   ParkOrderEndpoint,
+  ParkOrderPrecheckResult,
   ParkOrderSnapshot,
   ParkOrderTrackRow,
   ParkStation,
@@ -385,6 +396,27 @@ const form = reactive<Omit<ParkOrderCreateRequest, 'pickupStationId' | 'dropoffS
 const pickupEndpoint = ref<ParkOrderEndpoint | null>(null)
 const dropoffEndpoint = ref<ParkOrderEndpoint | null>(null)
 const rejection = ref<OrderRejection | null>(null)
+/** P1-03：只读地址预检结果；营业提示、下单按钮和提交复核共用这一份结论。 */
+const precheckResult = ref<ParkOrderPrecheckResult | null>(null)
+const precheckLoading = ref(false)
+let precheckSeq = 0
+let precheckTimer: ReturnType<typeof setTimeout> | null = null
+
+const PRECHECK_REJECT_CODES = new Set([
+  'ORDER_ENDPOINT_OUT_OF_SERVICE_AREA',
+  'ORDER_ENDPOINT_SNAP_FAILED',
+  'ORDER_ENDPOINT_UNREACHABLE',
+  'ORDER_ROAD_GRAPH_EMPTY',
+  'ORDER_ENDPOINT_MISSING',
+])
+
+const pauseReason = computed(() =>
+  precheckResult.value?.dispatchPaused ? precheckResult.value.pauseReason || '园区已暂停新派单' : null,
+)
+const serviceOpenLabel = computed(() => (pauseReason.value ? '暂停派单' : '今日可下单'))
+const serviceHoursHint = computed(() =>
+  pauseReason.value ? pauseReason.value : precheckResult.value?.serviceHours || '以园区已发布时段为准',
+)
 
 /** 幂等键：每个下单意图一个，仅在下单成功后换新键。 */
 function createIdempotencyKey(): string {
@@ -492,7 +524,7 @@ const trackingGeoMarkers = computed(() => {
 })
 
 /**
- * 图层小结：给地图下方那行读数用，也是 e2e 数 marker 的钩子（marker 在高德 canvas 里，DOM 数不到）。
+ * 图层小结用于地图下方的读数和 e2e 业务标记数量校验。
  * swap/charging/facilityPoints 在移动端恒为 0 —— 这三个字段留着不是装饰，是把"设施没回到这张图上"
  * 变成可断言的判据（v14 钉的就是它等于 0）。
  */
@@ -504,7 +536,10 @@ const trackingLayerSummary = computed(() => ({
   facilityPoints: 0,
 }))
 
-const trackingGeoPolylines = computed(() => buildGeoPolylines(trackedVehicleList.value))
+const trackingGeoPolylines = computed(() => [
+  ...buildRoadGeoPolylines(parkLayout.value?.roadGeoSegments),
+  ...buildGeoPolylines(trackedVehicleList.value),
+])
 
 /**
  * 路线异常提示的范围从"整园车队"收到"派给我这一单的这台车"（§16.3 的连带变化）：
@@ -601,6 +636,19 @@ watch(
     }
     lastToastStage.value = stage
   },
+)
+
+// 取送点或园区变化时防抖预检，让用户提交前就能看到实际交接点与拒因
+watch(
+  [() => form.parkId, pickupEndpoint, dropoffEndpoint],
+  () => {
+    if (precheckTimer) clearTimeout(precheckTimer)
+    precheckTimer = setTimeout(() => {
+      precheckTimer = null
+      void runPrecheck()
+    }, 350)
+  },
+  { deep: true },
 )
 
 function stationIdOf(endpoint: ParkOrderEndpoint | null): number | undefined {
@@ -745,10 +793,11 @@ async function handleParkIdUpdate(parkId: number) {
   await Promise.all([fetchStations(), fetchLayout(), fetchGeofences()])
 }
 
-/** 业务错误码在 `response.data.code`；网络错误看 axios 自己的 code（不能拿来当业务码用）。 */
+/** 业务错误码：HTTP 4xx 已被 request 拦截器转成 ApiError；原始 AxiosError 则读 response.data.code。 */
 function errorCodeOf(error: unknown): string | null {
   if (!error || typeof error !== 'object') return null
-  const candidate = error as { response?: { data?: { code?: string } } }
+  const candidate = error as { code?: string; response?: { data?: { code?: string } } }
+  if (candidate.code && !candidate.code.startsWith('ERR_')) return candidate.code
   return candidate.response?.data?.code ?? null
 }
 
@@ -773,16 +822,14 @@ function selectTrackedOrder(orderId: number) {
  * 只有服务端明确回答 ORDER_NOT_FOUND / PARK_SCOPE_DENIED 才放开钉子并提示用户重新选择。
  * 返回 false 表示这次响应已过期（用户已切换订单），调用方不得更新"最后更新时间"。
  */
-async function fetchTrack(): Promise<boolean> {
-  const requestedOrderId = trackedOrderId.value
-  const seq = ++trackedRequestSeq
+async function fetchTrack(requestSeq: number, requestedOrderId: number | null): Promise<boolean> {
   const response = await getParkTrack({
     silent: true,
     parkId: form.parkId,
     orderId: requestedOrderId,
     recentLimit: RECENT_ORDER_LIMIT,
   })
-  if (seq !== trackedRequestSeq || (requestedOrderId != null && trackedOrderId.value !== requestedOrderId)) {
+  if (requestSeq !== trackedRequestSeq || trackedOrderId.value !== requestedOrderId) {
     return false
   }
   const data = response.data
@@ -820,16 +867,16 @@ async function refreshTrackingSnapshot() {
     pollTimer = null
   }
   const requestedOrderId = trackedOrderId.value
-  const seqAtStart = trackedRequestSeq
+  const requestSeq = ++trackedRequestSeq
   try {
-    const applied = await fetchTrack()
+    const applied = await fetchTrack(requestSeq, requestedOrderId)
     if (applied) {
       trackingFailureCount.value = 0
       lastTrackingUpdatedAt.value = new Date()
     }
   } catch (error) {
     // 用户已经切换订单：这次失败属于上一单，不计数也不改提示。
-    if (seqAtStart !== trackedRequestSeq) return
+    if (requestSeq !== trackedRequestSeq || trackedOrderId.value !== requestedOrderId) return
     trackingFailureCount.value += 1
     const code = errorCodeOf(error)
     if (code === 'ORDER_NOT_FOUND' || code === 'PARK_SCOPE_DENIED') {
@@ -876,7 +923,57 @@ function validateForm() {
   return true
 }
 
-function buildOrderPayload(): ParkOrderCreateRequest {
+function buildPrecheckCommand() {
+  if (!form.parkId || !isCompleteEndpoint(pickupEndpoint.value) || !isCompleteEndpoint(dropoffEndpoint.value)) {
+    return null
+  }
+  return {
+    parkId: form.parkId,
+    ...endpointPayload('pickup', pickupEndpoint.value),
+    ...endpointPayload('dropoff', dropoffEndpoint.value),
+  }
+}
+
+/**
+ * 地址预检：与正式下单共用后端判据（只读），返回实际交接点、吸附距离、服务时段和暂停状态。
+ * 拒因以 HTTP 200 + accepted=false 返回，与 HTTP 400 提交拒单共用同一套文案与引导。
+ */
+async function runPrecheck(): Promise<ParkOrderPrecheckResult | null> {
+  const command = buildPrecheckCommand()
+  const seq = ++precheckSeq
+  if (!command) {
+    precheckResult.value = null
+    precheckLoading.value = false
+    return null
+  }
+  precheckLoading.value = true
+  try {
+    const response = await precheckParkOrder(command, mobileApiKey.value)
+    if (seq !== precheckSeq) return null
+    const result = response.data
+    // 旧版/桩接口可能不返回 accepted，此时按"未走预检"处理，不阻断下单
+    if (typeof result?.accepted !== 'boolean') {
+      precheckResult.value = null
+      return null
+    }
+    precheckResult.value = result
+    if (!result.accepted) {
+      rejection.value = describePrecheckRejection(result.reasonCode, result.reasonMessage)
+      if (needsServiceAreaGuidance(result.reasonCode)) flashServiceFence()
+    } else if (rejection.value && PRECHECK_REJECT_CODES.has(rejection.value.code)) {
+      rejection.value = null
+    }
+    return result
+  } catch {
+    // 预检接口不可用时退化为提交时由后端复核，不阻断既有下单流程
+    if (seq === precheckSeq) precheckResult.value = null
+    return null
+  } finally {
+    if (seq === precheckSeq) precheckLoading.value = false
+  }
+}
+
+function buildOrderPayload(precheck?: ParkOrderPrecheckResult | null): ParkOrderCreateRequest {
   return {
     idempotencyKey: form.idempotencyKey,
     clientId: mobileClientId.value,
@@ -889,6 +986,13 @@ function buildOrderPayload(): ParkOrderCreateRequest {
     orderPriority: form.orderPriority || 'NORMAL',
     weight: form.weight,
     remark: form.remark?.trim() || undefined,
+    ...(precheck?.accepted
+      ? {
+          precheckPickupDoor: precheck.pickupDoor ?? undefined,
+          precheckDropoffDoor: precheck.dropoffDoor ?? undefined,
+          precheckMapVersion: precheck.mapVersion ?? undefined,
+        }
+      : {}),
   }
 }
 
@@ -897,8 +1001,18 @@ async function submitOrder() {
   if (submitting.value) return
   if (!validateForm()) return
   if (!ensureValidOrderStations()) return
+  if (pauseReason.value) {
+    rejection.value = { code: 'DISPATCH_PAUSED', headline: '当前园区已暂停派单', detail: pauseReason.value }
+    return
+  }
   submitting.value = true
-  const payload = buildOrderPayload()
+  // 提交前取最新预检结果：把实际交接点与地图版本带回服务端复核，避免预检后门点/地图漂移
+  const freshPrecheck = await runPrecheck()
+  if (freshPrecheck && !freshPrecheck.accepted) {
+    submitting.value = false
+    return
+  }
+  const payload = buildOrderPayload(freshPrecheck)
   // 发请求前先留档：浏览器/网络在响应前中断时，刷新后还能按原键恢复这次提交。
   savePendingSubmission(payload)
   try {
@@ -935,6 +1049,8 @@ async function submitOrder() {
     }
     // "点错了"这两类才引导：告诉用户下一步是重选一个点，并把围栏描边提亮一次（仅样式）。
     if (needsServiceAreaGuidance(described.code)) flashServiceFence()
+    // 交接点/地图版本在预检后漂移：重新预检以刷新确认信息，由用户再次确认后提交。
+    if (described.code === 'ORDER_ENDPOINT_CHANGED_RECONFIRM') void runPrecheck()
   } finally {
     submitting.value = false
   }
@@ -962,10 +1078,15 @@ onMounted(async () => {
   // 从订单页跳转时先确定目标单，首个追踪请求就带着它（否则首拍会先追服务端默认那一单）。
   const queryOrderId = Number(route.query.orderId)
   const hasQueryOrder = Number.isFinite(queryOrderId) && queryOrderId > 0
+  const queryParkId = Number(route.query.parkId)
+  const hasQueryPark = Number.isFinite(queryParkId) && queryParkId > 0
   if (hasQueryOrder) pinTrackedOrder(queryOrderId)
   await fetchParks()
+  // 从「我的订单」打开历史单时，首次追踪请求就带上订单所属园区
+  if (hasQueryPark) form.parkId = queryParkId
   await Promise.all([fetchStations(), fetchLayout(), fetchGeofences()])
   await applyReuseEndpoints()
+  void runPrecheck()
   await refreshTrackingSnapshot()
   if (hasQueryOrder) {
     void nextTick(() =>
@@ -978,6 +1099,7 @@ onUnmounted(() => {
   pollingStopped = true
   if (pollTimer) clearTimeout(pollTimer)
   if (fenceFlashTimer) clearTimeout(fenceFlashTimer)
+  if (precheckTimer) clearTimeout(precheckTimer)
 })
 </script>
 
@@ -1135,6 +1257,12 @@ onUnmounted(() => {
   border-color: var(--fsd-success-border);
   background: var(--fsd-success-bg);
   color: var(--fsd-success);
+
+  &--paused {
+    border-color: var(--fsd-warning-border, var(--fsd-warning));
+    background: var(--fsd-warning-bg, transparent);
+    color: var(--fsd-warning);
+  }
 }
 
 .mobile-main {

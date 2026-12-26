@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import com.fsd.admin.service.AnalyticsAdminService;
@@ -14,9 +13,7 @@ import com.fsd.admin.vo.AdminAnalyticsEfficiencyResponse;
 import com.fsd.admin.vo.AdminAnalyticsEnergyForecastResponse;
 import com.fsd.admin.vo.AdminAnalyticsExceptionResponse;
 import com.fsd.admin.vo.AdminAssistantDecisionExplanationResponse;
-import com.baomidou.mybatisplus.core.conditions.Wrapper;
-import com.fsd.dispatch.entity.DispatchDecisionSnapshotEntity;
-import com.fsd.dispatch.mapper.DispatchDecisionSnapshotMapper;
+import com.fsd.dispatch.service.DispatchAssistantSnapshotService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -39,13 +36,13 @@ class DispatchAssistantServiceImplTest {
     @Mock
     private AnalyticsAdminService analyticsAdminService;
     @Mock
-    private DispatchDecisionSnapshotMapper snapshotMapper;
+    private DispatchAssistantSnapshotService snapshotService;
 
     private DispatchAssistantServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new DispatchAssistantServiceImpl(analyticsAdminService, snapshotMapper);
+        service = new DispatchAssistantServiceImpl(analyticsAdminService, snapshotService);
     }
 
     @Test
@@ -64,7 +61,8 @@ class DispatchAssistantServiceImplTest {
                 .enabled(true).anyData(true).stationCount(13).build();
         when(analyticsAdminService.getEnergyForecast(Mockito.any(LocalDate.class), Mockito.any()))
                 .thenReturn(forecast);
-        when(snapshotMapper.selectList(any(Wrapper.class))).thenReturn(List.of(snapshot(9, 5, null, 1)));
+        when(snapshotService.snapshotStats(100)).thenReturn(
+                new DispatchAssistantSnapshotService.SnapshotStats(1, 9D, 1D, 1));
 
         var briefing = service.getBriefing("week", null);
 
@@ -79,18 +77,15 @@ class DispatchAssistantServiceImplTest {
     @Test
     @DisplayName("决策解释：漏斗/winner/分差/影子/失败原因人话全由快照确定性生成")
     void explanationIsDeterministicFromSnapshot() {
-        DispatchDecisionSnapshotEntity snapshot = snapshot(20, 12, 1L, 1);
-        snapshot.setOrderNo("OD-1");
-        snapshot.setPolicyId("RULE");
-        snapshot.setWinnerVehicleCode("SIM-7");
-        snapshot.setWinnerScore(new BigDecimal("101.5"));
-        snapshot.setRunnerUpScore(new BigDecimal("110"));
-        snapshot.setScoreGap(new BigDecimal("8.5"));
-        snapshot.setTieCount(1);
-        snapshot.setCandidatesJson("[{\"vehicleCode\":\"SIM-7\",\"total\":101.5,\"distance\":100,"
-                + "\"socMargin\":1.5,\"pluggedBonus\":0,\"idleBonus\":0,\"forecastPenalty\":0}]");
-        snapshot.setShadowPolicyId("FORECAST");
-        when(snapshotMapper.selectList(any(Wrapper.class))).thenReturn(List.of(snapshot));
+        DispatchAssistantSnapshotService.SnapshotView snapshot = snapshot(20, 12, 1L, 1);
+        when(snapshotService.latestByOrder(42L)).thenReturn(new DispatchAssistantSnapshotService.SnapshotView(
+                snapshot.orderId(), "OD-1", "RULE", snapshot.policyVersion(), null,
+                snapshot.candidateTotal(), snapshot.freshTelemetryCount(), snapshot.socEligibleCount(),
+                snapshot.socChainEligibleCount(), snapshot.reachableCount(), snapshot.candidateEvaluated(),
+                "SIM-7", new BigDecimal("101.5"), new BigDecimal("110"), new BigDecimal("8.5"), 1,
+                "[{\"vehicleCode\":\"SIM-7\",\"total\":101.5,\"distance\":100,"
+                        + "\"socMargin\":1.5,\"pluggedBonus\":0,\"idleBonus\":0,\"forecastPenalty\":0}]",
+                "FORECAST", 1, null, snapshot.generatedAt()));
 
         AdminAssistantDecisionExplanationResponse response = service.explainDecision(42L);
 
@@ -109,20 +104,25 @@ class DispatchAssistantServiceImplTest {
     @Test
     @DisplayName("失败单：failReason 映射人话、无 winner 不报 NPE、负分差注明 MAPF 语义")
     void failureAndNegativeGapAreExplained() {
-        DispatchDecisionSnapshotEntity failed = snapshot(0, null, null, null);
-        failed.setFailReason("NO_VEHICLE");
-        when(snapshotMapper.selectList(any(Wrapper.class))).thenReturn(List.of(failed));
+        DispatchAssistantSnapshotService.SnapshotView failed = snapshot(0, null, null, null);
+        when(snapshotService.latestByOrder(7L)).thenReturn(new DispatchAssistantSnapshotService.SnapshotView(
+                failed.orderId(), failed.orderNo(), failed.policyId(), failed.policyVersion(),
+                "NO_VEHICLE", failed.candidateTotal(), failed.freshTelemetryCount(),
+                failed.socEligibleCount(), failed.socChainEligibleCount(), failed.reachableCount(),
+                failed.candidateEvaluated(), null, null, null, null, null, null, null, null, null,
+                failed.generatedAt()));
         AdminAssistantDecisionExplanationResponse response = service.explainDecision(7L);
         assertEquals("NO_VEHICLE", response.getFailReason());
         assertTrue(response.getExplanation().contains("本单未完成派车"));
         assertNull(response.getWinnerVehicleCode());
 
-        DispatchDecisionSnapshotEntity mapf = snapshot(5, 3, 1L, null);
-        mapf.setWinnerVehicleCode("SIM-9");
-        mapf.setWinnerScore(new BigDecimal("105"));
-        mapf.setRunnerUpScore(new BigDecimal("99"));
-        mapf.setScoreGap(new BigDecimal("-6"));
-        when(snapshotMapper.selectList(any(Wrapper.class))).thenReturn(List.of(mapf));
+        DispatchAssistantSnapshotService.SnapshotView mapf = snapshot(5, 3, 1L, null);
+        when(snapshotService.latestByOrder(8L)).thenReturn(new DispatchAssistantSnapshotService.SnapshotView(
+                mapf.orderId(), mapf.orderNo(), mapf.policyId(), mapf.policyVersion(), null,
+                mapf.candidateTotal(), mapf.freshTelemetryCount(), mapf.socEligibleCount(),
+                mapf.socChainEligibleCount(), mapf.reachableCount(), mapf.candidateEvaluated(),
+                "SIM-9", new BigDecimal("105"), new BigDecimal("99"), new BigDecimal("-6"), null,
+                null, null, null, null, mapf.generatedAt()));
         AdminAssistantDecisionExplanationResponse mapfResponse = service.explainDecision(8L);
         assertTrue(mapfResponse.getExplanation().contains("MAPF"), "负分差必须讲清是 MAPF 有意为之");
     }
@@ -130,27 +130,18 @@ class DispatchAssistantServiceImplTest {
     @Test
     @DisplayName("无快照的订单：明确报错而不是编一段解释")
     void missingSnapshotFailsClearly() {
-        when(snapshotMapper.selectList(any(Wrapper.class))).thenReturn(List.of());
+        when(snapshotService.latestByOrder(99L))
+                .thenThrow(new com.fsd.common.exception.BusinessException(
+                        "ASSISTANT_SNAPSHOT_NOT_FOUND", "该订单没有决策快照"));
         assertThrows(com.fsd.common.exception.BusinessException.class, () -> service.explainDecision(99L));
     }
 
-    private DispatchDecisionSnapshotEntity snapshot(int candidateTotal, Integer fresh,
-                                                    Long winnerId, Integer shadowAgreed) {
-        DispatchDecisionSnapshotEntity entity = new DispatchDecisionSnapshotEntity();
-        entity.setOrderId(42L);
-        entity.setOrderNo("OD-42");
-        entity.setPolicyId("RULE");
-        entity.setPolicyVersion("rule-v1");
-        entity.setCandidateTotal(candidateTotal);
-        entity.setFreshTelemetryCount(fresh);
-        entity.setSocEligibleCount(fresh);
-        entity.setSocChainEligibleCount(fresh);
-        entity.setReachableCount(fresh);
-        entity.setCandidateEvaluated(fresh);
-        entity.setShadowAgreed(shadowAgreed);
-        entity.setShadowPolicyId(shadowAgreed == null ? null : "FORECAST");
-        entity.setGeneratedAt(LocalDateTime.now());
-        entity.setDeleted(0);
-        return entity;
+    private DispatchAssistantSnapshotService.SnapshotView snapshot(int candidateTotal, Integer fresh,
+                                                                   Long winnerId, Integer shadowAgreed) {
+        return new DispatchAssistantSnapshotService.SnapshotView(
+                42L, "OD-42", "RULE", "rule-v1", null,
+                candidateTotal, fresh, fresh, fresh, fresh, fresh,
+                null, null, null, null, null, null,
+                shadowAgreed == null ? null : "FORECAST", shadowAgreed, null, LocalDateTime.now());
     }
 }

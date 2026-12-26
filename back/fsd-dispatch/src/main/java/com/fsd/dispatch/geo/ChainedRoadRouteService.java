@@ -14,9 +14,9 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
 
 /**
- * 链式路线规划：按配置选择参与的 provider，依 {@code @Order} 顺序逐级尝试，链尾直线兜底。
+ * 链式路线规划：按配置选择参与的 provider，依 {@code @Order} 顺序逐级尝试。
  *
- * <p>provider 顺序由 Spring {@code @Order} 决定（外部路网 → 本地路网图 → 预留开源路由 → 直线）；
+ * <p>provider 顺序由 Spring {@code @Order} 决定，全部失败时返回不可执行的空路线；
  * {@code fsd.geo.dispatch.route-provider=auto} 时全部参与，指定具体 provider 时只保留匹配项。
  * 本类不按 Bean 名称或 {@code @Qualifier} 取具体实现。
  */
@@ -125,15 +125,10 @@ public class ChainedRoadRouteService implements RoadRouteService {
                 log.warn("Route provider {} 调用失败，降级到下一跳: {}", provider.providerName(), ex.getMessage());
                 continue;
             }
-            if ("amap".equals(provider.providerName())) {
-                // 外部路网返回真实道路路径，直接使用，不走本地道路图验证
-                if (raw.fromAmap() && raw.polyline().size() >= 4) {
-                    return gated(raw, "amap");
-                }
-                log.debug("External route returned {} vertices, falling back to local graph", raw.polyline().size());
+            RoadRouteResult result = collisionValidator.applyValidation(raw);
+            if (result == null) {
                 continue;
             }
-            RoadRouteResult result = collisionValidator.applyValidation(raw);
             if (result.fromLocalGraph() && result.polyline().size() >= 3 && !result.invalid()) {
                 return gated(result, "localGraph");
             }

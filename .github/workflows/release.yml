@@ -33,9 +33,6 @@ jobs:
 
       - name: Build frontend
         working-directory: front
-        env:
-          VITE_AMAP_KEY: ${{ secrets.VITE_AMAP_KEY }}
-          VITE_AMAP_SECURITY_CODE: ${{ secrets.VITE_AMAP_SECURITY_CODE }}
         run: |
           npm ci
           npm run build

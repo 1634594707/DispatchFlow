@@ -6,7 +6,6 @@ import com.fsd.common.enums.DispatchTaskStatus;
 import com.fsd.common.model.PageResponse;
 import com.fsd.dispatch.dto.DispatchTaskQueryRequest;
 import com.fsd.dispatch.entity.DispatchExceptionRecordEntity;
-import com.fsd.dispatch.entity.DispatchRouteEntity;
 import com.fsd.dispatch.entity.DispatchTaskEntity;
 import com.fsd.dispatch.mapper.DispatchExceptionRecordMapper;
 import com.fsd.dispatch.mapper.DispatchTaskMapper;
@@ -29,10 +28,13 @@ import com.fsd.dispatch.vo.DispatchSummaryResponse;
 import com.fsd.dispatch.vo.TaskTimelineResponse;
 import com.fsd.dispatch.vo.DispatchTaskDetailResponse;
 import com.fsd.dispatch.vo.DispatchTaskListItemResponse;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.order.mapper.OrderMapper;
+import com.fsd.order.service.OrderQueryService;
+import com.fsd.order.service.OrderQueryService.DispatchOrder;
+import com.fsd.order.service.OrderQueryService.OrderCreation;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -40,6 +42,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -60,7 +63,7 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
     private final ParkPilotService parkPilotService;
     private final FleetRuntimeService fleetRuntimeService;
     private final FleetChargePolicy fleetChargePolicy;
-    private final OrderMapper orderMapper;
+    private final OrderQueryService orderQueryService;
     private final DispatchRouteService dispatchRouteService;
 
     public DispatchAdminQueryServiceImpl(DispatchTaskMapper dispatchTaskMapper,
@@ -71,7 +74,7 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
                                          ParkPilotService parkPilotService,
                                          FleetRuntimeService fleetRuntimeService,
                                          FleetChargePolicy fleetChargePolicy,
-                                         OrderMapper orderMapper,
+                                         OrderQueryService orderQueryService,
                                          DispatchRouteService dispatchRouteService) {
         this.dispatchTaskMapper = dispatchTaskMapper;
         this.exceptionRecordMapper = exceptionRecordMapper;
@@ -81,8 +84,20 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
         this.parkPilotService = parkPilotService;
         this.fleetRuntimeService = fleetRuntimeService;
         this.fleetChargePolicy = fleetChargePolicy;
-        this.orderMapper = orderMapper;
+        this.orderQueryService = orderQueryService;
         this.dispatchRouteService = dispatchRouteService;
+    }
+
+    @Override
+    public VehicleIncidents vehicleIncidents(Long vehicleId) {
+        long openExceptions = exceptionRecordMapper.selectCount(new LambdaQueryWrapper<DispatchExceptionRecordEntity>()
+                .eq(DispatchExceptionRecordEntity::getVehicleId, vehicleId)
+                .eq(DispatchExceptionRecordEntity::getExceptionStatus, "OPEN"));
+        long failedTasks = dispatchTaskMapper.selectCount(new LambdaQueryWrapper<DispatchTaskEntity>()
+                .eq(DispatchTaskEntity::getVehicleId, vehicleId)
+                .eq(DispatchTaskEntity::getDeleted, 0)
+                .eq(DispatchTaskEntity::getStatus, "FAILED"));
+        return new VehicleIncidents(openExceptions, failedTasks);
     }
 
     @Override
@@ -103,6 +118,29 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
     }
 
     @Override
+    public List<DispatchTaskListItemResponse> searchTasks(String keyword, Long numericId, Long parkId, int limit) {
+        LambdaQueryWrapper<DispatchTaskEntity> query = new LambdaQueryWrapper<DispatchTaskEntity>()
+                .and(wrapper -> wrapper.like(DispatchTaskEntity::getTaskNo, keyword)
+                        .or(numericId != null, nested -> nested.eq(DispatchTaskEntity::getId, numericId)))
+                .orderByDesc(DispatchTaskEntity::getId);
+        return dispatchTaskMapper.selectTaskPage(new Page<>(1, limit, false), parkId, query).getRecords().stream()
+                .map(this::toTaskListItem)
+                .toList();
+    }
+
+    @Override
+    public Long findTaskOrderId(Long taskId) {
+        DispatchTaskEntity task = taskId == null ? null : dispatchTaskMapper.selectById(taskId);
+        return task == null ? null : task.getOrderId();
+    }
+
+    @Override
+    public DispatchTaskListItemResponse findActiveTask(Long taskId) {
+        DispatchTaskEntity task = loadTask(taskId);
+        return task == null ? null : toTaskListItem(task);
+    }
+
+    @Override
     public PageResponse<DispatchTaskListItemResponse> queryTasks(DispatchTaskQueryRequest request) {
         int pageNo = request.getPageNo() == null || request.getPageNo() < 1 ? 1 : request.getPageNo();
         int pageSize = request.getPageSize() == null || request.getPageSize() < 1 ? 20 : request.getPageSize();
@@ -110,12 +148,16 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
 
         Page<DispatchTaskEntity> page = new Page<>(pageNo, pageSize);
         LambdaQueryWrapper<DispatchTaskEntity> wrapper = buildTaskQueryWrapper(request);
-        wrapper.orderByDesc(DispatchTaskEntity::getUpdatedAt);
-        dispatchTaskMapper.selectPage(page, wrapper);
+        if (request.getPoolStatus() != null && !request.getPoolStatus().isBlank()) {
+            dispatchTaskMapper.selectTaskPoolPage(page, request.getParkId(), wrapper);
+        } else {
+            wrapper.orderByDesc(DispatchTaskEntity::getUpdatedAt);
+            dispatchTaskMapper.selectTaskPage(page, request.getParkId(), wrapper);
+        }
 
-        Map<Long, List<DispatchOpenExceptionBrief>> openByTaskId = groupOpenExceptionsByTaskId();
+        Map<Long, List<DispatchOpenExceptionBrief>> openByTaskId = groupOpenExceptionsByTaskId(page.getRecords());
         List<DispatchTaskListItemResponse> records = page.getRecords().stream()
-                .map(task -> enrichTaskListItem(toTaskListItem(task), openByTaskId.getOrDefault(task.getId(), List.of())))
+                .map(this::toTaskListItem)
                 .toList();
         List<DispatchTaskListItemResponse> enriched = sortTasksByPriority(
                 enrichedWithPriority(records, openByTaskId));
@@ -154,13 +196,13 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
 
         List<TaskTimelineResponse.Entry> entries = new ArrayList<>();
 
-        OrderEntity order = task.getOrderId() == null ? null : orderMapper.selectById(task.getOrderId());
+        OrderCreation order = orderQueryService.findOrderCreation(task.getOrderId());
         if (order != null) {
             entries.add(TaskTimelineResponse.Entry.builder()
-                    .time(order.getCreatedAt())
+                    .time(order.createdAt())
                     .eventType("CREATE_ORDER")
-                    .afterStatus(order.getStatus())
-                    .source(resolveOrderSource(order))
+                    .afterStatus(order.status())
+                    .source("PARK".equals(order.sourceType()) ? "MOBILE" : "SYSTEM")
                     .message("订单创建")
                     .exception(false)
                     .build());
@@ -228,12 +270,6 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
                 .build();
     }
 
-    private String resolveOrderSource(OrderEntity order) {
-        return order.getSourceType() == null || order.getSourceType().isBlank()
-                ? "SYSTEM"
-                : ("PARK".equals(order.getSourceType()) ? "MOBILE" : "SYSTEM");
-    }
-
     private String firstNonBlank(String primary, String fallback) {
         if (primary != null && !primary.isBlank()) {
             return primary;
@@ -261,8 +297,12 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
         if (parkId == null) {
             return listExceptions();
         }
-        return listExceptions().stream()
-                .filter(exception -> matchesParkOrder(exception.getOrderId(), parkId))
+        List<DispatchExceptionListItemResponse> exceptions = listExceptions();
+        List<Long> orderIds = exceptions.stream().map(DispatchExceptionListItemResponse::getOrderId)
+                .filter(Objects::nonNull).distinct().toList();
+        Map<Long, DispatchOrder> orders = orderQueryService.findDispatchOrders(orderIds);
+        return exceptions.stream()
+                .filter(exception -> matchesParkOrder(orders, exception.getOrderId(), parkId))
                 .toList();
     }
 
@@ -274,7 +314,9 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
                     "DISPATCH_EXCEPTION_NOT_FOUND", "异常记录不存在或已删除");
         }
         // 与列表同一套园区判据：指定园区时必须能看到这单才允许打开，不能让深链绕过园区范围。
-        if (!matchesParkOrder(exception.getOrderId(), parkId)) {
+        Long orderId = exception.getOrderId();
+        if (parkId != null && (orderId == null
+                || !matchesParkOrder(orderQueryService.findDispatchOrders(List.of(orderId)), orderId, parkId))) {
             throw new com.fsd.common.exception.BusinessException(
                     "PARK_SCOPE_DENIED", "记录不属于当前园区");
         }
@@ -317,9 +359,10 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
 
     @Override
     public DispatchInterventionCountsResponse getInterventionCounts(Long parkId) {
+        Map<String, Object> counts = dispatchTaskMapper.countPoolTasks(parkId);
         return DispatchInterventionCountsResponse.builder()
-                .pendingCount((int) countPoolTasks(parkId, DispatchTaskStatus.PENDING.name()))
-                .manualPendingCount((int) countPoolTasks(parkId, DispatchTaskStatus.MANUAL_PENDING.name()))
+                .pendingCount((int) countValue(counts, "pending_count"))
+                .manualPendingCount((int) countValue(counts, "manual_pending_count"))
                 .openExceptionCount((int) dispatchExceptionService.countOpenExceptions(parkId))
                 .build();
     }
@@ -382,8 +425,7 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
     }
 
     private LambdaQueryWrapper<DispatchTaskEntity> buildTaskQueryWrapper(DispatchTaskQueryRequest request) {
-        LambdaQueryWrapper<DispatchTaskEntity> wrapper = new LambdaQueryWrapper<DispatchTaskEntity>()
-                .eq(DispatchTaskEntity::getDeleted, 0);
+        LambdaQueryWrapper<DispatchTaskEntity> wrapper = new LambdaQueryWrapper<>();
         if (request.getTaskNo() != null && !request.getTaskNo().isBlank()) {
             wrapper.like(DispatchTaskEntity::getTaskNo, request.getTaskNo().trim());
         }
@@ -404,7 +446,16 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
                 wrapper.ne(DispatchTaskEntity::getStatus, DispatchTaskStatus.MANUAL_PENDING.name());
             }
         }
-        applyParkFilter(wrapper, request.getParkId());
+        if (request.getDate() != null && !request.getDate().isBlank()) {
+            LocalDate day;
+            try {
+                day = LocalDate.parse(request.getDate().trim());
+            } catch (DateTimeParseException ex) {
+                throw new com.fsd.common.exception.BusinessException("INVALID_PARAMETER", "日期格式应为 yyyy-MM-dd");
+            }
+            wrapper.ge(DispatchTaskEntity::getCreatedAt, day.atStartOfDay())
+                    .lt(DispatchTaskEntity::getCreatedAt, day.plusDays(1).atStartOfDay());
+        }
         return wrapper;
     }
 
@@ -419,24 +470,24 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
             case "ALL_POOL" -> wrapper.in(DispatchTaskEntity::getStatus,
                     DispatchTaskStatus.PENDING.name(),
                     DispatchTaskStatus.MANUAL_PENDING.name());
+            case "URGENT" -> {
+                List<Long> urgentOrderIds = orderQueryService.findUrgentOrderIds();
+                wrapper.in(DispatchTaskEntity::getStatus,
+                                DispatchTaskStatus.PENDING.name(),
+                                DispatchTaskStatus.MANUAL_PENDING.name())
+                        .and(pool -> pool.le(DispatchTaskEntity::getCreatedAt, LocalDateTime.now().minusMinutes(15))
+                                .or()
+                                .in(DispatchTaskEntity::getOrderId,
+                                        urgentOrderIds.isEmpty() ? List.of(-1L) : urgentOrderIds));
+            }
+            case "OVERDUE" -> wrapper
+                    .in(DispatchTaskEntity::getStatus,
+                            DispatchTaskStatus.PENDING.name(),
+                            DispatchTaskStatus.MANUAL_PENDING.name())
+                    .le(DispatchTaskEntity::getCreatedAt, LocalDateTime.now().minusMinutes(15));
             default -> {
             }
         }
-    }
-
-    private void applyParkFilter(LambdaQueryWrapper<DispatchTaskEntity> wrapper, Long parkId) {
-        if (parkId == null) {
-            return;
-        }
-        wrapper.apply("order_id IN (SELECT id FROM t_order WHERE deleted = 0 AND park_id = {0})", parkId);
-    }
-
-    private long countPoolTasks(Long parkId, String status) {
-        LambdaQueryWrapper<DispatchTaskEntity> wrapper = new LambdaQueryWrapper<DispatchTaskEntity>()
-                .eq(DispatchTaskEntity::getDeleted, 0)
-                .eq(DispatchTaskEntity::getStatus, status);
-        applyParkFilter(wrapper, parkId);
-        return dispatchTaskMapper.selectCount(wrapper);
     }
 
     private DispatchTaskQueryRequest poolPreviewRequest(Long parkId, String status) {
@@ -448,15 +499,9 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
         return request;
     }
 
-    private boolean matchesParkOrder(Long orderId, Long parkId) {
-        if (parkId == null) {
-            return true;
-        }
-        if (orderId == null) {
-            return false;
-        }
-        OrderEntity order = orderMapper.selectById(orderId);
-        return order != null && order.getDeleted() != null && order.getDeleted() == 0 && parkId.equals(order.getParkId());
+    private boolean matchesParkOrder(Map<Long, DispatchOrder> orders, Long orderId, Long parkId) {
+        DispatchOrder order = orderId == null ? null : orders.get(orderId);
+        return order != null && parkId.equals(order.parkId());
     }
 
     private DispatchFleetMetricsResponse buildFleetMetrics(List<ParkVehicleSnapshotResponse> vehicles) {
@@ -471,8 +516,7 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
             }
             if ("ONLINE".equals(vehicle.getOnlineStatus()) && "IDLE".equals(vehicle.getDispatchStatus())) {
                 Integer battery = vehicle.getBatteryLevel();
-                if (battery != null && fleetChargePolicy.isAssignable(
-                        snapshotAsVehicle(vehicle.getVehicleId(), battery))) {
+                if (battery != null && fleetChargePolicy.isAssignable(battery)) {
                     assignable++;
                 }
             }
@@ -501,15 +545,15 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
                 .build();
     }
 
-    private com.fsd.vehicle.entity.VehicleEntity snapshotAsVehicle(Long vehicleId, int battery) {
-        com.fsd.vehicle.entity.VehicleEntity entity = new com.fsd.vehicle.entity.VehicleEntity();
-        entity.setId(vehicleId);
-        entity.setBatteryLevel(battery);
-        return entity;
-    }
-
-    private Map<Long, List<DispatchOpenExceptionBrief>> groupOpenExceptionsByTaskId() {
-        List<DispatchExceptionRecordEntity> openExceptions = dispatchExceptionService.listOpenExceptions();
+    private Map<Long, List<DispatchOpenExceptionBrief>> groupOpenExceptionsByTaskId(List<DispatchTaskEntity> tasks) {
+        if (tasks.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> taskIds = tasks.stream().map(DispatchTaskEntity::getId).toList();
+        List<DispatchExceptionRecordEntity> openExceptions = exceptionRecordMapper.selectList(
+                new LambdaQueryWrapper<DispatchExceptionRecordEntity>()
+                        .eq(DispatchExceptionRecordEntity::getExceptionStatus, "OPEN")
+                        .in(DispatchExceptionRecordEntity::getTaskId, taskIds));
         Map<Long, List<DispatchOpenExceptionBrief>> grouped = new LinkedHashMap<>();
         for (DispatchExceptionRecordEntity exception : openExceptions) {
             if (exception.getTaskId() == null) {
@@ -563,22 +607,19 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
         if (tasks.isEmpty()) {
             return List.of();
         }
-        List<Long> orderIds = tasks.stream().map(DispatchTaskListItemResponse::getOrderId).distinct().toList();
-        Map<Long, OrderEntity> orderById = orderMapper.selectList(new LambdaQueryWrapper<OrderEntity>()
-                        .in(OrderEntity::getId, orderIds)
-                        .eq(OrderEntity::getDeleted, 0))
-                .stream()
-                .collect(Collectors.toMap(OrderEntity::getId, Function.identity(), (left, right) -> left));
+        List<Long> orderIds = tasks.stream().map(DispatchTaskListItemResponse::getOrderId)
+                .filter(Objects::nonNull).distinct().toList();
+        Map<Long, DispatchOrder> orderById = orderQueryService.findDispatchOrders(orderIds);
         LocalDateTime now = LocalDateTime.now();
         return tasks.stream()
                 .map(task -> {
                     DispatchTaskListItemResponse enriched = enrichTaskListItem(
                             task, openByTaskId.getOrDefault(task.getTaskId(), List.of()));
-                    OrderEntity order = orderById.get(task.getOrderId());
-                    enriched.setOrderPriority(order == null ? "P2" : order.getPriority());
-                    if (order != null && order.getRouteId() != null) {
-                        enriched.setRouteId(order.getRouteId());
-                        dispatchRouteService.findRoute(order.getRouteId()).ifPresent(route -> {
+                    DispatchOrder order = task.getOrderId() == null ? null : orderById.get(task.getOrderId());
+                    enriched.setOrderPriority(order == null ? "P2" : order.priority());
+                    if (order != null && order.routeId() != null) {
+                        enriched.setRouteId(order.routeId());
+                        dispatchRouteService.findRoute(order.routeId()).ifPresent(route -> {
                             enriched.setRouteCode(route.getRouteCode());
                             enriched.setRouteName(route.getRouteName());
                         });

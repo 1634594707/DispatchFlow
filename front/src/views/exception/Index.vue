@@ -2,13 +2,25 @@
   <PageContainer title="异常任务" subtitle="管理所有调度异常">
     <template #actions>
       <a-button @click="handleRefresh"> <ReloadOutlined /> 刷新 </a-button>
-      <a-button @click="handleExport"> <DownloadOutlined /> 导出 </a-button>
+      <a-dropdown :disabled="store.total === 0">
+        <a-button>
+          <DownloadOutlined /> 导出
+        </a-button>
+        <template #overlay>
+          <a-menu @click="handleExport">
+            <a-menu-item key="page">导出当前页</a-menu-item>
+            <a-menu-item key="filtered">导出筛选结果</a-menu-item>
+          </a-menu>
+        </template>
+      </a-dropdown>
       <a-divider type="vertical" />
-      <a-button v-if="selectedRowKeys.length > 0" type="primary" @click="handleBatchClose">
+      <a-button v-if="authStore.canWrite && selectedRowKeys.length > 0" :loading="batchResolveLoading" type="primary" @click="handleBatchClose">
         批量关闭 ({{ selectedRowKeys.length }})
       </a-button>
     </template>
 
+    <a-alert v-if="batchSummary" :type="batchIssues ? 'warning' : 'success'" show-icon
+      :message="batchSummary" :description="batchIssues || undefined" closable @close="batchSummary = ''" />
     <QueryToolbar
       title="筛选条件"
       :result-summary="`共 ${store.total} 条结果`"
@@ -48,6 +60,7 @@
         style="width: 140px"
         :min="1"
       />
+      <a-input v-model:value="queryForm.date" type="date" placeholder="日期" allow-clear style="width: 150px" />
       <a-button type="primary" @click="handleSearch"> <SearchOutlined /> 查询 </a-button>
       <a-button @click="handleReset">重置</a-button>
     </QueryToolbar>
@@ -64,6 +77,9 @@
       size="middle"
       :row-selection="{
         selectedRowKeys,
+        getCheckboxProps: (row: ExceptionAdminListItem) => ({
+          disabled: batchResolveLoading || !authStore.canWrite || row.exceptionStatus !== 'OPEN',
+        }),
         onChange: onSelectionChange,
         selections: [
           { key: 'all', text: '全选' },
@@ -231,7 +247,7 @@ import StatusBadge from '@/components/common/StatusBadge.vue'
 import { useExceptionStore } from '@/stores/exception'
 import { getVehicleList } from '@/api/vehicle'
 import { getExceptionById } from '@/api/exception'
-import { downloadAnalyticsFile, getAnalyticsExportUrl } from '@/api/analytics'
+import { buildCsv, downloadAnalyticsFile, downloadCsvText, getAnalyticsExportUrl } from '@/api/analytics'
 import { useParkScopeStore } from '@/stores/parkScope'
 import { useAuthStore } from '@/stores/auth'
 import { exceptionTypeMap, exceptionStatusMap, enumLabel } from '@/constants/statusMap'
@@ -253,6 +269,7 @@ const queryForm = reactive({
   exceptionStatus: undefined as ExceptionStatus | undefined,
   orderId: undefined as number | undefined,
   vehicleId: undefined as number | undefined,
+  date: '',
 })
 
 const activeFilterChips = computed((): FilterChip[] => {
@@ -271,6 +288,7 @@ const activeFilterChips = computed((): FilterChip[] => {
   }
   if (queryForm.orderId) chips.push({ key: 'orderId', label: `订单：${queryForm.orderId}` })
   if (queryForm.vehicleId) chips.push({ key: 'vehicleId', label: `车辆：${queryForm.vehicleId}` })
+  if (queryForm.date) chips.push({ key: 'date', label: `日期：${queryForm.date}` })
   return chips
 })
 
@@ -286,6 +304,8 @@ const columns = [
   { title: '发生时间', dataIndex: 'occurTime', width: 180 },
   { title: '处理状态', dataIndex: 'exceptionStatus', width: 100 },
   { title: '处理人', dataIndex: 'resolverId', width: 100 },
+  { title: '处理时间', dataIndex: 'resolvedTime', width: 180, customRender: ({ text }: { text: string }) => text ? formatTime(text) : '-' },
+  { title: '处理说明', dataIndex: 'resolveRemark', width: 220, ellipsis: true },
   { title: '操作', dataIndex: 'action', width: 160, fixed: 'right' as const },
 ]
 
@@ -324,6 +344,7 @@ function removeFilterChip(key: string) {
   if (key === 'exceptionStatus') queryForm.exceptionStatus = undefined
   if (key === 'orderId') queryForm.orderId = undefined
   if (key === 'vehicleId') queryForm.vehicleId = undefined
+  if (key === 'date') queryForm.date = ''
   handleSearch()
 }
 
@@ -337,6 +358,7 @@ function handleReset() {
   queryForm.exceptionStatus = undefined
   queryForm.orderId = undefined
   queryForm.vehicleId = undefined
+  queryForm.date = ''
   pageNo.value = 1
   fetchData()
 }
@@ -345,12 +367,25 @@ function handleRefresh() {
   fetchData()
 }
 
-async function handleExport() {
+async function handleExport(info: { key: unknown }) {
   try {
-    await downloadAnalyticsFile(
-      getAnalyticsExportUrl('exceptions', 'week', parkScope.selectedParkId),
-      'exceptions-week.csv',
-    )
+    if (String(info.key) === 'page') {
+      const csv = buildCsv(
+        ['exceptionType', 'status', 'occurTime', 'resolvedTime'],
+        store.list.map((item) => [
+          item.exceptionType, item.exceptionStatus, item.occurTime, item.resolvedTime,
+        ]),
+      )
+      downloadCsvText(csv, `exceptions-page-${pageNo.value}.csv`)
+    } else {
+      await downloadAnalyticsFile(
+        getAnalyticsExportUrl('exceptions', 'week', parkScope.selectedParkId, {
+          status: queryForm.exceptionStatus,
+          date: queryForm.date || undefined,
+        }),
+        `exceptions-${queryForm.date || 'filtered'}.csv`,
+      )
+    }
     message.success('异常导出已开始')
   } catch (err) {
     message.error(err instanceof Error && err.message ? err.message : '异常导出失败，请重试')
@@ -386,6 +421,8 @@ const resolveForm = reactive<{
 
 const selectedRowKeys = ref<number[]>([])
 const batchResolveLoading = ref(false)
+const batchSummary = ref('')
+const batchIssues = ref('')
 
 function onSelectionChange(keys: Key[]) {
   selectedRowKeys.value = keys as number[]
@@ -418,7 +455,8 @@ function resolverIdentity(): { resolverId: string; resolverName: string } | null
 }
 
 async function handleBatchClose() {
-  if (selectedRowKeys.value.length === 0) return
+  if (!selectedRowKeys.value.length || batchResolveLoading.value) return
+  const version = parkScope.scopeVersion
   const resolver = resolverIdentity()
   if (!resolver) {
     message.error('未获取到登录身份，无法记录处置人，请重新登录后再试')
@@ -427,16 +465,20 @@ async function handleBatchClose() {
   const confirmed = await window.confirm(
     `确定要批量关闭 ${selectedRowKeys.value.length} 个异常吗？`,
   )
-  if (!confirmed) return
+  if (!confirmed || version !== parkScope.scopeVersion) return
   batchResolveLoading.value = true
   try {
-    await store.handleBatchResolve(selectedRowKeys.value, {
+    const result = await store.handleBatchResolve([...selectedRowKeys.value], {
       ...resolver,
       action: 'CLOSE',
       remark: '批量关闭异常',
     })
-    message.success(`已批量关闭 ${selectedRowKeys.value.length} 个异常`)
-    selectedRowKeys.value = []
+    if (version !== parkScope.scopeVersion) return
+    const already = result.items.filter(item => item.status === 'ALREADY_RESOLVED')
+    const issues = result.items.filter(item => !['CLOSED', 'ALREADY_RESOLVED'].includes(item.status))
+    batchSummary.value = `关闭 ${result.successCount} 条，已处理 ${already.length} 条`
+    batchIssues.value = issues.map(item => `#${item.exceptionId} ${item.message}`).join('，')
+    selectedRowKeys.value = issues.filter(item => item.status === 'FAILED').map(item => item.exceptionId)
     fetchData()
     store.fetchOpenCount()
   } catch {
@@ -550,6 +592,10 @@ onMounted(() => {
   if (statusParam === 'OPEN') {
     queryForm.exceptionStatus = 'OPEN' as ExceptionStatus
   }
+  const dateParam = (route.query.date || route.query.trendLabel) as string
+  if (dateParam) queryForm.date = dateParam
+  const parkParam = Number(route.query.parkId)
+  if (Number.isFinite(parkParam) && parkParam > 0) parkScope.setParkId(parkParam)
   fetchData()
 })
 

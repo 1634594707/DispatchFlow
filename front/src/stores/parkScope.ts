@@ -36,13 +36,12 @@ export const useParkScopeStore = defineStore('parkScope', () => {
   function setParkId(parkId: number | undefined) {
     const changed = selectedParkId.value !== parkId
     selectedParkId.value = parkId
-    if (parkId == null) {
-      localStorage.removeItem(STORAGE_KEY)
-    } else {
-      localStorage.setItem(STORAGE_KEY, String(parkId))
-    }
-    if (changed) {
-      scopeVersion.value += 1
+    if (changed) scopeVersion.value += 1
+    try {
+      if (parkId == null) localStorage.removeItem(STORAGE_KEY)
+      else localStorage.setItem(STORAGE_KEY, String(parkId))
+    } catch {
+      // Storage can be disabled. The active session still follows the selected park.
     }
   }
 

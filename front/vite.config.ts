@@ -82,7 +82,7 @@ export default defineConfig(({ mode }) => {
         globPatterns: ['index.html', '*.{svg,png,ico}', 'icons/*.svg', 'assets/*.{js,css}'],
         globIgnores: ['**/runtime-config.js', '**/runtime-config.example.js'],
         // 路由块与入口块同名 index-*，无法按文件名区分；
-        // 这里只保留 index.html 实际引用的 assets（入口 js/css、vue-vendor、amap、fonts.css）
+        // 这里只保留 index.html 实际引用的 assets（入口 js/css、vue-vendor、leaflet、fonts.css）
         manifestTransforms: [
           async (entries) => {
             const htmlPath = resolve(__dirname, 'dist/index.html')
@@ -160,9 +160,6 @@ export default defineConfig(({ mode }) => {
           // 首屏只加载实际用到的组件
           if (id.includes('leaflet')) {
             return 'leaflet'
-          }
-          if (id.includes('@amap/amap-jsapi-loader') || id.includes('amap-jsapi')) {
-            return 'amap'
           }
           if (id.includes('@fontsource')) {
             return 'fonts'

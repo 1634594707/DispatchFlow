@@ -3,7 +3,7 @@ import type { ApiResponse, PageResponse } from '@/types/api'
 import type { ExceptionAdminListItem } from '@/types/exception'
 import type { TaskAdminListItem } from '@/types/task'
 import type { ParkLayout, ParkVehicleSnapshot } from '@/types/park'
-export type TaskPoolFilter = 'ALL' | 'PENDING' | 'MANUAL_PENDING'
+export type TaskPoolFilter = 'ALL' | 'PENDING' | 'MANUAL_PENDING' | 'URGENT' | 'OVERDUE'
 
 export interface InterventionQueueResponse {
   pendingCount: number

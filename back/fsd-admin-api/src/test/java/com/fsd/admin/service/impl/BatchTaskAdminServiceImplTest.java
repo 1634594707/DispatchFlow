@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -15,10 +16,10 @@ import com.fsd.admin.dto.AdminBatchTaskRequest;
 import com.fsd.admin.vo.AdminBatchTaskItemResult;
 import com.fsd.admin.vo.AdminBatchTaskResultResponse;
 import com.fsd.common.exception.BusinessException;
-import com.fsd.dispatch.entity.DispatchTaskEntity;
-import com.fsd.dispatch.mapper.DispatchTaskMapper;
+import com.fsd.dispatch.service.DispatchPlanningService;
 import com.fsd.dispatch.service.DispatchTaskService;
 import com.fsd.dispatch.vo.DispatchTaskAssignResponse;
+import com.fsd.dispatch.vo.DispatchTaskListItemResponse;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,22 +30,15 @@ import org.junit.jupiter.api.Test;
 class BatchTaskAdminServiceImplTest {
 
     private DispatchTaskService dispatchTaskService;
-    private DispatchTaskMapper dispatchTaskMapper;
-    private com.fsd.order.service.OrderStateService orderStateService;
-    private com.fsd.dispatch.dispatch.DispatchBatchAssignService batchAssignService;
-    private com.fsd.dispatch.config.DispatchPolicyProperties policyProperties;
+    private DispatchPlanningService planningService;
     private BatchTaskAdminServiceImpl batchService;
 
     @BeforeEach
     void setUp() {
         dispatchTaskService = mock(DispatchTaskService.class);
-        dispatchTaskMapper = mock(DispatchTaskMapper.class);
-        orderStateService = mock(com.fsd.order.service.OrderStateService.class);
-        batchAssignService = mock(com.fsd.dispatch.dispatch.DispatchBatchAssignService.class);
-        policyProperties = new com.fsd.dispatch.config.DispatchPolicyProperties();
-        when(dispatchTaskMapper.selectById(anyLong())).thenReturn(new DispatchTaskEntity());
-        batchService = new BatchTaskAdminServiceImpl(dispatchTaskService, dispatchTaskMapper,
-                orderStateService, batchAssignService, policyProperties);
+        planningService = mock(DispatchPlanningService.class);
+        when(planningService.orderForMatching(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        batchService = new BatchTaskAdminServiceImpl(dispatchTaskService, planningService);
     }
 
     private AdminBatchTaskRequest request(List<Long> taskIds) {
@@ -126,9 +120,8 @@ class BatchTaskAdminServiceImplTest {
         verify(dispatchTaskService, never()).cancelTask(anyLong(), anyString(), anyString(), anyString());
     }
 
-    /** 开关关闭（默认）：批量自动派车必须与引入撮合前逐字同序，否则"灰度未放量即改行为"。 */
     @Test
-    void batchMatchingOffKeepsSubmissionOrder() {
+    void unchangedPlanKeepsSubmissionOrder() {
         when(dispatchTaskService.autoAssignTask(1L)).thenReturn(assigned(1L));
         when(dispatchTaskService.autoAssignTask(2L)).thenReturn(assigned(2L));
 
@@ -137,21 +130,13 @@ class BatchTaskAdminServiceImplTest {
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(dispatchTaskService);
         order.verify(dispatchTaskService).autoAssignTask(1L);
         order.verify(dispatchTaskService).autoAssignTask(2L);
-        verify(batchAssignService, never()).assignOrders(any());
+        verify(planningService).orderForMatching(List.of(1L, 2L));
     }
 
     /** 开关打开：提交顺序由矩阵给出，撮合只改顺序、不改每单的派车判据。 */
     @Test
     void batchMatchingOnSubmitsInMatrixOrder() {
-        policyProperties.setBatchEnabled(true);
-        stubTaskOrder(1L, 11L);
-        stubTaskOrder(2L, 12L);
-        java.util.Map<Long, String> plan = new java.util.LinkedHashMap<>();
-        plan.put(12L, "PARK-AV-01");
-        plan.put(11L, "PARK-AV-02");
-        when(batchAssignService.assignOrders(any())).thenReturn(
-                new com.fsd.dispatch.dispatch.DispatchBatchAssignService.BatchAssignOutcome(
-                        "HUNGARIAN", 2, 2, 2, 215D, 500D, 285D, plan));
+        when(planningService.orderForMatching(List.of(1L, 2L))).thenReturn(List.of(2L, 1L));
         when(dispatchTaskService.autoAssignTask(anyLong())).thenAnswer(
                 invocation -> assigned(invocation.getArgument(0)));
 
@@ -162,31 +147,18 @@ class BatchTaskAdminServiceImplTest {
         order.verify(dispatchTaskService).autoAssignTask(1L);
     }
 
-    /** 撮合失败不得把"批量自动派车"这个按钮打死：退成原顺序，仍逐单派。 */
     @Test
-    void batchMatchingFailureFallsBackToSubmissionOrder() {
-        policyProperties.setBatchEnabled(true);
-        stubTaskOrder(1L, 11L);
-        stubTaskOrder(2L, 12L);
-        when(batchAssignService.assignOrders(any())).thenThrow(new IllegalStateException("matrix blew up"));
-        when(dispatchTaskService.autoAssignTask(anyLong())).thenAnswer(
-                invocation -> assigned(invocation.getArgument(0)));
+    void assignedTaskUsesReassignThroughThePlanningView() {
+        when(planningService.findTask(5L)).thenReturn(DispatchTaskListItemResponse.builder()
+                .taskId(5L).taskNo("TSK-5").status("ASSIGNED").build());
+        when(dispatchTaskService.reassignTask(eq(5L), any())).thenReturn(assigned(5L));
+        var request = request(List.of(5L));
+        request.setVehicleId(9001L);
 
-        AdminBatchTaskResultResponse result =
-                batchService.batchAutoAssign(request(List.of(1L, 2L)), "op-1", "调度员");
+        var result = batchService.batchReassign(request, "op-1", "调度员");
 
-        assertEquals(2, result.getSuccessCount());
-        org.mockito.InOrder order = org.mockito.Mockito.inOrder(dispatchTaskService);
-        order.verify(dispatchTaskService).autoAssignTask(1L);
-        order.verify(dispatchTaskService).autoAssignTask(2L);
-    }
-
-    private void stubTaskOrder(long taskId, long orderId) {
-        DispatchTaskEntity task = new DispatchTaskEntity();
-        task.setOrderId(orderId);
-        when(dispatchTaskMapper.selectById(taskId)).thenReturn(task);
-        com.fsd.order.entity.OrderEntity order = new com.fsd.order.entity.OrderEntity();
-        order.setId(orderId);
-        when(orderStateService.getOrder(orderId)).thenReturn(order);
+        assertEquals(1, result.getSuccessCount());
+        assertEquals("TSK-5", result.getResults().getFirst().getTaskNo());
+        verify(dispatchTaskService, never()).manualAssignTask(anyLong(), any());
     }
 }

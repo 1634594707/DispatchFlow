@@ -1,6 +1,6 @@
 <template>
   <div class="park-overview-page">
-    <AmapGeoMap
+    <GeoMap
       v-if="geoMapAvailable"
       v-model:map-level="mapLevel"
       class="overview-map"
@@ -11,11 +11,10 @@
       :circles="geoCircles"
       @marker-click="selectMapMarker"
     />
-    <!-- 两件事分开判：`v-if="geoMapAvailable && routeWarning"` 配 `v-else` 会让"地图正常但当前无告警"
-         落进 else 分支，于是健康页面上挂着一条"高德 Key 未配置，已回退为列表视图"的假陈述。 -->
+    <!-- 地图不可用和路线告警分别展示各自状态。 -->
     <div v-if="!geoMapAvailable" class="overview-fallback">
-      <p>高德 Key 未配置，已回退为列表视图。</p>
-      <p class="hint">配置 <code>front/.env.local</code> 后可查看 L1 试点地图与道路轨迹。</p>
+      <p>地图当前不可用，园区实时数据仍可查看。</p>
+      <p class="hint">请检查地图瓦片服务与本地路网配置。</p>
     </div>
     <div v-else-if="routeWarning" class="route-anomaly-banner">
       {{ routeWarning }}
@@ -126,11 +125,12 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import AmapGeoMap from '@/components/map/AmapGeoMap.vue'
+import GeoMap from '@/components/map/GeoMap.vue'
 import {
   getActiveMapVersion,
   getParkGeofences,
   getParkOverview,
+  getParkLayout,
   getParkOrders,
   getParkStations,
   getParkVehicles,
@@ -138,6 +138,7 @@ import {
 import {
   buildGeofencePolygons,
   buildGeoPolylines,
+  buildRoadGeoPolylines,
   L0_COVERAGE_CIRCLES,
   buildOperationalStationMarkers,
   buildVehicleGeoMarkers,
@@ -154,6 +155,7 @@ import { PARK_OVERVIEW_MIN_REFRESH_GAP_MS, PARK_OVERVIEW_POLL_MS } from '@/confi
 import type { GeoMapMarker } from '@/maps'
 import type {
   ParkGeofence,
+  ParkLayout,
   ParkOrderSnapshot,
   ParkOverviewItem,
   ParkStation,
@@ -168,6 +170,7 @@ const vehicles = ref<ParkVehicleSnapshot[]>([])
 const parkOrders = ref<ParkOrderSnapshot[]>([])
 const parkGeofences = ref<ParkGeofence[]>([])
 const stations = ref<ParkStation[]>([])
+const roadGeoSegments = ref<ParkLayout['roadGeoSegments']>([])
 const selectedMarkerId = ref<string | null>(null)
 const mapUpdatedAt = ref<Date | null>(null)
 /** §6.3/§6.5：取数失败必须可见 —— 停更的地图看起来和正常一模一样，是最容易骗人的一种失效。 */
@@ -245,9 +248,10 @@ const coreGeofences = computed(() =>
 
 const geoPolygons = computed(() => buildGeofencePolygons(coreGeofences.value))
 
-const geoPolylines = computed(() =>
-  buildGeoPolylines(geoVehicles.value),
-)
+const geoPolylines = computed(() => [
+  ...buildRoadGeoPolylines(roadGeoSegments.value),
+  ...buildGeoPolylines(geoVehicles.value),
+])
 
 const geoCircles = L0_COVERAGE_CIRCLES
 
@@ -321,16 +325,18 @@ async function refreshOverviewPanel() {
 }
 
 async function refreshMapData() {
-  const [vehicleRes, orderRes, fenceRes, stationRes] = await Promise.all([
+  const [vehicleRes, orderRes, fenceRes, stationRes, layoutRes] = await Promise.all([
     getParkVehicles(),
     getParkOrders(),
     getParkGeofences(),
     getParkStations(),
+    getParkLayout(),
   ])
   vehicles.value = vehicleRes.data || []
   parkOrders.value = orderRes.data?.items ?? []
   parkGeofences.value = fenceRes.data || []
   stations.value = stationRes.data || []
+  roadGeoSegments.value = layoutRes.data?.roadGeoSegments ?? []
   mapUpdatedAt.value = new Date()
   if (!selectedMarkerId.value) {
     const activeOrder = parkOrders.value.find(
@@ -424,7 +430,7 @@ onUnmounted(() => {
   width: 100%;
   height: 100%;
 
-  :deep(.amap-geo-map__level-switcher) {
+  :deep(.geo-map__level-switcher) {
     right: auto;
     left: 16px;
   }
@@ -706,7 +712,7 @@ onUnmounted(() => {
     overflow: auto;
   }
 
-  .overview-map :deep(.amap-geo-map__level-switcher) {
+  .overview-map :deep(.geo-map__level-switcher) {
     top: 8px;
     left: 8px;
   }

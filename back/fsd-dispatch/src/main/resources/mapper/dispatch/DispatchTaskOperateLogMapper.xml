@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fsd.dispatch.mapper.DispatchTaskOperateLogMapper">
+    <sql id="columns">
+        l.id, l.task_id, t.task_no, t.vehicle_id, l.operate_type, l.before_status, l.after_status,
+        l.operator_type, l.operator_id, l.operator_name, l.operate_remark, l.created_at
+    </sql>
+
+    <!-- 全局审计保留任务缺失或软删除的历史日志。按园区或车辆查时要求任务有效。 -->
+    <sql id="logs">
+        FROM t_dispatch_task_operate_log l LEFT JOIN t_dispatch_task t ON t.id = l.task_id
+    </sql>
+
+    <select id="selectByTask" resultType="com.fsd.dispatch.service.DispatchTaskOperateLogService$OperateLogView">
+        SELECT <include refid="columns"/> <include refid="logs"/>
+        WHERE l.task_id = #{taskId}
+        <if test="parkId != null">
+            AND <include refid="com.fsd.dispatch.mapper.DispatchTaskMapper.activeTaskScope"/>
+        </if>
+        ORDER BY l.created_at ASC, l.id ASC
+    </select>
+
+    <select id="selectByTasks" resultType="com.fsd.dispatch.service.DispatchTaskOperateLogService$OperateLogView">
+        SELECT <include refid="columns"/> <include refid="logs"/>
+        WHERE l.task_id IN
+        <foreach collection="taskIds" item="taskId" open="(" close=")" separator=",">#{taskId}</foreach>
+        ORDER BY l.created_at DESC, l.id DESC
+    </select>
+
+    <select id="selectByVehicle" resultType="com.fsd.dispatch.service.DispatchTaskOperateLogService$OperateLogView">
+        SELECT <include refid="columns"/> <include refid="logs"/>
+        WHERE <include refid="com.fsd.dispatch.mapper.DispatchTaskMapper.activeTaskScope"/>
+        <if test="vehicleId != null">AND t.vehicle_id = #{vehicleId}</if>
+        ORDER BY l.created_at DESC, l.id DESC
+    </select>
+
+    <sql id="filteredLogs">
+        <include refid="logs"/>
+        <bind name="parkId" value="filter.parkId"/>
+        <where>
+            <if test="parkId != null or filter.vehicleId != null">
+                <include refid="com.fsd.dispatch.mapper.DispatchTaskMapper.activeTaskScope"/>
+            </if>
+            <if test="filter.vehicleId != null">AND t.vehicle_id = #{filter.vehicleId}</if>
+            <if test="filter.taskId != null">AND l.task_id = #{filter.taskId}</if>
+            <if test="filter.operateType != null and !filter.operateType.isBlank()">
+                AND l.operate_type = #{filter.operateType}
+            </if>
+            <if test="filter.operatorName != null and !filter.operatorName.isBlank()">
+                <bind name="operatorName" value="filter.operatorName.trim()"/>
+                AND l.operator_name LIKE CONCAT('%', #{operatorName}, '%')
+            </if>
+            <if test="filter.startTime != null">AND l.created_at >= #{filter.startTime}</if>
+            <if test="filter.endTime != null">AND l.created_at &lt;= #{filter.endTime}</if>
+        </where>
+    </sql>
+
+    <select id="selectFiltered" resultType="com.fsd.dispatch.service.DispatchTaskOperateLogService$OperateLogView">
+        SELECT <include refid="columns"/> <include refid="filteredLogs"/>
+        ORDER BY l.created_at DESC, l.id DESC
+        <if test="limit != null">LIMIT #{limit} OFFSET #{offset}</if>
+    </select>
+
+    <select id="countFiltered" resultType="long">
+        SELECT COUNT(*) <include refid="filteredLogs"/>
+    </select>
+</mapper>

@@ -72,9 +72,15 @@ class DispatchEventOutboxServiceImplTest {
     void listDeadLetterEventsShouldFilterAndOrderByUpdatedTime() {
         DispatchEventOutboxEntity entity = event("evt-1", 3);
         entity.setStatus("DEAD_LETTER");
+        entity.setPayload("{\"secret\":\"not-exposed\"}");
+        entity.setLastError("broker unavailable");
         when(outboxMapper.selectPage(any(Page.class), any())).thenReturn(page(entity));
 
-        assertEquals(List.of(entity), service.listDeadLetterEvents(20));
+        var deadLetter = service.listDeadLetterEvents(20).getFirst();
+        assertEquals("evt-1", deadLetter.getEventId());
+        assertEquals("broker unavailable", deadLetter.getLastError());
+        var json = new ObjectMapper().findAndRegisterModules().valueToTree(deadLetter);
+        org.junit.jupiter.api.Assertions.assertFalse(json.has("payload"));
         verify(outboxMapper).selectPage(any(Page.class), any());
     }
 

@@ -219,6 +219,7 @@ public class ParkPilotCommandServiceImpl implements ParkPilotCommandService {
         orderRequest.setDropoffLng(request.getDropoffLng());
         orderRequest.setDropoffLat(request.getDropoffLat());
         orderRequest.setPriority(request.getPriority() == null || request.getPriority().isBlank() ? "P2" : request.getPriority());
+        orderRequest.setWeight(request.getWeight());
         orderRequest.setRemark(request.getRemark());
 
         OrderCreateResponse orderResponse = orderService.createOrder(orderRequest,

@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fsd.dispatch.entity.DispatchTaskEntity;
 import com.fsd.dispatch.entity.VehicleCommandEntity;
 import com.fsd.dispatch.vo.ParkStationResponse;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -22,7 +22,7 @@ public class Vda5050OrderBuilder {
         this.objectMapper = objectMapper;
     }
 
-    public String buildDispatchOrder(VehicleEntity vehicle,
+    public String buildDispatchOrder(FleetVehicle vehicle,
                                      VehicleCommandEntity command,
                                      DispatchTaskEntity task,
                                      ParkStationResponse pickup,

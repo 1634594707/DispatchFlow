@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { getDashboardSummary } from '@/api/dashboard'
 import type { DashboardSummary } from '@/types/dashboard'
 import { useParkScopeStore } from '@/stores/parkScope'
@@ -13,6 +13,13 @@ export const useDashboardStore = defineStore('dashboard', () => {
   /** §6.5：与 workbench 队列同理 —— 布局角标、页面首屏、降级兜底会同时各要一次。 */
   let summaryInFlight: Promise<void> | null = null
 
+  watch(() => parkScope.scopeVersion, () => {
+    summaryInFlight = null
+    summary.value = null
+    lastUpdated.value = ''
+    loading.value = false
+  }, { flush: 'sync' })
+
   function fetchSummary(options?: { silent?: boolean; force?: boolean }) {
     if (!options?.force && summaryInFlight) return summaryInFlight
     const run = loadSummary(options)
@@ -24,17 +31,19 @@ export const useDashboardStore = defineStore('dashboard', () => {
   }
 
   async function loadSummary(options?: { silent?: boolean }) {
+    const version = parkScope.scopeVersion
     if (!options?.silent) {
       loading.value = true
     }
     try {
       const res = await getDashboardSummary(parkScope.selectedParkId)
+      if (parkScope.scopeVersion !== version) return
       summary.value = res.data
       lastUpdated.value = new Date().toLocaleTimeString('zh-CN')
     } catch (e) {
       console.error('Failed to fetch dashboard summary', e)
     } finally {
-      if (!options?.silent) {
+      if (parkScope.scopeVersion === version && !options?.silent) {
         loading.value = false
       }
     }

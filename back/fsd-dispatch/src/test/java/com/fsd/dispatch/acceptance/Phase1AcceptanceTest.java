@@ -32,7 +32,7 @@ import com.fsd.dispatch.dispatch.DispatchAssignResult;
 import com.fsd.dispatch.dispatch.DispatchVehicleAssignService;
 import com.fsd.dispatch.service.impl.DispatchTaskServiceImpl;
 import com.fsd.dispatch.service.impl.ParkPilotSimulationServiceImpl;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.service.VehicleService;
 import java.util.Arrays;
 import java.util.List;
@@ -63,20 +63,16 @@ class Phase1AcceptanceTest {
 
         @Test
         void fullPluggedStandbyShouldSkipBatteryDrain() {
-            VehicleEntity vehicle = new VehicleEntity();
-            vehicle.setBatteryLevel(100);
             FleetRuntime runtime = FleetRuntime.builder()
                     .runtimeStage("STANDBY")
                     .pluggedIn(true)
                     .build();
-            assertTrue(fleetChargePolicy.shouldSkipDrain(vehicle, runtime));
+            assertTrue(fleetChargePolicy.shouldSkipDrain(100, runtime));
         }
 
         @Test
         void fullPluggedStandbyVehicleShouldBeAssignable() {
-            VehicleEntity vehicle = new VehicleEntity();
-            vehicle.setBatteryLevel(100);
-            assertTrue(fleetChargePolicy.isAssignable(vehicle));
+            assertTrue(fleetChargePolicy.isAssignable(100));
         }
 
         @Test
@@ -108,6 +104,8 @@ class Phase1AcceptanceTest {
         @Mock
         private DispatchExceptionService dispatchExceptionService;
         @Mock
+        private com.fsd.order.service.OrderQueryService orderQueryService;
+        @Mock
         private com.fsd.order.service.OrderStateService orderStateService;
         @Mock
         private VehicleService vehicleService;
@@ -131,6 +129,7 @@ class Phase1AcceptanceTest {
                     dispatchTaskStateService,
                     operateLogService,
                     dispatchExceptionService,
+                    orderQueryService,
                     orderStateService,
                     vehicleService,
                     dispatchVehicleAssignService,
@@ -145,11 +144,11 @@ class Phase1AcceptanceTest {
             task.setOrderId(5001L);
             task.setStatus(DispatchTaskStatus.PENDING.name());
 
-            var order = new com.fsd.order.entity.OrderEntity();
+            var order = new com.fsd.order.dto.OrderSnapshot();
             order.setId(5001L);
             order.setPickupPointId(101L);
 
-            var vehicle = new VehicleEntity();
+            var vehicle = new FleetVehicle();
             vehicle.setId(8001L);
             vehicle.setBatteryLevel(100);
             vehicle.setOnlineStatus("ONLINE");
@@ -157,8 +156,8 @@ class Phase1AcceptanceTest {
 
             when(dispatchTaskStateService.getTask(4001L)).thenReturn(task);
             doNothing().when(dispatchTaskStateService).assertCanAutoAssign(task);
-            when(orderStateService.getOrder(5001L)).thenReturn(order);
-            when(dispatchVehicleAssignService.selectBestVehicle(order))
+            when(orderQueryService.getOrder(5001L)).thenReturn(order);
+            when(dispatchVehicleAssignService.selectBestVehicleForTask(order, task.getId()))
                     .thenReturn(DispatchAssignResult.success(vehicle, "ok", 1.0, 1.0, 0.0, 0.0));
             when(dispatchLockService.acquireTaskLock(4001L)).thenReturn("lock");
             when(vehicleService.tryOccupyVehicle(8001L, 4001L, 5001L)).thenReturn(true);
@@ -176,7 +175,7 @@ class Phase1AcceptanceTest {
                     fleetRuntimeService,
                     new FleetGeoResolver(new ParkGeoTransformService(new ParkPilotProperties())),
                     mock(com.fsd.dispatch.service.GeofenceBreachService.class));
-            VehicleEntity vehicle = new VehicleEntity();
+            FleetVehicle vehicle = new FleetVehicle();
             vehicle.setId(99L);
             vehicle.setBatteryLevel(100);
 

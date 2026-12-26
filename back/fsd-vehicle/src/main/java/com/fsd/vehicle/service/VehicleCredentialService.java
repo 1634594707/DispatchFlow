@@ -1,8 +1,8 @@
 package com.fsd.vehicle.service;
 
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 
 public interface VehicleCredentialService {
 
-    VehicleEntity authenticate(String vehicleCode, String apiKey);
+    FleetVehicle authenticate(String vehicleCode, String apiKey);
 }

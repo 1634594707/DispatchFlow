@@ -63,7 +63,7 @@
     <a-card title="发布当前地图" size="small" style="margin-top: 16px">
       <a-form layout="inline">
         <a-form-item label="版本名称">
-          <a-input v-model:value="label" placeholder="如：摘除高德几何后近场基线" style="width: 280px" />
+          <a-input v-model:value="label" placeholder="如：园区本地路网基线" style="width: 280px" />
         </a-form-item>
         <a-form-item label="备注">
           <a-input v-model:value="remark" placeholder="变更原因、影响范围" style="width: 280px" />

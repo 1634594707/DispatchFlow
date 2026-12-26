@@ -7,7 +7,6 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fsd.common.enums.ChargingSessionStatus;
 import com.fsd.common.enums.ParkingSlotStatus;
 import com.fsd.common.enums.VehicleDispatchStatus;
-import com.fsd.common.enums.VehicleOnlineStatus;
 import com.fsd.common.exception.BusinessException;
 import com.fsd.dispatch.config.FleetEnergyProperties;
 import com.fsd.dispatch.entity.ChargingPileEntity;
@@ -25,8 +24,8 @@ import com.fsd.dispatch.mapper.ParkingSlotMapper;
 import com.fsd.dispatch.service.ChargingSessionService;
 import com.fsd.dispatch.service.ParkRoutePlannerService;
 import com.fsd.dispatch.vo.ParkPointResponse;
-import com.fsd.vehicle.entity.VehicleEntity;
-import com.fsd.vehicle.mapper.VehicleMapper;
+import com.fsd.vehicle.dto.FleetVehicle;
+import com.fsd.vehicle.service.FleetVehicleQueryService;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -56,7 +55,7 @@ public class ChargingSessionServiceImpl implements ChargingSessionService {
     private final ChargingSessionMapper chargingSessionMapper;
     private final ChargingPileMapper chargingPileMapper;
     private final ParkingSlotMapper parkingSlotMapper;
-    private final VehicleMapper vehicleMapper;
+    private final FleetVehicleQueryService fleetQueryService;
     private final FleetEnergyProperties fleetEnergyProperties;
     private final ParkRoutePlannerService parkRoutePlannerService;
     private final ParkGeoTransformService parkGeoTransformService;
@@ -67,7 +66,7 @@ public class ChargingSessionServiceImpl implements ChargingSessionService {
     public ChargingSessionServiceImpl(ChargingSessionMapper chargingSessionMapper,
                                       ChargingPileMapper chargingPileMapper,
                                       ParkingSlotMapper parkingSlotMapper,
-                                      VehicleMapper vehicleMapper,
+                                      FleetVehicleQueryService fleetQueryService,
                                       FleetEnergyProperties fleetEnergyProperties,
                                       ParkRoutePlannerService parkRoutePlannerService,
                                       ParkGeoTransformService parkGeoTransformService,
@@ -76,7 +75,7 @@ public class ChargingSessionServiceImpl implements ChargingSessionService {
         this.chargingSessionMapper = chargingSessionMapper;
         this.chargingPileMapper = chargingPileMapper;
         this.parkingSlotMapper = parkingSlotMapper;
-        this.vehicleMapper = vehicleMapper;
+        this.fleetQueryService = fleetQueryService;
         this.fleetEnergyProperties = fleetEnergyProperties;
         this.parkRoutePlannerService = parkRoutePlannerService;
         this.parkGeoTransformService = parkGeoTransformService;
@@ -134,12 +133,10 @@ public class ChargingSessionServiceImpl implements ChargingSessionService {
     public int predictChargingDemand(Long parkId, int lookaheadMinutes) {
         int threshold = fleetChargePolicy.returnToChargeThreshold();
 
-        List<VehicleEntity> onlineVehicles = vehicleMapper.selectList(new LambdaQueryWrapper<VehicleEntity>()
-                .eq(VehicleEntity::getDeleted, 0)
-                .eq(VehicleEntity::getOnlineStatus, VehicleOnlineStatus.ONLINE.name()));
+        List<FleetVehicle> onlineVehicles = fleetQueryService.listOnline();
 
         int lowSocCount = 0;
-        for (VehicleEntity vehicle : onlineVehicles) {
+        for (FleetVehicle vehicle : onlineVehicles) {
             Integer soc = vehicle.getBatteryLevel();
             if (soc != null && soc < threshold) {
                 lowSocCount++;
@@ -150,12 +147,10 @@ public class ChargingSessionServiceImpl implements ChargingSessionService {
         double drainPerMinute = (AVG_SPEED_MPS * 60D) / metersPerPercent;
         double estimatedDrain = drainPerMinute * Math.max(0, lookaheadMinutes);
 
-        List<VehicleEntity> busyVehicles = vehicleMapper.selectList(new LambdaQueryWrapper<VehicleEntity>()
-                .eq(VehicleEntity::getDeleted, 0)
-                .eq(VehicleEntity::getDispatchStatus, VehicleDispatchStatus.BUSY.name()));
+        List<FleetVehicle> busyVehicles = fleetQueryService.listByDispatchStatus(VehicleDispatchStatus.BUSY);
 
         int estimatedLowCount = 0;
-        for (VehicleEntity vehicle : busyVehicles) {
+        for (FleetVehicle vehicle : busyVehicles) {
             Integer soc = vehicle.getBatteryLevel();
             if (soc == null || soc < threshold) {
                 continue;
@@ -174,7 +169,7 @@ public class ChargingSessionServiceImpl implements ChargingSessionService {
         if (vehicleId == null) {
             return null;
         }
-        VehicleEntity vehicle = vehicleMapper.selectById(vehicleId);
+        FleetVehicle vehicle = fleetQueryService.findIncludingDeleted(vehicleId);
         if (vehicle == null) {
             return null;
         }
@@ -247,9 +242,7 @@ public class ChargingSessionServiceImpl implements ChargingSessionService {
     public List<Long> getChargingQueue(Long parkId) {
         int threshold = fleetChargePolicy.returnToChargeThreshold();
 
-        List<VehicleEntity> lowSocVehicles = vehicleMapper.selectList(new LambdaQueryWrapper<VehicleEntity>()
-                        .eq(VehicleEntity::getDeleted, 0)
-                        .eq(VehicleEntity::getDispatchStatus, VehicleDispatchStatus.IDLE.name()))
+        List<FleetVehicle> lowSocVehicles = fleetQueryService.listByDispatchStatus(VehicleDispatchStatus.IDLE)
                 .stream()
                 .filter(v -> v.getBatteryLevel() != null && v.getBatteryLevel() < threshold)
                 .toList();
@@ -258,13 +251,13 @@ public class ChargingSessionServiceImpl implements ChargingSessionService {
         // BUSY 车辆当前 SOC 可能高于阈值，但完成任务后 SOC 将低于阈值；
         // 用预测 SOC（按 busyDrainMetersPerPercent + 平均速度推算）排序，
         // 排在 IDLE 低电量车辆之后（IDLE 立即可充，BUSY 需等任务结束）。
-        List<VehicleEntity> busyPredictedLow = predictBusyVehiclesBelowThreshold(threshold);
+        List<FleetVehicle> busyPredictedLow = predictBusyVehiclesBelowThreshold(threshold);
 
-        Comparator<VehicleEntity> bySocAsc = Comparator.comparingInt(VehicleEntity::getBatteryLevel);
+        Comparator<FleetVehicle> bySocAsc = Comparator.comparingInt(FleetVehicle::getBatteryLevel);
 
-        List<VehicleEntity> sorted;
+        List<FleetVehicle> sorted;
         if (isPeakHour()) {
-            List<VehicleEntity> highSoc = lowSocVehicles.stream()
+            List<FleetVehicle> highSoc = lowSocVehicles.stream()
                     .filter(v -> v.getBatteryLevel() != null && v.getBatteryLevel() > PEAK_HIGH_SOC_THRESHOLD)
                     .sorted(bySocAsc)
                     .collect(Collectors.toCollection(ArrayList::new));
@@ -278,7 +271,7 @@ public class ChargingSessionServiceImpl implements ChargingSessionService {
                     .forEach(highSoc::add);
             sorted = highSoc;
         } else {
-            List<VehicleEntity> merged = lowSocVehicles.stream()
+            List<FleetVehicle> merged = lowSocVehicles.stream()
                     .sorted(bySocAsc)
                     .collect(Collectors.toCollection(ArrayList::new));
             busyPredictedLow.stream()
@@ -287,22 +280,20 @@ public class ChargingSessionServiceImpl implements ChargingSessionService {
             sorted = merged;
         }
 
-        return sorted.stream().map(VehicleEntity::getId).toList();
+        return sorted.stream().map(FleetVehicle::getId).toList();
     }
 
     /**
      * Phase 5 任务 5.4：预测 BUSY 车辆在完成当前任务后 SOC 是否会低于阈值。
      * 估算窗口 = 30 分钟（与 predictChargingDemand 的 lookahead 对齐）。
      */
-    private List<VehicleEntity> predictBusyVehiclesBelowThreshold(int threshold) {
+    private List<FleetVehicle> predictBusyVehiclesBelowThreshold(int threshold) {
         int lookaheadMinutes = 30;
         double metersPerPercent = Math.max(50D, fleetEnergyProperties.getBusyDrainMetersPerPercent());
         double drainPerMinute = (AVG_SPEED_MPS * 60D) / metersPerPercent;
         double estimatedDrain = drainPerMinute * lookaheadMinutes;
 
-        return vehicleMapper.selectList(new LambdaQueryWrapper<VehicleEntity>()
-                        .eq(VehicleEntity::getDeleted, 0)
-                        .eq(VehicleEntity::getDispatchStatus, VehicleDispatchStatus.BUSY.name()))
+        return fleetQueryService.listByDispatchStatus(VehicleDispatchStatus.BUSY)
                 .stream()
                 .filter(v -> v.getBatteryLevel() != null && v.getBatteryLevel() >= threshold)
                 .filter(v -> (v.getBatteryLevel() - estimatedDrain) < threshold)

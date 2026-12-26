@@ -16,7 +16,7 @@ import com.fsd.dispatch.mapper.DispatchTaskMapper;
 import com.fsd.dispatch.mapper.ParkGeofenceMapper;
 import com.fsd.dispatch.service.DispatchAutomationRuleService;
 import com.fsd.dispatch.service.DispatchExceptionService;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.service.VehicleService;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -99,7 +99,7 @@ class GeofenceBreachServiceImplTest {
         geofenceBreachService.evaluateVehiclePosition(1L, buildBusyVehicle(), OUTSIDE_LNG, OUTSIDE_LAT);
 
         verify(dispatchExceptionService).recordException(eq(5001L), eq(null), eq(9001L), eq("GEOFENCE_EXIT"), anyString());
-        verify(automationRuleService).evaluateGeofenceBreach(eq(1L), any(VehicleEntity.class), eq("PARK-ZONE-TEST"), eq("GEOFENCE_EXIT"));
+        verify(automationRuleService).evaluateGeofenceBreach(eq(1L), any(FleetVehicle.class), eq("PARK-ZONE-TEST"), eq("GEOFENCE_EXIT"));
         verify(vehicleService, never()).markUnavailable(anyLong());
     }
 
@@ -115,7 +115,7 @@ class GeofenceBreachServiceImplTest {
         geofenceBreachService.evaluateVehiclePosition(1L, buildBusyVehicle(), OUTSIDE_LNG, OUTSIDE_LAT);
 
         verify(dispatchExceptionService).recordException(eq(5001L), eq(null), eq(9001L), eq("GEOFENCE_EXIT"), anyString());
-        verify(automationRuleService).evaluateGeofenceBreach(eq(1L), any(VehicleEntity.class), eq("PARK-ZONE-TEST"), eq("GEOFENCE_EXIT"));
+        verify(automationRuleService).evaluateGeofenceBreach(eq(1L), any(FleetVehicle.class), eq("PARK-ZONE-TEST"), eq("GEOFENCE_EXIT"));
         verify(vehicleService).markUnavailable(eq(9001L));
     }
 
@@ -217,7 +217,7 @@ class GeofenceBreachServiceImplTest {
         geofenceBreachService.evaluateVehiclePosition(1L, buildBusyVehicle(), justOutsideLng, edgeLat);
 
         verify(dispatchExceptionService).recordException(eq(5001L), eq(null), eq(9001L), eq("GEOFENCE_EXIT"), anyString());
-        verify(automationRuleService).evaluateGeofenceBreach(eq(1L), any(VehicleEntity.class), eq("PARK-ZONE-TEST"), eq("GEOFENCE_EXIT"));
+        verify(automationRuleService).evaluateGeofenceBreach(eq(1L), any(FleetVehicle.class), eq("PARK-ZONE-TEST"), eq("GEOFENCE_EXIT"));
     }
 
     /**
@@ -275,8 +275,8 @@ class GeofenceBreachServiceImplTest {
         when(dispatchTaskMapper.selectPage(any(Page.class), any(Wrapper.class))).thenReturn(taskPage);
     }
 
-    private VehicleEntity buildBusyVehicle() {
-        VehicleEntity vehicle = new VehicleEntity();
+    private FleetVehicle buildBusyVehicle() {
+        FleetVehicle vehicle = new FleetVehicle();
         vehicle.setId(9001L);
         vehicle.setVehicleCode("V-TEST-001");
         vehicle.setDispatchStatus("BUSY");

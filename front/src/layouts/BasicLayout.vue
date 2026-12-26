@@ -78,13 +78,13 @@
           <!-- Park scope (hidden on phone) -->
           <a-select
             v-if="!resp.isPhone.value"
-            v-model:value="parkScope.selectedParkId"
+            :value="parkScope.selectedParkId"
             :options="parkScope.parkOptions"
             placeholder="全部园区"
             allow-clear
             style="width: 148px; margin-right: 8px"
             :loading="parkScope.loading"
-            @change="onParkScopeChange"
+            @change="handleParkScopeChange"
           />
 
           <!-- Desktop: all icon buttons visible -->
@@ -259,7 +259,7 @@
           'fsd-content--phone': resp.isPhone.value,
         }"
       >
-        <router-view v-slot="{ Component }">
+        <router-view v-slot="{ Component }" :key="parkScope.scopeVersion">
           <transition name="page-fade" mode="out-in">
             <component :is="Component" :key="route.fullPath" />
           </transition>
@@ -358,22 +358,8 @@
     >
       <div class="mobile-park-list">
         <button
-          type="button"
-          class="mobile-park-item"
-          :class="{ active: !parkScope.selectedParkId }"
-          @click="
-            () => {
-              parkScope.setParkId(undefined)
-              mobileParkOpen = false
-              onParkScopeChange()
-            }
-          "
-        >
-          全部园区
-        </button>
-        <button
           v-for="park in parkScope.parkOptions"
-          :key="park.value"
+          :key="park.value ?? 'all'"
           type="button"
           class="mobile-park-item"
           :class="{ active: parkScope.selectedParkId === park.value }"
@@ -381,7 +367,6 @@
             () => {
               parkScope.setParkId(park.value)
               mobileParkOpen = false
-              onParkScopeChange()
             }
           "
         >
@@ -697,13 +682,11 @@ async function refreshBadgeCounts() {
   await Promise.all([workbenchStore.fetchQueue(), dashboardStore.fetchSummary({ silent: true })])
 }
 
-async function onParkScopeChange() {
-  parkScope.setParkId(parkScope.selectedParkId)
-  await Promise.all([
-    workbenchStore.fetchQueue({ silent: true }),
-    dashboardStore.fetchSummary({ silent: true }),
-  ])
+function handleParkScopeChange(value: unknown) {
+  parkScope.setParkId(typeof value === 'number' ? value : undefined)
 }
+
+watch(() => parkScope.scopeVersion, refreshBadgeCounts)
 
 watch(
   () => route.path,

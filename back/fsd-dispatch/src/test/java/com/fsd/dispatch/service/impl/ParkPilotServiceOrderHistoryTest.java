@@ -2,15 +2,13 @@ package com.fsd.dispatch.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.core.conditions.Wrapper;
-import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fsd.common.exception.BusinessException;
+import com.fsd.common.model.PageResponse;
 import com.fsd.dispatch.config.ParkPilotProperties;
 import com.fsd.dispatch.fleet.service.FleetRuntimeService;
 import com.fsd.dispatch.fleet.service.FleetSnapshotAssembler;
@@ -20,14 +18,13 @@ import com.fsd.dispatch.service.ParkRoutePlannerService;
 import com.fsd.dispatch.service.ParkStationService;
 import com.fsd.dispatch.service.ParkingFacilityService;
 import com.fsd.dispatch.vo.ParkStationResponse;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.order.mapper.OrderMapper;
-import com.fsd.vehicle.mapper.VehicleMapper;
+import com.fsd.order.dto.OrderSnapshot;
+import com.fsd.order.service.OrderQueryService;
+import com.fsd.vehicle.service.FleetVehicleQueryService;
 import java.util.List;
-import org.junit.jupiter.api.BeforeEach;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -49,11 +46,11 @@ class ParkPilotServiceOrderHistoryTest {
     @Mock
     private ParkPilotSimulationService parkPilotSimulationService;
     @Mock
-    private VehicleMapper vehicleMapper;
+    private FleetVehicleQueryService fleetQueryService;
     @Mock
     private ParkRoutePlannerService parkRoutePlannerService;
     @Mock
-    private OrderMapper orderMapper;
+    private OrderQueryService orderQueryService;
     @Mock
     private DispatchTaskMapper dispatchTaskMapper;
     @Mock
@@ -70,14 +67,6 @@ class ParkPilotServiceOrderHistoryTest {
     @InjectMocks
     private ParkPilotServiceImpl service;
 
-    @BeforeEach
-    void initTableInfo() {
-        // LambdaQueryWrapper 需要实体的列缓存（MyBatis 启动时通常自动初始化，单测里手动补）
-        TableInfoHelper.initTableInfo(
-                new org.apache.ibatis.builder.MapperBuilderAssistant(new MybatisConfiguration(), ""),
-                OrderEntity.class);
-    }
-
     private ParkStationResponse station(long id, String code) {
         return ParkStationResponse.builder()
                 .parkId(1L).parkCode("PARK").stationId(id).stationCode(code)
@@ -86,22 +75,18 @@ class ParkPilotServiceOrderHistoryTest {
 
     @Test
     void historyShouldFilterByClientIdAndClampPageSize() {
-        OrderEntity order = new OrderEntity();
+        OrderSnapshot order = new OrderSnapshot();
         order.setId(7001L);
         order.setOrderNo("MO-7001");
         order.setStatus("COMPLETED");
         order.setParkId(1L);
         order.setPickupPointId(504L);
         order.setDropoffPointId(506L);
-        order.setCreatedBy("client-aaaa-0001");
-        order.setDeleted(0);
 
-        when(orderMapper.selectPage(any(), any())).thenAnswer(invocation -> {
-            Page<OrderEntity> page = invocation.getArgument(0);
-            page.setRecords(List.of(order));
-            page.setTotal(1);
-            return page;
-        });
+        when(orderQueryService.pageClientOrders(any(OrderQueryService.ClientOrderQuery.class), eq(1), eq(50)))
+                .thenReturn(PageResponse.<OrderSnapshot>builder().records(List.of(order)).total(1).build());
+        when(orderQueryService.countClientOrderStatusGroups(any(OrderQueryService.ClientOrderQuery.class)))
+                .thenReturn(Map.of("ALL", 1L, "COMPLETED", 1L));
         when(parkStationService.listStations(1L)).thenReturn(List.of(
                 station(504L, "PARK-PICK-01"), station(506L, "PARK-DROP-01")));
 
@@ -111,18 +96,37 @@ class ParkPilotServiceOrderHistoryTest {
         assertEquals(1, response.getRecords().size());
         assertEquals("PARK-PICK-01", response.getRecords().getFirst().getPickupStation().getStationCode());
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Page<OrderEntity>> pageCaptor = ArgumentCaptor.forClass(Page.class);
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Wrapper<OrderEntity>> wrapperCaptor = ArgumentCaptor.forClass(Wrapper.class);
-        org.mockito.Mockito.verify(orderMapper).selectPage(pageCaptor.capture(), wrapperCaptor.capture());
-        assertEquals(50, pageCaptor.getValue().getSize(), "页大小必须封顶 50");
-        // 查询条件必须带 created_by 的实参，且不能出现"24h 内更新"这类时间窗
-        com.baomidou.mybatisplus.core.conditions.AbstractWrapper<?, ?, ?> wrapper =
-                (com.baomidou.mybatisplus.core.conditions.AbstractWrapper<?, ?, ?>) wrapperCaptor.getValue();
-        assertTrue(wrapper.getSqlSegment().contains("created_by"),
-                wrapper.getSqlSegment() + " / " + wrapper.getParamNameValuePairs());
-        assertTrue(!wrapper.getSqlSegment().contains("updated_at"));
+        verify(orderQueryService).pageClientOrders(
+                new OrderQueryService.ClientOrderQuery("client-aaaa-0001", null, "ALL", null, null), 1, 50);
+    }
+
+    @Test
+    void filteredHistoryShouldReturnCountsAndPassStatusGroup() {
+        OrderSnapshot order = new OrderSnapshot();
+        order.setId(7002L);
+        order.setOrderNo("MO-7002");
+        order.setStatus("CANCELLED");
+        order.setParkId(1L);
+        order.setPickupPointId(504L);
+        order.setDropoffPointId(506L);
+
+        var query = new OrderQueryService.ClientOrderQuery(
+                "client-aaaa-0001", 2L, "CANCELLED", "MO-70", "2026-12-25");
+        when(orderQueryService.pageClientOrders(query, 1, 10))
+                .thenReturn(PageResponse.<OrderSnapshot>builder().records(List.of(order)).total(1).build());
+        when(orderQueryService.countClientOrderStatusGroups(query))
+                .thenReturn(Map.of("ALL", 11L, "ACTIVE", 1L, "CANCELLED", 1L));
+        when(parkStationService.listStations(1L)).thenReturn(List.of(
+                station(504L, "PARK-PICK-01"), station(506L, "PARK-DROP-01")));
+
+        var response = service.listOrderHistoryByClient(query, 1, 10);
+
+        assertEquals(1, response.getTotal());
+        assertEquals(1, response.getRecords().size());
+        assertEquals("CANCELLED", response.getRecords().getFirst().getOrderStatus());
+        assertEquals(11L, response.getCounts().get("ALL"));
+        assertEquals(1L, response.getCounts().get("ACTIVE"));
+        verify(orderQueryService).pageClientOrders(query, 1, 10);
     }
 
     @Test

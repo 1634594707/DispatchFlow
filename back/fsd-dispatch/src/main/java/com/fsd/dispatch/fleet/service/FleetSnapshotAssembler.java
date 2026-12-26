@@ -10,7 +10,7 @@ import com.fsd.dispatch.geo.VehiclePositionResolver;
 import com.fsd.dispatch.geo.ParkGeoTransformService.ParkPoint;
 import com.fsd.dispatch.vo.ParkPointResponse;
 import com.fsd.dispatch.vo.ParkVehicleSnapshotResponse;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -40,7 +40,7 @@ public class FleetSnapshotAssembler {
         this.vehiclePositionResolver = vehiclePositionResolver;
     }
 
-    public ParkVehicleSnapshotResponse assemble(VehicleEntity vehicle, FleetRuntime runtime) {
+    public ParkVehicleSnapshotResponse assemble(FleetVehicle vehicle, FleetRuntime runtime) {
         FleetRuntime effectiveRuntime = runtime != null ? runtime : defaultRuntime(vehicle);
         java.math.BigDecimal x = firstNonNull(effectiveRuntime.getX(),
                 vehiclePositionResolver.toPark(vehicle).map(ParkPoint::x).orElse(null));
@@ -84,7 +84,7 @@ public class FleetSnapshotAssembler {
                 .build();
     }
 
-    public FleetRuntime defaultRuntime(VehicleEntity vehicle) {
+    public FleetRuntime defaultRuntime(FleetVehicle vehicle) {
         return FleetRuntime.builder()
                 .vehicleId(vehicle.getId())
                 .runtimeStage("STANDBY")
@@ -98,7 +98,7 @@ public class FleetSnapshotAssembler {
                 .build();
     }
 
-    private String resolveBatteryStatus(VehicleEntity vehicle, FleetRuntime runtime) {
+    private String resolveBatteryStatus(FleetVehicle vehicle, FleetRuntime runtime) {
         if (fleetChargePolicy.isActivelyCharging(runtime.getRuntimeStage())) {
             return "CHARGING";
         }
@@ -134,13 +134,13 @@ public class FleetSnapshotAssembler {
         return value == null ? null : value.doubleValue();
     }
 
-    private static String resolveLinkMode(com.fsd.vehicle.entity.VehicleEntity vehicle) {
+    private static String resolveLinkMode(com.fsd.vehicle.dto.FleetVehicle vehicle) {
         return vehicle.getLinkMode() == null || vehicle.getLinkMode().isBlank()
                 ? VehicleLinkMode.SIM.name()
                 : vehicle.getLinkMode();
     }
 
-    private ParkGeoTransformService.GeoPoint resolveGeo(VehicleEntity vehicle,
+    private ParkGeoTransformService.GeoPoint resolveGeo(FleetVehicle vehicle,
                                                         FleetRuntime runtime,
                                                         java.math.BigDecimal x,
                                                         java.math.BigDecimal y) {

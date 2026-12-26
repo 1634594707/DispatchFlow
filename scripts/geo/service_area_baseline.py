@@ -39,10 +39,9 @@ import service_area_from_snapping as S  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 
-# 输入的四个角色：前两个定义"车能走哪儿"，第三个定义"可派单围栏"，第四个是发布产物本身
+# 路网、园区登记、发布围栏和部署产物共同定义本次测算输入。
 INPUTS = [
     ("back/sql/seed/park_road_network.sql", "road-network-seed"),
-    ("back/sql/seed/park_amap_terminal_links.sql", "amap-terminal-link-seed"),
     ("back/sql/seed/park_geo.sql", "park-geo-seed（基地登记坐标、旧手描围栏）"),
     ("back/sql/seed/park_service_area.sql", "published-fence-seed（发布的可派单围栏）"),
     ("deploy/data-packs/park-default/manifest.json", "deploy-data-pack-manifest"),
@@ -105,13 +104,13 @@ def graph_version(nodes: int, edges: int) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--radius", type=float, default=250.0)
+    ap.add_argument("--radius", type=float, default=400.0)
     ap.add_argument("--step", type=float, default=50.0)
     ap.add_argument("--out", type=Path,
                     default=REPO / f"reports/service-area-baseline-{datetime.now().strftime('%Y-%m-%d')}.json")
     args = ap.parse_args()
 
-    texts = [S.read(S.NETWORK_SEED), S.read(S.LINKS_SEED)]
+    texts = [S.read(S.NETWORK_SEED)]
     nodes = S.load_nodes(texts)
     edges = S.load_edges(texts)
     scc = S.largest_scc(nodes, edges)

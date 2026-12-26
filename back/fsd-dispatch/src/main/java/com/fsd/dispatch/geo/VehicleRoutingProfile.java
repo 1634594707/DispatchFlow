@@ -4,7 +4,7 @@ package com.fsd.dispatch.geo;
  * Vehicle routing profile (P1-3) — captures vehicle-specific constraints
  * used to filter the road graph and validate road segments at planning time.
  *
- * Instances are immutable value objects; build one per trip from {@code VehicleEntity}.
+ * Instances are immutable value objects; build one per trip from {@code FleetVehicle}.
  */
 public record VehicleRoutingProfile(
         Long vehicleId,

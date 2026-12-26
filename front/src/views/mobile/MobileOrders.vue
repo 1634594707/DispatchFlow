@@ -26,6 +26,31 @@
           </svg>
         </button>
       </div>
+      <div class="order-search">
+        <input
+          v-model="keyword"
+          type="search"
+          class="search-input"
+          placeholder="按订单编号检索"
+          aria-label="按订单编号检索"
+          data-testid="orders-keyword"
+        />
+        <input
+          v-model="date"
+          type="date"
+          class="date-input"
+          aria-label="按日期检索"
+          data-testid="orders-date"
+        />
+        <button
+          v-if="keyword || date"
+          type="button"
+          class="clear-search"
+          @click="clearSearch"
+        >
+          清除
+        </button>
+      </div>
       <div class="filter-tabs">
         <button
           v-for="f in filters"
@@ -87,8 +112,8 @@
             <path d="M9 12h6M9 16h4" />
           </svg>
         </div>
-        <p class="empty-title">{{ total > 0 ? '当前筛选下暂无订单' : '暂无订单' }}</p>
-        <p class="empty-hint">{{ total > 0 ? '切换到「全部」查看已加载订单' : '去首页下单试试吧' }}</p>
+        <p class="empty-title">{{ hasActiveCriteria ? '当前筛选下暂无订单' : '暂无订单' }}</p>
+        <p class="empty-hint">{{ hasActiveCriteria ? '调整或清除筛选条件后重试' : '去首页下单试试吧' }}</p>
         <router-link v-if="total === 0" to="/mobile/order" class="empty-cta">去下单</router-link>
       </div>
 
@@ -135,7 +160,7 @@
             <span class="order-time">{{
               formatTime(order.startTime || order.assignTime || order.updatedAt)
             }}</span>
-            <span v-if="order.weight" class="order-weight">{{ order.weight }}kg</span>
+            <span class="order-weight">{{ order.weight == null ? '重量未记录' : `${order.weight} kg` }}</span>
             <span v-if="order.vehicleCode" class="order-vehicle">{{ order.vehicleCode }}</span>
             <button
               type="button"
@@ -163,7 +188,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import MobileTabBar from '@/components/mobile/MobileTabBar.vue'
 import { getMyParkOrders } from '@/api/park'
@@ -173,7 +198,26 @@ import { resolveMobileClientId } from '@/utils/mobileIdentity'
 import type { ParkOrderSnapshot } from '@/types/park'
 
 const PAGE_SIZE = 10
+const FILTER_STORAGE_KEY = 'fsd_mobile_orders_filter'
+type FilterValue = 'all' | 'active' | 'completed' | 'failed' | 'cancelled'
 
+interface SavedFilter {
+  activeFilter?: FilterValue
+  keyword?: string
+  date?: string
+  scrollY?: number
+}
+
+function loadSavedFilter(): SavedFilter {
+  try {
+    const raw = sessionStorage.getItem(FILTER_STORAGE_KEY)
+    return raw ? (JSON.parse(raw) as SavedFilter) : {}
+  } catch {
+    return {}
+  }
+}
+
+const savedFilter = loadSavedFilter()
 const router = useRouter()
 const clientId = resolveMobileClientId()
 const orders = ref<ParkOrderSnapshot[]>([])
@@ -182,7 +226,28 @@ const loadingMore = ref(false)
 const loadError = ref('')
 const pageNo = ref(1)
 const total = ref(0)
-const activeFilter = ref<'all' | 'active' | 'completed' | 'failed'>('all')
+const counts = ref<Record<string, number>>({})
+const activeFilter = ref<FilterValue>(savedFilter.activeFilter || 'all')
+const keyword = ref(savedFilter.keyword || '')
+const date = ref(savedFilter.date || '')
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+
+function persistFilter(scrollY = window.scrollY) {
+  try {
+    sessionStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify({
+      activeFilter: activeFilter.value,
+      keyword: keyword.value,
+      date: date.value,
+      scrollY,
+    }))
+  } catch {
+    // 隐私模式/配额满时不影响筛选本身
+  }
+}
+
+const hasActiveCriteria = computed(
+  () => activeFilter.value !== 'all' || !!keyword.value.trim() || !!date.value,
+)
 
 /** 历史接口可能返回站点已被删除的旧单：先剔除无法渲染的项，再做园区域过滤。 */
 const visibleOrders = computed(() =>
@@ -191,39 +256,43 @@ const visibleOrders = computed(() =>
   ),
 )
 
-const activeOrders = computed(() =>
+const localActiveOrders = computed(() =>
   visibleOrders.value.filter(
     (o) => !['COMPLETED', 'FAILED', 'CANCELLED'].includes(o.runtimeStage),
   ),
 )
 
-const completedOrders = computed(() =>
-  visibleOrders.value.filter((o) => o.runtimeStage === 'COMPLETED'),
-)
-
-const failedOrders = computed(() => visibleOrders.value.filter((o) => o.runtimeStage === 'FAILED'))
-
-const activeCount = computed(() => activeOrders.value.length)
+const activeCount = computed(() => counts.value.ACTIVE ?? localActiveOrders.value.length)
 
 const filters = computed(() => [
-  { label: '全部', value: 'all' as const, count: visibleOrders.value.length },
-  { label: '进行中', value: 'active' as const, count: activeOrders.value.length },
-  { label: '已完成', value: 'completed' as const, count: completedOrders.value.length },
-  { label: '异常', value: 'failed' as const, count: failedOrders.value.length },
+  { label: '全部', value: 'all' as const, count: counts.value.ALL ?? visibleOrders.value.length },
+  {
+    label: '进行中',
+    value: 'active' as const,
+    count: counts.value.ACTIVE ?? localActiveOrders.value.length,
+  },
+  {
+    label: '已完成',
+    value: 'completed' as const,
+    count: counts.value.COMPLETED
+      ?? visibleOrders.value.filter((o) => o.runtimeStage === 'COMPLETED').length,
+  },
+  {
+    label: '异常',
+    value: 'failed' as const,
+    count: counts.value.FAILED
+      ?? visibleOrders.value.filter((o) => o.runtimeStage === 'FAILED').length,
+  },
+  {
+    label: '已取消',
+    value: 'cancelled' as const,
+    count: counts.value.CANCELLED
+      ?? visibleOrders.value.filter((o) => o.runtimeStage === 'CANCELLED').length,
+  },
 ])
 
-const filteredOrders = computed(() => {
-  switch (activeFilter.value) {
-    case 'active':
-      return activeOrders.value
-    case 'completed':
-      return completedOrders.value
-    case 'failed':
-      return failedOrders.value
-    default:
-      return visibleOrders.value
-  }
-})
+/** 服务端已按状态/编号/日期/园区筛选后再分页，这里只剔除无法渲染的旧单。 */
+const filteredOrders = computed(() => visibleOrders.value)
 
 function stageClass(stage: string): string {
   const classes: Record<string, string> = {
@@ -252,7 +321,19 @@ function formatTime(dateStr?: string | null): string {
 }
 
 function goToTracking(orderId: number) {
-  router.push({ path: '/mobile/order', query: { orderId: String(orderId) } })
+  persistFilter()
+  const order = orders.value.find((item) => item.orderId === orderId)
+  const query: Record<string, string> = { orderId: String(orderId) }
+  // 历史订单可能属于另一个园区：首次追踪就带上所属园区，避免落到默认园区被判 PARK_SCOPE_DENIED
+  const parkId = order?.parkId ?? order?.pickupStation?.parkId
+  if (parkId != null) query.parkId = String(parkId)
+  router.push({ path: '/mobile/order', query })
+}
+
+function clearSearch() {
+  keyword.value = ''
+  date.value = ''
+  activeFilter.value = 'all'
 }
 
 /** P2-01：复用旧单取送点。优先用真实坐标；缺坐标时退回站点 ID，由下单页再校验。 */
@@ -289,11 +370,15 @@ async function fetchOrders(reset: boolean) {
   try {
     const response = await getMyParkOrders({
       clientId,
+      statusGroup: activeFilter.value.toUpperCase(),
+      keyword: keyword.value.trim() || undefined,
+      date: date.value || undefined,
       pageNo: targetPage,
       pageSize: PAGE_SIZE,
     })
     const page = response.data
     const records = page?.records ?? []
+    if (page?.counts) counts.value = page.counts
     if (reset) {
       orders.value = records
     } else {
@@ -325,8 +410,21 @@ async function refresh() {
   await fetchOrders(true)
 }
 
-onMounted(() => {
-  void fetchOrders(true)
+watch([activeFilter, keyword, date], () => {
+  persistFilter(0)
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    searchTimer = null
+    void fetchOrders(true)
+  }, 250)
+})
+
+onMounted(async () => {
+  await fetchOrders(true)
+  await nextTick()
+  if (savedFilter.scrollY && savedFilter.scrollY > 0) {
+    window.scrollTo(0, savedFilter.scrollY)
+  }
 })
 </script>
 
@@ -401,6 +499,43 @@ onMounted(() => {
   &.refreshing {
     opacity: 0.56;
   }
+}
+
+.order-search {
+  display: flex;
+  gap: var(--fsd-space-2);
+  margin-top: var(--fsd-space-2);
+}
+
+.search-input,
+.date-input {
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--mobile-border);
+  border-radius: var(--fsd-radius-sm);
+  background: var(--mobile-surface);
+  color: var(--mobile-text);
+  font-size: var(--fsd-text-sm);
+}
+
+.search-input {
+  flex: 1;
+}
+
+.date-input {
+  width: 136px;
+}
+
+.clear-search {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--mobile-border);
+  border-radius: var(--fsd-radius-sm);
+  background: var(--mobile-surface);
+  color: var(--mobile-secondary);
+  font-size: var(--fsd-text-sm);
+  cursor: pointer;
 }
 
 .filter-tabs {

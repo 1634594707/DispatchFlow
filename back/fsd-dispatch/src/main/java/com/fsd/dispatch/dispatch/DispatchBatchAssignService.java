@@ -1,6 +1,6 @@
 package com.fsd.dispatch.dispatch;
 
-import com.fsd.order.entity.OrderEntity;
+import com.fsd.order.dto.OrderSnapshot;
 import java.util.List;
 import java.util.Map;
 
@@ -10,13 +10,13 @@ import java.util.Map;
  * <p>与逐单贪心的区别不在"会不会派"，在<b>谁先占哪台车</b>：逐单贪心按到达顺序吃掉全局最优车，
  * 后面的单只能拿次优；批量入口对待派池一次性算成本矩阵，按矩阵给出的顺序派车。
  *
- * <p>刻意不改旧签名 {@link DispatchVehicleAssignService#selectBestVehicle(OrderEntity)}，也刻意
+ * <p>刻意不改旧签名 {@link DispatchVehicleAssignService#selectBestVehicle(OrderSnapshot)}，也刻意
  * <b>不</b>在这里做任何可行性判定 —— 矩阵只决定顺序，真正的过滤、SOC 链校验、MAPF 预约仍由逐单链路做，
  * 避免出现"矩阵说可行、派单时另一套标准说不可行"的第二真相。
  */
 public interface DispatchBatchAssignService {
 
-    BatchAssignOutcome assignOrders(List<OrderEntity> pendingOrders);
+    BatchAssignOutcome assignOrders(List<OrderSnapshot> pendingOrders);
 
     /**
      * @param algorithm        本 tick 实际使用的撮合算法（{@code HUNGARIAN} / {@code GREEDY}）

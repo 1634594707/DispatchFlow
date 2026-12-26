@@ -37,7 +37,7 @@ export function routeAnomalyWarning(vehicles: ParkVehicleSnapshot[]): string {
   const busy = vehicles.filter((vehicle) => vehicle.dispatchStatus === 'BUSY')
   const staleCount = vehicles.filter((vehicle) => vehicle.telemetryStale).length
   if (hasInvalidRoute(busy)) {
-    return '路线异常：部分计划线未通过道路校验，已隐藏（未沿路网或穿越建筑/水域）。'
+    return '路线异常：部分车辆无可执行道路路线或未通过道路校验，计划线已隐藏。'
   }
   if (busy.some((v) => v.routeSource === 'STRAIGHT_LINE')) {
     return '路线异常：部分车辆为直线兜底，计划线已隐藏（请检查路网或路线来源）。'

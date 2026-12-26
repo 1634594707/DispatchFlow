@@ -6958,7 +6958,7 @@
           "Road Route Health"
         ],
         "summary": "道路路径健康检查",
-        "description": "返回高德驾车路径、本地路网图及降级计数",
+        "description": "返回本地路网状态与路线降级计数",
         "operationId": "health_4",
         "responses": {
           "200": {
@@ -10963,6 +10963,10 @@
           },
           "latitude": {
             "type": "number"
+          },
+          "heading": {
+            "type": "number",
+            "description": "Optional device heading in degrees, where 0 is north and values increase clockwise."
           },
           "reportTime": {
             "type": "string",
@@ -15378,15 +15382,8 @@
       "RoadRouteHealthResponse": {
         "type": "object",
         "properties": {
-          "amapDriving": {
-            "type": "boolean"
-          },
           "localGraph": {
             "type": "boolean"
-          },
-          "amapSuccessCount": {
-            "type": "integer",
-            "format": "int64"
           },
           "fallbackCount": {
             "type": "integer",
@@ -15398,6 +15395,12 @@
           },
           "detail": {
             "type": "string"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteProviderHealthVO"
+            }
           }
         }
       },
@@ -15578,6 +15581,15 @@
           },
           "yfieldAlias": {
             "type": "string"
+          },
+          "roadGeoSegments": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/GeoPoint"
+              }
+            }
           }
         }
       },
@@ -17629,6 +17641,45 @@
           "shadowRows": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "RouteProviderHealthVO": {
+        "type": "object",
+        "properties": {
+          "providerName": {
+            "type": "string"
+          },
+          "capability": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "successCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fallbackCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "basis": {
+            "type": "string"
+          }
+        }
+      },
+      "GeoPoint": {
+        "type": "object",
+        "properties": {
+          "longitude": {
+            "type": "number"
+          },
+          "latitude": {
+            "type": "number"
           }
         }
       }

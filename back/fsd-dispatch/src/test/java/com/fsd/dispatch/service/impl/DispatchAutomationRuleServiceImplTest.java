@@ -27,7 +27,7 @@ import com.fsd.dispatch.service.DispatchExceptionService;
 import com.fsd.dispatch.service.DispatchStrategyRuntimeService;
 import com.fsd.dispatch.service.EnergyForecastService;
 import com.fsd.dispatch.service.PeakModeService;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -83,7 +83,7 @@ class DispatchAutomationRuleServiceImplTest {
         when(ruleMapper.selectList(ArgumentMatchers.<LambdaQueryWrapper<DispatchAutomationRuleEntity>>any()))
                 .thenReturn(List.of(chargeRule("低电回充", "15")));
 
-        VehicleEntity vehicle = vehicle(1L, 10);
+        FleetVehicle vehicle = vehicle(1L, 10);
         assertTrue(service.evaluateFleetEnergyRules(1L, vehicle, "STANDBY"));
 
         verify(dispatchExceptionService).recordVehicleException(
@@ -97,7 +97,7 @@ class DispatchAutomationRuleServiceImplTest {
         // 高峰：这辆车本轮不送去充电
         when(energyForecastService.shouldDeferReturnToCharge(any(), anyLong(), any())).thenReturn(true);
 
-        VehicleEntity vehicle = vehicle(1L, 10);
+        FleetVehicle vehicle = vehicle(1L, 10);
         assertFalse(service.evaluateFleetEnergyRules(1L, vehicle, "STANDBY"),
                 "预测压力高时仍创建了补能任务 —— 错峰返充没接上");
         verify(dispatchExceptionService, never())
@@ -119,7 +119,7 @@ class DispatchAutomationRuleServiceImplTest {
         when(ruleMapper.selectList(ArgumentMatchers.<LambdaQueryWrapper<DispatchAutomationRuleEntity>>any()))
                 .thenReturn(List.of(swapRule("低电换电", "20")));
 
-        VehicleEntity vehicle = vehicle(2L, 12);
+        FleetVehicle vehicle = vehicle(2L, 12);
         assertTrue(service.evaluateFleetEnergyRules(1L, vehicle, "STANDBY"));
 
         verify(dispatchExceptionService).recordVehicleException(
@@ -137,7 +137,7 @@ class DispatchAutomationRuleServiceImplTest {
         when(ruleMapper.selectList(ArgumentMatchers.<LambdaQueryWrapper<DispatchAutomationRuleEntity>>any()))
                 .thenReturn(List.of(chargeRule("仿真低电", "30")));
 
-        VehicleEntity vehicle = vehicle(3L, 25);
+        FleetVehicle vehicle = vehicle(3L, 25);
         SimulationMotionState state = new SimulationMotionState();
         state.stage = "STANDBY";
 
@@ -153,7 +153,7 @@ class DispatchAutomationRuleServiceImplTest {
         when(ruleMapper.selectList(ArgumentMatchers.<LambdaQueryWrapper<DispatchAutomationRuleEntity>>any()))
                 .thenReturn(List.of(chargeRule("仿真低电", "30")));
 
-        VehicleEntity vehicle = vehicle(4L, 25);
+        FleetVehicle vehicle = vehicle(4L, 25);
         SimulationMotionState state = new SimulationMotionState();
         state.stage = "STANDBY";
 
@@ -173,8 +173,8 @@ class DispatchAutomationRuleServiceImplTest {
         assertEquals(0.7, factor, 0.001);
     }
 
-    private static VehicleEntity vehicle(long id, int soc) {
-        VehicleEntity vehicle = new VehicleEntity();
+    private static FleetVehicle vehicle(long id, int soc) {
+        FleetVehicle vehicle = new FleetVehicle();
         vehicle.setId(id);
         vehicle.setBatteryLevel(soc);
         return vehicle;

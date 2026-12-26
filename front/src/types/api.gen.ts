@@ -2363,7 +2363,7 @@ export interface paths {
         };
         /**
          * 道路路径健康检查
-         * @description 返回高德驾车路径、本地路网图及降级计数
+         * @description 返回本地路网状态与路线降级计数
          */
         get: operations["health_4"];
         put?: never;
@@ -3877,6 +3877,8 @@ export interface components {
             y: number;
             longitude?: number;
             latitude?: number;
+            /** Optional device heading in degrees, where 0 is north and values increase clockwise. */
+            heading?: number;
             /** Format: date-time */
             reportTime: string;
             /** Format: int64 */
@@ -5516,15 +5518,13 @@ export interface components {
             data?: components["schemas"]["RoadRouteHealthResponse"];
         };
         RoadRouteHealthResponse: {
-            amapDriving?: boolean;
             localGraph?: boolean;
-            /** Format: int64 */
-            amapSuccessCount?: number;
             /** Format: int64 */
             fallbackCount?: number;
             /** Format: int32 */
             localGraphSegments?: number;
             detail?: string;
+            providers?: components["schemas"]["RouteProviderHealthVO"][];
         };
         ApiResponseListParkOverviewResponse: {
             success?: boolean;
@@ -5587,6 +5587,7 @@ export interface components {
             roadSegments?: components["schemas"]["ParkRoadSegmentResponse"][];
             xfieldAlias?: string;
             yfieldAlias?: string;
+            roadGeoSegments?: components["schemas"]["GeoPoint"][][];
         };
         ParkRoadNodeResponse: {
             code?: string;
@@ -6355,6 +6356,21 @@ export interface components {
             shadowAgreedRate?: number;
             /** Format: int32 */
             shadowRows?: number;
+        };
+        RouteProviderHealthVO: {
+            providerName?: string;
+            capability?: string;
+            available?: boolean;
+            /** Format: int64 */
+            successCount?: number;
+            /** Format: int64 */
+            fallbackCount?: number;
+            lastError?: string;
+            basis?: string;
+        };
+        GeoPoint: {
+            longitude?: number;
+            latitude?: number;
         };
     };
     responses: never;

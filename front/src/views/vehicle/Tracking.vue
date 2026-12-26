@@ -9,7 +9,7 @@
 
     <SkeletonLoader v-if="showSkeleton" preset="tracking" />
     <template v-else>
-      <AmapGeoMap
+      <GeoMap
         v-if="showGeoMap"
         class="map-container geo-map-layer"
         :center="geoMapCenter"
@@ -26,13 +26,10 @@
         <div class="geo-map-unconfigured__body">
           <p class="geo-map-unconfigured__title">短驳地理图未加载</p>
           <p class="geo-map-unconfigured__hint">
-            生产环境需配置高德 JS Key 与安全密钥。构建时写入
-            <code>VITE_AMAP_KEY</code> / <code>VITE_AMAP_SECURITY_CODE</code>，或部署后编辑
-            <code>runtime-config.js</code>（无需重新打包）。
+            请检查地图瓦片服务与本地路网配置。
           </p>
           <p class="geo-map-unconfigured__hint">
-            若 Key 已配置仍空白，请在高德控制台将该 Key 的「Web端(JS
-            API)」域名白名单加入当前站点域名。
+            地图通过开源底图与本地路网呈现车辆位置。
           </p>
           <router-link class="geo-map-unconfigured__link" to="/system/config-check"
             >打开试点配置自检 →</router-link
@@ -96,7 +93,7 @@
             <div class="header-controls">
               <p class="map-scope-hint geo">
                 <span class="pilot-badge">当前：园区运营范围</span>
-                实际服务边界 · L1 自动派单分区 · 贴路轨迹
+                400 m 道路吸附可达区 · 服务站分散布点 · 贴路轨迹
               </p>
               <!-- §7.6/§7.2②：没有真实经纬度的车不再用园区像素换算成假坐标画在图上，而是明说数量 -->
               <p v-if="geoVehiclesUnknown.length" class="map-scope-hint geo">
@@ -568,7 +565,7 @@ import relativeTime from 'dayjs/plugin/relativeTime'
 import 'dayjs/locale/zh-cn'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import SkeletonLoader from '@/components/common/SkeletonLoader.vue'
-import AmapGeoMap from '@/components/map/AmapGeoMap.vue'
+import GeoMap from '@/components/map/GeoMap.vue'
 import DemoModePanel from '@/components/demo/DemoModePanel.vue'
 import {
   getParkGeofences,
@@ -585,6 +582,7 @@ import {
   isGeoMapAvailable,
   toAvGeoMarker,
   buildGeoPolylines,
+  buildRoadGeoPolylines,
   buildGeofencePolygons,
   buildOperationalStationMarkers,
   splitVehiclesByBasePresence,
@@ -889,9 +887,10 @@ const geoMarkers = computed((): GeoMapMarker[] => {
 
 const geoPolygons = computed((): GeoMapPolygon[] => buildGeofencePolygons(parkGeofences.value))
 
-const geoPolylines = computed((): GeoMapPolyline[] =>
-  buildGeoPolylines(geoVehiclesOnRoad.value, { focusVehicleId: selectedId.value }),
-)
+const geoPolylines = computed((): GeoMapPolyline[] => [
+  ...buildRoadGeoPolylines(parkLayout.value?.roadGeoSegments),
+  ...buildGeoPolylines(geoVehiclesOnRoad.value, { focusVehicleId: selectedId.value }),
+])
 
 const geoCircles = computed((): GeoMapCircle[] => (showL0Circles.value ? L0_COVERAGE_CIRCLES : []))
 
@@ -948,8 +947,8 @@ const roadRouteWarning = computed(() => {
   const anomaly = routeAnomalyWarning(geoVehiclesOnMap.value)
   if (anomaly) return anomaly
   const health = roadRouteHealth.value
-  if (health && !health.amapDriving && !health.localGraph) {
-    return '道路路径不可用：请配置 FSD_AMAP_WEB_SERVICE_KEY 或检查本地路网。'
+  if (health && !health.localGraph) {
+    return '道路路径不可用：请检查本地路网数据。'
   }
   const busyVehicles = geoVehiclesOnMap.value.filter((v) => v.dispatchStatus === 'BUSY')
   const hasStraightLine = busyVehicles.some(
@@ -958,10 +957,10 @@ const roadRouteWarning = computed(() => {
   const hasLowVertices = busyVehicles.some(
     (v) => v.plannedRouteGeo && v.plannedRouteGeo.length > 0 && v.plannedRouteGeo.length < 4,
   )
-  if (hasStraightLine) return '当前为直线模式，请配置高德 Web 服务 Key 或本地路网。'
+  if (hasStraightLine) return '当前没有可用道路路线，请检查本地路网数据。'
   if (hasLowVertices) return '计划路径顶点不足（< 4），路线可能不贴路。'
-  if (health?.fallbackCount && health.fallbackCount > 0 && !health.amapDriving) {
-    return `本地路网兜底中（近 1h 直线降级 ${health.fallbackCount} 次）。`
+  if (health?.fallbackCount && health.fallbackCount > 0) {
+    return `近 1h 无可行道路路线 ${health.fallbackCount} 次。`
   }
   return ''
 })

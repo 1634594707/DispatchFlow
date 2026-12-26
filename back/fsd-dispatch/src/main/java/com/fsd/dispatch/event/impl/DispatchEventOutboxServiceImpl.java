@@ -12,6 +12,7 @@ import com.fsd.dispatch.event.DispatchDomainEvent;
 import com.fsd.dispatch.event.DispatchEventOutboxService;
 import com.fsd.dispatch.mapper.DispatchEventOutboxMapper;
 import com.fsd.dispatch.metrics.DispatchOutboxMetrics;
+import com.fsd.dispatch.vo.AdminDispatchDeadLetterResponse;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -194,12 +195,27 @@ public class DispatchEventOutboxServiceImpl implements DispatchEventOutboxServic
     }
 
     @Override
-    public List<DispatchEventOutboxEntity> listDeadLetterEvents(int limit) {
-        Page<DispatchEventOutboxEntity> page = new Page<>(1, Math.max(1, limit));
+    public List<AdminDispatchDeadLetterResponse> listDeadLetterEvents(int limit) {
+        Page<DispatchEventOutboxEntity> page = new Page<>(1, Math.max(1, limit), false);
         return outboxMapper.selectPage(page, new LambdaQueryWrapper<DispatchEventOutboxEntity>()
                 .eq(DispatchEventOutboxEntity::getStatus, "DEAD_LETTER")
                 .orderByDesc(DispatchEventOutboxEntity::getUpdatedAt))
-                .getRecords();
+                .getRecords().stream()
+                .map(this::toDeadLetterResponse)
+                .toList();
+    }
+
+    private AdminDispatchDeadLetterResponse toDeadLetterResponse(DispatchEventOutboxEntity entity) {
+        return AdminDispatchDeadLetterResponse.builder()
+                .id(entity.getId())
+                .eventId(entity.getEventId())
+                .eventType(entity.getEventType())
+                .businessKey(entity.getBusinessKey())
+                .retryCount(entity.getRetryCount())
+                .lastError(entity.getLastError())
+                .createdAt(entity.getCreatedAt())
+                .updatedAt(entity.getUpdatedAt())
+                .build();
     }
 
     @Override

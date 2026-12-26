@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fsd.vehicle.read.VehicleScope">
+    <sql id="activeIdsInPark">
+        SELECT id FROM t_vehicle WHERE deleted = 0 AND park_id = #{parkId}
+    </sql>
+
+    <sql id="activePositions">
+        SELECT id, current_longitude AS longitude, current_latitude AS latitude
+        FROM t_vehicle WHERE deleted = 0
+    </sql>
+</mapper>

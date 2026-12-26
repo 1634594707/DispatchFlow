@@ -23,9 +23,9 @@ import com.fsd.dispatch.service.ParkStationService;
 import com.fsd.dispatch.service.VehicleCommandService;
 import com.fsd.dispatch.vo.ParkStationResponse;
 import com.fsd.dispatch.vo.VehicleCommandResponse;
-import com.fsd.order.entity.OrderEntity;
+import com.fsd.order.dto.OrderSnapshot;
 import com.fsd.order.service.OrderStateService;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.service.VehicleService;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -72,7 +72,7 @@ public class VehicleCommandServiceImpl implements VehicleCommandService {
 
     @Override
     @Transactional
-    public void issueDispatchCommandIfNeeded(VehicleEntity vehicle, DispatchTaskEntity task, OrderEntity order) {
+    public void issueDispatchCommandIfNeeded(FleetVehicle vehicle, DispatchTaskEntity task, OrderSnapshot order) {
         if (!VehicleLinkMode.issuesExternalCommands(resolveLinkMode(vehicle))) {
             return;
         }
@@ -107,7 +107,7 @@ public class VehicleCommandServiceImpl implements VehicleCommandService {
     @Override
     @Transactional
     public VehicleCommandResponse pollNextCommand(String vehicleCode) {
-        VehicleEntity vehicle = vehicleService.getByVehicleCode(vehicleCode);
+        FleetVehicle vehicle = vehicleService.getByVehicleCode(vehicleCode);
         Page<VehicleCommandEntity> page = vehicleCommandMapper.selectPage(new Page<>(1, 1, false), new LambdaQueryWrapper<VehicleCommandEntity>()
                 .eq(VehicleCommandEntity::getVehicleId, vehicle.getId())
                 .eq(VehicleCommandEntity::getCommandStatus, VehicleCommandStatus.PENDING.name())
@@ -142,7 +142,7 @@ public class VehicleCommandServiceImpl implements VehicleCommandService {
     @Override
     @Transactional
     public void failCommand(String vehicleCode, Long commandId, String reason) {
-        VehicleEntity vehicle = vehicleService.getByVehicleCode(vehicleCode);
+        FleetVehicle vehicle = vehicleService.getByVehicleCode(vehicleCode);
         VehicleCommandEntity command = requireOwnedCommand(vehicleCode, commandId);
         if (VehicleCommandStatus.FAILED.name().equals(command.getCommandStatus())) {
             return;
@@ -168,7 +168,7 @@ public class VehicleCommandServiceImpl implements VehicleCommandService {
     }
 
     private VehicleCommandEntity requireOwnedCommand(String vehicleCode, Long commandId) {
-        VehicleEntity vehicle = vehicleService.getByVehicleCode(vehicleCode);
+        FleetVehicle vehicle = vehicleService.getByVehicleCode(vehicleCode);
         VehicleCommandEntity command = vehicleCommandMapper.selectById(commandId);
         if (command == null || !vehicle.getId().equals(command.getVehicleId())) {
             throw new BusinessException("VEHICLE_COMMAND_NOT_FOUND", "Vehicle command not found");
@@ -209,7 +209,7 @@ public class VehicleCommandServiceImpl implements VehicleCommandService {
         }
     }
 
-    private static String resolveLinkMode(VehicleEntity vehicle) {
+    private static String resolveLinkMode(FleetVehicle vehicle) {
         return vehicle.getLinkMode() == null || vehicle.getLinkMode().isBlank()
                 ? VehicleLinkMode.SIM.name()
                 : vehicle.getLinkMode();

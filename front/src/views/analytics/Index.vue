@@ -230,6 +230,7 @@ import type {
   AnalyticsTrendPoint,
 } from '@/types/analytics'
 import { useParkScopeStore } from '@/stores/parkScope'
+import dayjs from 'dayjs'
 
 const router = useRouter()
 const parkScope = useParkScopeStore()
@@ -400,12 +401,24 @@ async function loadAll() {
   }
 }
 
+/** 趋势桶标签是 MM-dd；补成年份完整的 date，让明细页和导出能命中同一天。 */
+function resolveDateLabel(label: string): string {
+  if (!/^\d{2}-\d{2}$/.test(label)) return label
+  const year = dayjs().year()
+  const candidate = `${year}-${label}`
+  return dayjs(candidate).isAfter(dayjs().endOf('day')) ? `${year - 1}-${label}` : candidate
+}
+
 function drillDownException(point: AnalyticsTrendPoint) {
-  void router.push({ path: '/exceptions', query: { status: 'OPEN', trendLabel: point.label } })
+  const query: Record<string, string> = { status: 'OPEN', date: resolveDateLabel(point.label) }
+  if (parkScope.selectedParkId != null) query.parkId = String(parkScope.selectedParkId)
+  void router.push({ path: '/exceptions', query })
 }
 
 function drillDownOrders(point: AnalyticsTrendPoint) {
-  void router.push({ path: '/orders', query: { status: 'COMPLETED', dateLabel: point.label } })
+  const query: Record<string, string> = { status: 'COMPLETED', date: resolveDateLabel(point.label) }
+  if (parkScope.selectedParkId != null) query.parkId = String(parkScope.selectedParkId)
+  void router.push({ path: '/orders', query })
 }
 
 function handleEfficiencyMetricActivate(item: MetricStripItem) {
@@ -421,17 +434,15 @@ function handleEfficiencyMetricActivate(item: MetricStripItem) {
 }
 
 function drillDownEfficiency(type: 'duration' | 'utilization') {
-  const query: Record<string, string> = {}
-  if (type === 'utilization') {
-    query['status'] = 'EXECUTING'
-  } else {
-    query['status'] = 'SUCCESS'
-  }
+  const query: Record<string, string> = { status: type === 'utilization' ? 'EXECUTING' : 'SUCCESS' }
+  if (parkScope.selectedParkId != null) query.parkId = String(parkScope.selectedParkId)
   void router.push({ path: '/tasks', query })
 }
 
 function drillDownTasks(_kpi?: AnalyticsChainKpi) {
-  void router.push({ path: '/tasks', query: { status: 'SUCCESS' } })
+  const query: Record<string, string> = { status: 'SUCCESS' }
+  if (parkScope.selectedParkId != null) query.parkId = String(parkScope.selectedParkId)
+  void router.push({ path: '/tasks', query })
 }
 
 async function exportPdf() {

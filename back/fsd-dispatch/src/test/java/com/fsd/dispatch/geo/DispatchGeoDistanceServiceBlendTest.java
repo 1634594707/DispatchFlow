@@ -12,7 +12,7 @@ import com.fsd.dispatch.geo.spi.CoordinateBasis;
 import com.fsd.dispatch.geo.spi.DispatchDistanceProvider;
 import com.fsd.dispatch.geo.spi.DistanceMatrixResult;
 import com.fsd.dispatch.vo.ParkStationResponse;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
@@ -38,7 +38,7 @@ class DispatchGeoDistanceServiceBlendTest {
             }
 
             @Override
-            public Optional<GeoPoint> resolveVehicleGeo(VehicleEntity vehicle) {
+            public Optional<GeoPoint> resolveVehicleGeo(FleetVehicle vehicle) {
                 return Optional.of(dest());
             }
         };
@@ -47,14 +47,14 @@ class DispatchGeoDistanceServiceBlendTest {
     @Test
     void shouldBlendParkPxWithGeoMeters() {
         DispatchDistanceProvider provider = mock(DispatchDistanceProvider.class);
-        when(provider.providerName()).thenReturn("amap");
+        when(provider.providerName()).thenReturn("local-park");
         when(provider.isAvailable()).thenReturn(true);
         when(provider.batchDistance(anyList(), any(GeoPoint.class))).thenReturn(Optional.of(
-                new DistanceMatrixResult(List.of(2000D), "amap", CoordinateBasis.GCJ02)));
+                new DistanceMatrixResult(List.of(2000D), "local-park", CoordinateBasis.GCJ02)));
 
         DispatchGeoDistanceService service = serviceWith(provider, 0.5);
         List<Double> blended = service.applyGeoBlend(
-                List.of(new VehicleEntity()), mock(ParkStationResponse.class), List.of(100D));
+                List.of(new FleetVehicle()), mock(ParkStationResponse.class), List.of(100D));
 
         // geoPx = 2000m / 2.0 = 1000px；blended = 100*0.5 + 1000*0.5 = 550
         assertThat(blended.get(0)).isEqualTo(550D, org.assertj.core.data.Offset.offset(0.01));
@@ -63,12 +63,12 @@ class DispatchGeoDistanceServiceBlendTest {
     @Test
     void shouldKeepParkPxWhenProviderUnavailable() {
         DispatchDistanceProvider provider = mock(DispatchDistanceProvider.class);
-        when(provider.providerName()).thenReturn("amap");
+        when(provider.providerName()).thenReturn("local-park");
         when(provider.isAvailable()).thenReturn(false);
 
         DispatchGeoDistanceService service = serviceWith(provider, 0.5);
         List<Double> blended = service.applyGeoBlend(
-                List.of(new VehicleEntity()), mock(ParkStationResponse.class), List.of(100D));
+                List.of(new FleetVehicle()), mock(ParkStationResponse.class), List.of(100D));
 
         assertThat(blended.get(0)).isEqualTo(100D);
     }
@@ -83,7 +83,7 @@ class DispatchGeoDistanceServiceBlendTest {
 
         DispatchGeoDistanceService service = serviceWith(provider, 1D);
         List<Double> blended = service.applyGeoBlend(
-                List.of(new VehicleEntity()), mock(ParkStationResponse.class), List.of(100D));
+                List.of(new FleetVehicle()), mock(ParkStationResponse.class), List.of(100D));
 
         assertThat(blended.get(0)).isZero();
     }

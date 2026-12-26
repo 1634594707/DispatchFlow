@@ -196,21 +196,20 @@ catch {
 Write-Title 'R7-4 道路路径 health'
 try {
     $health = Invoke-FsdApi -Path '/api/admin/park/road-route/health'
-    $routeOk = $health.amapDriving -or $health.localGraph
+    $routeOk = $health.localGraph
     if (-not $routeOk) {
-        Add-Result 'R7-4' '路径能力可用' 'FAIL' ('amap/local 均为 false: {0}' -f $health.detail)
+        Add-Result 'R7-4' '路径能力可用' 'FAIL' ('本地路网不可用: {0}' -f $health.detail)
     }
     elseif ($ExpectLocalGraphOnly) {
-        if ($health.localGraph -and -not $health.amapDriving) {
+        if ($health.localGraph) {
             Add-Result 'R7-4' 'LOCAL_GRAPH 模式' 'PASS' ('segments={0}' -f $health.localGraphSegments)
         }
         else {
-            Add-Result 'R7-4' 'LOCAL_GRAPH 模式' 'FAIL' '请清空 FSD_AMAP_WEB_SERVICE_KEY 并重启后端'
+            Add-Result 'R7-4' 'LOCAL_GRAPH 模式' 'FAIL' '请检查本地道路图配置'
         }
     }
     else {
-        $mode = if ($health.amapDriving) { 'AMAP' } else { 'LOCAL_GRAPH' }
-        Add-Result 'R7-4' '路径能力可用' 'PASS' ('{0} fallback={1} amapSuccess={2}' -f $mode, $health.fallbackCount, $health.amapSuccessCount)
+        Add-Result 'R7-4' '路径能力可用' 'PASS' ('LOCAL_GRAPH fallback={0} segments={1}' -f $health.fallbackCount, $health.localGraphSegments)
         if ($health.fallbackCount -gt 0) {
             Add-Result 'R7-4b' '降级次数' 'WARN' ('fallbackCount={0}' -f $health.fallbackCount)
         }

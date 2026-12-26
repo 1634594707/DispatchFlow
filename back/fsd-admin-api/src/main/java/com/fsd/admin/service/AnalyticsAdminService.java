@@ -29,7 +29,13 @@ public interface AnalyticsAdminService {
         return getChargingOverview();
     }
 
-    String exportCsv(String dataset, String period, Long parkId);
+    default String exportCsv(String dataset, String period, Long parkId) {
+        return exportCsv(dataset, period, parkId, null, null, null);
+    }
+
+    /** 按当前查询条件导出筛选结果（跨分页）；date 给定时覆盖 period 时间窗。 */
+    String exportCsv(String dataset, String period, Long parkId,
+                     String status, String orderNo, String date);
 
     List<AdminAnalyticsParkCompareItem> getParkComparison(String period);
 

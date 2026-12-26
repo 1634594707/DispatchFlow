@@ -7,7 +7,6 @@ import com.fsd.dispatch.dispatch.DispatchAssignResult;
 import com.fsd.dispatch.entity.DispatchDecisionSnapshotEntity;
 import com.fsd.dispatch.mapper.DispatchDecisionSnapshotMapper;
 import com.fsd.dispatch.service.DispatchDecisionSnapshotService;
-import com.fsd.order.entity.OrderEntity;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
@@ -44,17 +43,17 @@ public class DispatchDecisionSnapshotServiceImpl implements DispatchDecisionSnap
     }
 
     @Override
-    public void record(OrderEntity order, Long parkId, DecisionTrace trace,
+    public void record(DecisionOrder order, DecisionTrace trace,
                        DispatchAssignResult result, long durationMicros) {
         try {
-            snapshotMapper.insert(toEntity(order, parkId, trace, result, durationMicros));
+            snapshotMapper.insert(toEntity(order, trace, result, durationMicros));
             counter("ok").increment();
         } catch (RuntimeException ex) {
             // 决策已作出，快照写失败只能降级为日志：可证明性不能反过来成为派单的可用性依赖。
             // 但"降级"本身必须有指标面：这条日志是事后追问"为什么没有快照"时唯一的线索来源
             counter("failed").increment();
             log.warn("dispatch decision snapshot write failed: order={} park={} err={}",
-                    order == null ? null : order.getOrderNo(), parkId, ex.toString());
+                    order == null ? null : order.orderNo(), trace == null ? null : trace.getParkId(), ex.toString());
         }
     }
 
@@ -62,46 +61,15 @@ public class DispatchDecisionSnapshotServiceImpl implements DispatchDecisionSnap
         return registry.counter(SNAPSHOT_WRITE_METRIC, "result", outcome);
     }
 
-    @Override
-    public java.util.List<DispatchDecisionSnapshotEntity> latestByTask(Long taskId, int limit) {
-        if (taskId == null) {
-            return java.util.List.of();
-        }
-        return snapshotMapper.selectList(new com.baomidou.mybatisplus.core.conditions.query
-                .LambdaQueryWrapper<DispatchDecisionSnapshotEntity>()
-                .eq(DispatchDecisionSnapshotEntity::getTaskId, taskId)
-                .eq(DispatchDecisionSnapshotEntity::getDeleted, 0)
-                .orderByDesc(DispatchDecisionSnapshotEntity::getGeneratedAt)
-                .orderByDesc(DispatchDecisionSnapshotEntity::getId)
-                .last("LIMIT " + clamped(limit)));
-    }
-
-    @Override
-    public java.util.List<DispatchDecisionSnapshotEntity> latestByOrder(Long orderId, int limit) {
-        if (orderId == null) {
-            return java.util.List.of();
-        }
-        return snapshotMapper.selectList(new com.baomidou.mybatisplus.core.conditions.query
-                .LambdaQueryWrapper<DispatchDecisionSnapshotEntity>()
-                .eq(DispatchDecisionSnapshotEntity::getOrderId, orderId)
-                .eq(DispatchDecisionSnapshotEntity::getDeleted, 0)
-                .orderByDesc(DispatchDecisionSnapshotEntity::getGeneratedAt)
-                .orderByDesc(DispatchDecisionSnapshotEntity::getId)
-                .last("LIMIT " + clamped(limit)));
-    }
-
-    /** limit 走整数钳制而不是拼接字符串：这是唯一进 SQL 的调用方输入，不能带任何形状。 */
-    private static int clamped(int limit) {
-        return Math.max(1, Math.min(limit, 20));
-    }
-
-    DispatchDecisionSnapshotEntity toEntity(OrderEntity order, Long parkId, DecisionTrace trace,
-                                            DispatchAssignResult result, long durationMicros) {
+    private DispatchDecisionSnapshotEntity toEntity(DecisionOrder order, DecisionTrace trace,
+                                                    DispatchAssignResult result, long durationMicros) {
         DispatchDecisionSnapshotEntity entity = new DispatchDecisionSnapshotEntity();
-        entity.setParkId(parkId);
-        entity.setOrderId(order == null ? null : order.getId());
-        entity.setOrderNo(order == null ? null : order.getOrderNo());
-        entity.setTaskId(order == null ? null : order.getDispatchTaskId());
+        entity.setParkId(trace.getParkId());
+        if (order != null) {
+            entity.setOrderId(order.orderId());
+            entity.setOrderNo(order.orderNo());
+            entity.setTaskId(order.taskId());
+        }
         entity.setPolicyId(trace.getPolicyId());
         entity.setPolicyVersion(trace.getPolicyVersion());
         entity.setShadowPolicyId(trace.getShadowPolicyId());

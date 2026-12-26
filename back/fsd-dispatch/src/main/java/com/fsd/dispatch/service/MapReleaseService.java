@@ -1,10 +1,10 @@
 package com.fsd.dispatch.service;
 
-import com.fsd.dispatch.entity.MapDataVersionEntity;
 import com.fsd.dispatch.map.MapContentDigest;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import lombok.Builder;
 
 /**
  * 地图发布版本（P1-01）：把"当前库里的路段、方向、几何、禁区、交接门、设施、时段"
@@ -31,7 +31,7 @@ public interface MapReleaseService {
     MapReleaseSnapshot rollback(Long parkId, String operator);
 
     /** 当前生效版本；没有则 empty（受理是否要因此暂停由 {@code MapReleaseGuard} 决定）。 */
-    Optional<MapDataVersionEntity> activeRelease(Long parkId);
+    Optional<MapReleaseVersion> activeRelease(Long parkId);
 
     /** 给工作台/日志用的状态快照，含"为什么不可受理"的原因码。 */
     MapReleaseState state(Long parkId);
@@ -40,7 +40,10 @@ public interface MapReleaseService {
     String versionString(Long parkId);
 
     /** 历史版本（按发布时间倒序），供回滚选择与审计。 */
-    List<MapDataVersionEntity> history(Long parkId);
+    List<MapReleaseVersion> history(Long parkId);
+
+    /** 当前生效地图版本编码；未发布时返回 null。 */
+    String activeVersionCode(Long parkId);
 
     /** 发布结果快照。 */
     record MapReleaseSnapshot(Long id,
@@ -58,21 +61,30 @@ public interface MapReleaseService {
                               int swapCabinetCount,
                               LocalDateTime publishedAt,
                               String publishedBy,
-                              boolean created) {
+                              boolean created) {}
 
-        public static MapReleaseSnapshot of(MapDataVersionEntity e, boolean created) {
-            return new MapReleaseSnapshot(e.getId(), e.getParkId(), e.getVersionCode(),
-                    e.getVersionLabel(), e.getChecksum(), e.getDigestScope(),
-                    nz(e.getRoadNodeCount()), nz(e.getRoadSegmentCount()), nz(e.getGeofenceCount()),
-                    nz(e.getStationCount()), nz(e.getBuildingBlockCount()),
-                    nz(e.getChargingPileCount()), nz(e.getSwapCabinetCount()),
-                    e.getPublishedAt(), e.getPublishedBy(), created);
-        }
-
-        private static int nz(Integer v) {
-            return v == null ? 0 : v;
-        }
-    }
+    /** 历史版本保留发布时的原始计数，包含早期版本的空值。 */
+    @Builder
+    record MapReleaseVersion(Long id,
+                             Long parkId,
+                             String versionCode,
+                             String versionLabel,
+                             Integer roadNodeCount,
+                             Integer roadSegmentCount,
+                             Integer stationCount,
+                             Integer buildingBlockCount,
+                             Integer geofenceCount,
+                             Integer chargingPileCount,
+                             Integer swapCabinetCount,
+                             LocalDateTime publishedAt,
+                             String publishedBy,
+                             Integer isActive,
+                             String checksum,
+                             String digestScope,
+                             String remark,
+                             LocalDateTime createdAt,
+                             LocalDateTime updatedAt,
+                             Integer deleted) {}
 
     /** 状态快照。{@code reasonCode} 非空表示这个园区当前不该被受理。 */
     record MapReleaseState(boolean published,

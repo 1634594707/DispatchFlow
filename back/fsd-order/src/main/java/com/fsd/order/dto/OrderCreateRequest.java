@@ -2,7 +2,9 @@ package com.fsd.order.dto;
 
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 import java.math.BigDecimal;
 import lombok.Data;
 
@@ -50,6 +52,10 @@ public class OrderCreateRequest {
     private String priority;
 
     private Long routeId;
+
+    @Positive(message = "货物重量必须大于 0 kg")
+    @Digits(integer = 8, fraction = 2, message = "货物重量最多 8 位整数、2 位小数")
+    private BigDecimal weight;
 
     private String remark;
 }

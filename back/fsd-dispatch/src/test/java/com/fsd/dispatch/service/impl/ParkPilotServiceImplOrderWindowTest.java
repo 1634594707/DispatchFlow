@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -23,10 +24,10 @@ import com.fsd.dispatch.service.ParkingFacilityService;
 import com.fsd.dispatch.vo.ParkOrderSnapshotListResponse;
 import com.fsd.dispatch.vo.ParkStationResponse;
 import com.fsd.dispatch.vo.ParkVehicleSnapshotResponse;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.order.mapper.OrderMapper;
-import com.fsd.vehicle.entity.VehicleEntity;
-import com.fsd.vehicle.mapper.VehicleMapper;
+import com.fsd.order.dto.OrderSnapshot;
+import com.fsd.order.service.OrderQueryService;
+import com.fsd.vehicle.dto.FleetVehicle;
+import com.fsd.vehicle.service.FleetVehicleQueryService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -52,9 +53,9 @@ class ParkPilotServiceImplOrderWindowTest {
     @Mock private ParkPilotProperties parkPilotProperties;
     @Mock private ParkStationService parkStationService;
     @Mock private ParkPilotSimulationService parkPilotSimulationService;
-    @Mock private VehicleMapper vehicleMapper;
+    @Mock private FleetVehicleQueryService fleetQueryService;
     @Mock private ParkRoutePlannerService parkRoutePlannerService;
-    @Mock private OrderMapper orderMapper;
+    @Mock private OrderQueryService orderQueryService;
     @Mock private DispatchTaskMapper dispatchTaskMapper;
     @Mock private FleetRuntimeService fleetRuntimeService;
     @Mock private FleetSnapshotAssembler fleetSnapshotAssembler;
@@ -77,13 +78,12 @@ class ParkPilotServiceImplOrderWindowTest {
                 station(PICKUP_STATION_ID, "PARK-PICK-01"),
                 station(DROPOFF_STATION_ID, "PARK-DROP-01")));
         // 订单读内嵌的那一次车队组装：给一台车，保证它走缓存而不是走空
-        VehicleEntity vehicle = new VehicleEntity();
+        FleetVehicle vehicle = new FleetVehicle();
         vehicle.setId(9001L);
         vehicle.setVehicleCode("PARK-AV-01");
         vehicle.setParkId(PARK_ID);
         vehicle.setLinkMode(VehicleLinkMode.SIM.name());
-        vehicle.setDeleted(0);
-        when(vehicleMapper.selectList(any())).thenReturn(List.of(vehicle));
+        when(fleetQueryService.listMonitored(any())).thenReturn(List.of(vehicle));
         when(parkPilotSimulationService.buildSnapshots(anyList()))
                 .thenReturn(List.of(ParkVehicleSnapshotResponse.builder().vehicleCode("PARK-AV-01").build()));
     }
@@ -92,10 +92,10 @@ class ParkPilotServiceImplOrderWindowTest {
         return ParkStationResponse.builder().parkId(PARK_ID).stationId(id).stationCode(code).build();
     }
 
-    private static List<OrderEntity> orders(int count, int startId, LocalDateTime baseUpdatedAt) {
-        List<OrderEntity> list = new ArrayList<>();
+    private static List<OrderSnapshot> orders(int count, int startId, LocalDateTime baseUpdatedAt) {
+        List<OrderSnapshot> list = new ArrayList<>();
         for (int i = 0; i < count; i++) {
-            OrderEntity order = new OrderEntity();
+            OrderSnapshot order = new OrderSnapshot();
             order.setId((long) startId + i);
             order.setOrderNo("ORD-" + order.getId());
             order.setStatus("WAITING_DISPATCH");
@@ -103,7 +103,6 @@ class ParkPilotServiceImplOrderWindowTest {
             order.setPickupPointId(PICKUP_STATION_ID);
             order.setDropoffPointId(DROPOFF_STATION_ID);
             order.setUpdatedAt(baseUpdatedAt.plusMinutes(i));
-            order.setDeleted(0);
             list.add(order);
         }
         return list;
@@ -112,7 +111,7 @@ class ParkPilotServiceImplOrderWindowTest {
     @Test
     @DisplayName("任务表不再全表读，站点不再逐行回查")
     void shouldDropTheFullTaskScanAndPerRowStationLookups() {
-        when(orderMapper.selectList(any())).thenReturn(orders(3, 100, LocalDateTime.now().minusHours(1)));
+        when(orderQueryService.recentOrders(eq(60), any(java.time.LocalDateTime.class))).thenReturn(orders(3, 100, LocalDateTime.now().minusHours(1)));
 
         ParkOrderSnapshotListResponse response = service.listOrderSnapshots(PARK_ID);
 
@@ -126,7 +125,7 @@ class ParkPilotServiceImplOrderWindowTest {
     @DisplayName("上屏仍是按 updatedAt 倒序的 20 条")
     void shouldShowMostRecentlyUpdatedTwenty() {
         LocalDateTime base = LocalDateTime.now().minusHours(2);
-        when(orderMapper.selectList(any())).thenReturn(orders(25, 200, base));
+        when(orderQueryService.recentOrders(eq(60), any(java.time.LocalDateTime.class))).thenReturn(orders(25, 200, base));
 
         ParkOrderSnapshotListResponse response = service.listOrderSnapshots(PARK_ID);
 
@@ -140,7 +139,7 @@ class ParkPilotServiceImplOrderWindowTest {
     @Test
     @DisplayName("候选窗被填满就是截断，哪怕本窗只匹配到 20 条以内")
     void shouldReportTruncatedWhenWindowExhausted() {
-        when(orderMapper.selectList(any())).thenReturn(orders(60, 300, LocalDateTime.now().minusHours(3)));
+        when(orderQueryService.recentOrders(eq(60), any(java.time.LocalDateTime.class))).thenReturn(orders(60, 300, LocalDateTime.now().minusHours(3)));
 
         ParkOrderSnapshotListResponse response = service.listOrderSnapshots(PARK_ID);
 
@@ -151,7 +150,7 @@ class ParkPilotServiceImplOrderWindowTest {
     @Test
     @DisplayName("窗没满且都上屏了，就不许报截断")
     void shouldNotReportTruncatedWhenEverythingFits() {
-        when(orderMapper.selectList(any())).thenReturn(orders(8, 400, LocalDateTime.now().minusHours(4)));
+        when(orderQueryService.recentOrders(eq(60), any(java.time.LocalDateTime.class))).thenReturn(orders(8, 400, LocalDateTime.now().minusHours(4)));
 
         ParkOrderSnapshotListResponse response = service.listOrderSnapshots(PARK_ID);
 
@@ -162,11 +161,11 @@ class ParkPilotServiceImplOrderWindowTest {
     @Test
     @DisplayName("别的园区的单不进这份快照")
     void shouldIgnoreOtherParkOrders() {
-        List<OrderEntity> foreign = orders(2, 500, LocalDateTime.now().minusHours(1));
+        List<OrderSnapshot> foreign = orders(2, 500, LocalDateTime.now().minusHours(1));
         foreign.forEach(order -> order.setParkId(999L));
-        List<OrderEntity> mixed = new ArrayList<>(foreign);
+        List<OrderSnapshot> mixed = new ArrayList<>(foreign);
         mixed.addAll(orders(1, 510, LocalDateTime.now().minusHours(1)));
-        when(orderMapper.selectList(any())).thenReturn(mixed);
+        when(orderQueryService.recentOrders(eq(60), any(java.time.LocalDateTime.class))).thenReturn(mixed);
 
         ParkOrderSnapshotListResponse response = service.listOrderSnapshots(PARK_ID);
 

@@ -15,9 +15,10 @@ import com.fsd.dispatch.mapper.DispatchTaskMapper;
 import com.fsd.dispatch.service.DispatchExceptionService;
 import com.fsd.dispatch.service.DispatchTaskOperateLogService;
 import com.fsd.dispatch.service.DispatchTaskStateService;
+import com.fsd.order.service.OrderQueryService;
 import com.fsd.order.service.OrderStateService;
 import com.fsd.vehicle.dto.VehicleReportRequest;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.service.VehicleService;
 import com.fsd.vehicle.vo.VehicleReportResponse;
 import java.time.LocalDateTime;
@@ -41,6 +42,8 @@ class VehicleReportServiceImplTest {
     @Mock
     private DispatchExceptionService dispatchExceptionService;
     @Mock
+    private OrderQueryService orderQueryService;
+    @Mock
     private OrderStateService orderStateService;
     @Mock
     private DispatchReportIdempotencyService reportIdempotencyService;
@@ -62,14 +65,14 @@ class VehicleReportServiceImplTest {
     void concurrentStateChangeShouldRejectReportInsteadOfClobbering() {
         VehicleReportRequest request = buildRequest("START_EXECUTE", 3020L, 1020L, "V-020");
 
-        VehicleEntity vehicleEntity = new VehicleEntity();
-        vehicleEntity.setId(9020L);
-        vehicleEntity.setVehicleCode("V-020");
+        FleetVehicle fleetVehicle = new FleetVehicle();
+        fleetVehicle.setId(9020L);
+        fleetVehicle.setVehicleCode("V-020");
 
         DispatchTaskEntity taskEntity = buildTask(3020L, 1020L, DispatchTaskStatus.ASSIGNED.name());
 
         when(reportIdempotencyService.markIfFirstReport(request)).thenReturn(true);
-        when(vehicleService.updateSnapshot(request)).thenReturn(vehicleEntity);
+        when(vehicleService.updateSnapshot(request)).thenReturn(fleetVehicle);
         when(dispatchTaskStateService.getTask(3020L)).thenReturn(taskEntity);
         doNothing().when(dispatchTaskStateService).assertCanStartExecute(taskEntity);
         // 库里已被超时任务改成 FAILED：前置状态不再匹配 ⇒ 0 行
@@ -89,14 +92,14 @@ class VehicleReportServiceImplTest {
     void handleStartExecuteShouldPromoteTaskAndOrder() {
         VehicleReportRequest request = buildRequest("START_EXECUTE", 3001L, 1001L, "V-001");
 
-        VehicleEntity vehicleEntity = new VehicleEntity();
-        vehicleEntity.setId(9001L);
-        vehicleEntity.setVehicleCode("V-001");
+        FleetVehicle fleetVehicle = new FleetVehicle();
+        fleetVehicle.setId(9001L);
+        fleetVehicle.setVehicleCode("V-001");
 
         DispatchTaskEntity taskEntity = buildTask(3001L, 1001L, DispatchTaskStatus.ASSIGNED.name());
 
         when(reportIdempotencyService.markIfFirstReport(request)).thenReturn(true);
-        when(vehicleService.updateSnapshot(request)).thenReturn(vehicleEntity);
+        when(vehicleService.updateSnapshot(request)).thenReturn(fleetVehicle);
         when(dispatchTaskStateService.getTask(3001L)).thenReturn(taskEntity);
         doNothing().when(dispatchTaskStateService).assertCanStartExecute(taskEntity);
 
@@ -125,14 +128,14 @@ class VehicleReportServiceImplTest {
     void handleTaskSuccessShouldCompleteAndReleaseVehicle() {
         VehicleReportRequest request = buildRequest("TASK_SUCCESS", 3002L, 1002L, "V-002");
 
-        VehicleEntity vehicleEntity = new VehicleEntity();
-        vehicleEntity.setId(9002L);
-        vehicleEntity.setVehicleCode("V-002");
+        FleetVehicle fleetVehicle = new FleetVehicle();
+        fleetVehicle.setId(9002L);
+        fleetVehicle.setVehicleCode("V-002");
 
         DispatchTaskEntity taskEntity = buildTask(3002L, 1002L, DispatchTaskStatus.EXECUTING.name());
 
         when(reportIdempotencyService.markIfFirstReport(request)).thenReturn(true);
-        when(vehicleService.updateSnapshot(request)).thenReturn(vehicleEntity);
+        when(vehicleService.updateSnapshot(request)).thenReturn(fleetVehicle);
         when(dispatchTaskStateService.getTask(3002L)).thenReturn(taskEntity);
         doNothing().when(dispatchTaskStateService).assertCanFinish(taskEntity);
 
@@ -150,16 +153,16 @@ class VehicleReportServiceImplTest {
         request.setResultCode("TASK_ERR");
         request.setResultMessage("vehicle blocked");
 
-        VehicleEntity vehicleEntity = new VehicleEntity();
-        vehicleEntity.setId(9003L);
-        vehicleEntity.setVehicleCode("V-003");
+        FleetVehicle fleetVehicle = new FleetVehicle();
+        fleetVehicle.setId(9003L);
+        fleetVehicle.setVehicleCode("V-003");
 
         // 重试次数已达上限，应直接标记为 FAILED
         DispatchTaskEntity taskEntity = buildTask(3003L, 1003L, DispatchTaskStatus.EXECUTING.name());
         taskEntity.setRetryCount(3);
 
         when(reportIdempotencyService.markIfFirstReport(request)).thenReturn(true);
-        when(vehicleService.updateSnapshot(request)).thenReturn(vehicleEntity);
+        when(vehicleService.updateSnapshot(request)).thenReturn(fleetVehicle);
         when(dispatchTaskStateService.getTask(3003L)).thenReturn(taskEntity);
         doNothing().when(dispatchTaskStateService).assertCanFinish(taskEntity);
 
@@ -179,16 +182,16 @@ class VehicleReportServiceImplTest {
         request.setResultCode("TASK_ERR");
         request.setResultMessage("transient error");
 
-        VehicleEntity vehicleEntity = new VehicleEntity();
-        vehicleEntity.setId(9005L);
-        vehicleEntity.setVehicleCode("V-005");
+        FleetVehicle fleetVehicle = new FleetVehicle();
+        fleetVehicle.setId(9005L);
+        fleetVehicle.setVehicleCode("V-005");
 
         // retryCount < 3，应重置为 PENDING 等待重试
         DispatchTaskEntity taskEntity = buildTask(3005L, 1005L, DispatchTaskStatus.EXECUTING.name());
         taskEntity.setRetryCount(1);
 
         when(reportIdempotencyService.markIfFirstReport(request)).thenReturn(true);
-        when(vehicleService.updateSnapshot(request)).thenReturn(vehicleEntity);
+        when(vehicleService.updateSnapshot(request)).thenReturn(fleetVehicle);
         when(dispatchTaskStateService.getTask(3005L)).thenReturn(taskEntity);
         doNothing().when(dispatchTaskStateService).assertCanFinish(taskEntity);
 

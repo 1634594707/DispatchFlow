@@ -1,16 +1,7 @@
 package com.fsd.admin.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.fsd.dispatch.geo.ParkGeoTransformService.GeoPoint;
-import com.fsd.dispatch.geo.GeoPolygonUtils;
-import com.fsd.dispatch.entity.RouteAuditEntity;
-import com.fsd.dispatch.entity.RoadNodeEntity;
-import com.fsd.dispatch.mapper.RouteAuditMapper;
-import com.fsd.dispatch.mapper.RoadNodeMapper;
-import com.fsd.dispatch.geo.VehiclePositionResolver;
+import com.fsd.dispatch.service.VehicleRouteContextService;
 import com.fsd.vehicle.vo.VehicleAdminDetailResponse;
-import java.util.List;
-import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 /**
@@ -22,17 +13,10 @@ import org.springframework.stereotype.Service;
 @Service
 public class VehicleDetailEnrichmentService {
 
-    private static final double ROAD_MATCH_THRESHOLD_METERS = 50D;
+    private final VehicleRouteContextService vehicleRouteContextService;
 
-    private final RouteAuditMapper routeAuditMapper;
-    private final RoadNodeMapper roadNodeMapper;
-    private final VehiclePositionResolver vehiclePositionResolver;
-
-    public VehicleDetailEnrichmentService(RouteAuditMapper routeAuditMapper, RoadNodeMapper roadNodeMapper,
-                                          VehiclePositionResolver vehiclePositionResolver) {
-        this.routeAuditMapper = routeAuditMapper;
-        this.roadNodeMapper = roadNodeMapper;
-        this.vehiclePositionResolver = vehiclePositionResolver;
+    public VehicleDetailEnrichmentService(VehicleRouteContextService vehicleRouteContextService) {
+        this.vehicleRouteContextService = vehicleRouteContextService;
     }
 
     /** 就地填充路线执行上下文字段；任何缺失数据保持 null，不影响原详情。 */
@@ -40,53 +24,16 @@ public class VehicleDetailEnrichmentService {
         if (detail == null) {
             return;
         }
-        enrichLatestRouteAudit(vehicleId, detail);
-        enrichCurrentRoad(detail);
-    }
-
-    private void enrichLatestRouteAudit(Long vehicleId, VehicleAdminDetailResponse detail) {
-        RouteAuditEntity latest = routeAuditMapper.selectOne(new LambdaQueryWrapper<RouteAuditEntity>()
-                .eq(RouteAuditEntity::getVehicleId, vehicleId)
-                .eq(RouteAuditEntity::getDeleted, 0)
-                .orderByDesc(RouteAuditEntity::getExecutedAt)
-                .last("LIMIT 1"));
-        if (latest == null) {
-            return;
-        }
-        detail.setRouteAuditRouteId(latest.getRouteId());
-        detail.setRouteMapVersion(latest.getMapVersionCode());
-        detail.setRouteDeviationMeters(latest.getDeviationMeters());
-        detail.setRouteExecutedAt(latest.getExecutedAt() != null ? latest.getExecutedAt() : latest.getCreatedAt());
-    }
-
-    private void enrichCurrentRoad(VehicleAdminDetailResponse detail) {
-        if (detail.getParkId() == null) {
-            return;
-        }
-        // 列的空间语义按 linkMode 而变（§7.2）：SIM 行的像素须先转正为 GCJ，才能与节点 GPS 做 haversine
-        Optional<GeoPoint> positionOpt = vehiclePositionResolver.toGeo(
-                detail.getLinkMode(), detail.getCurrentLongitude(), detail.getCurrentLatitude());
-        if (positionOpt.isEmpty()) {
-            return;
-        }
-        List<RoadNodeEntity> nodes = roadNodeMapper.selectList(new LambdaQueryWrapper<RoadNodeEntity>()
-                .eq(RoadNodeEntity::getParkId, detail.getParkId())
-                .eq(RoadNodeEntity::getStatus, "ACTIVE")
-                .isNotNull(RoadNodeEntity::getCoordLng)
-                .isNotNull(RoadNodeEntity::getCoordLat));
-        GeoPoint position = positionOpt.get();
-        RoadNodeEntity nearest = null;
-        double nearestDistance = Double.MAX_VALUE;
-        for (RoadNodeEntity node : nodes) {
-            GeoPoint nodePoint = new GeoPoint(node.getCoordLng(), node.getCoordLat());
-            double distance = GeoPolygonUtils.haversineMeters(position, nodePoint);
-            if (distance < nearestDistance) {
-                nearestDistance = distance;
-                nearest = node;
-            }
-        }
-        if (nearest != null && nearestDistance <= ROAD_MATCH_THRESHOLD_METERS) {
-            detail.setCurrentRoadNodeCode(nearest.getNodeCode());
-        }
+        VehicleRouteContextService.RouteContext context = vehicleRouteContextService.latest(
+                vehicleId,
+                detail.getParkId(),
+                detail.getLinkMode(),
+                detail.getCurrentLongitude(),
+                detail.getCurrentLatitude());
+        detail.setRouteAuditRouteId(context.routeAuditRouteId());
+        detail.setRouteMapVersion(context.routeMapVersion());
+        detail.setRouteDeviationMeters(context.routeDeviationMeters());
+        detail.setRouteExecutedAt(context.routeExecutedAt());
+        detail.setCurrentRoadNodeCode(context.currentRoadNodeCode());
     }
 }

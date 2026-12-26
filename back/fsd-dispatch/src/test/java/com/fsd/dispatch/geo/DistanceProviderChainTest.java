@@ -44,40 +44,40 @@ class DistanceProviderChainTest {
 
     @Test
     void autoUsesFirstAvailableAndSkipsSecond() {
-        DispatchDistanceProvider amap = provider("amap", true,
-                Optional.of(new DistanceMatrixResult(List.of(2000D), "amap", CoordinateBasis.GCJ02)));
+        DispatchDistanceProvider other = provider("other", true,
+                Optional.of(new DistanceMatrixResult(List.of(2000D), "other", CoordinateBasis.GCJ02)));
         DispatchDistanceProvider local = provider("local-park", true,
                 Optional.of(new DistanceMatrixResult(List.of(1000D), "local-park", CoordinateBasis.GCJ02)));
 
-        DistanceProviderChain chain = chain(List.of(amap, local), "auto");
+        DistanceProviderChain chain = chain(List.of(other, local), "auto");
         Optional<DistanceMatrixResult> result = chain.firstAvailable(List.of(), dest());
 
         assertThat(result).isPresent();
-        assertThat(result.get().providerName()).isEqualTo("amap");
+        assertThat(result.get().providerName()).isEqualTo("other");
         verify(local, never()).batchDistance(anyList(), any(GeoPoint.class));
     }
 
     @Test
     void autoFallsBackWhenFirstUnavailable() {
-        DispatchDistanceProvider amap = provider("amap", false, Optional.empty());
+        DispatchDistanceProvider other = provider("other", false, Optional.empty());
         DispatchDistanceProvider local = provider("local-park", true,
                 Optional.of(new DistanceMatrixResult(List.of(1000D), "local-park", CoordinateBasis.GCJ02)));
 
-        DistanceProviderChain chain = chain(List.of(amap, local), "auto");
+        DistanceProviderChain chain = chain(List.of(other, local), "auto");
         Optional<DistanceMatrixResult> result = chain.firstAvailable(List.of(), dest());
 
         assertThat(result).isPresent();
         assertThat(result.get().providerName()).isEqualTo("local-park");
-        verify(amap, never()).batchDistance(anyList(), any(GeoPoint.class));
+        verify(other, never()).batchDistance(anyList(), any(GeoPoint.class));
     }
 
     @Test
     void autoFallsBackWhenFirstReturnsEmpty() {
-        DispatchDistanceProvider amap = provider("amap", true, Optional.empty());
+        DispatchDistanceProvider other = provider("other", true, Optional.empty());
         DispatchDistanceProvider local = provider("local-park", true,
                 Optional.of(new DistanceMatrixResult(List.of(1000D), "local-park", CoordinateBasis.GCJ02)));
 
-        DistanceProviderChain chain = chain(List.of(amap, local), "auto");
+        DistanceProviderChain chain = chain(List.of(other, local), "auto");
         Optional<DistanceMatrixResult> result = chain.firstAvailable(List.of(), dest());
 
         assertThat(result).isPresent();
@@ -86,13 +86,13 @@ class DistanceProviderChainTest {
 
     @Test
     void autoFallsBackWhenFirstProviderThrows() {
-        DispatchDistanceProvider amap = provider("amap", true, Optional.empty());
-        when(amap.batchDistance(anyList(), any(GeoPoint.class)))
+        DispatchDistanceProvider other = provider("other", true, Optional.empty());
+        when(other.batchDistance(anyList(), any(GeoPoint.class)))
                 .thenThrow(new IllegalStateException("provider failure"));
         DispatchDistanceProvider local = provider("local-park", true,
                 Optional.of(new DistanceMatrixResult(List.of(1000D), "local-park", CoordinateBasis.GCJ02)));
 
-        DistanceProviderChain chain = chain(List.of(amap, local), "auto");
+        DistanceProviderChain chain = chain(List.of(other, local), "auto");
         Optional<DistanceMatrixResult> result = chain.firstAvailable(List.of(), dest());
 
         assertThat(result).isPresent();
@@ -101,51 +101,51 @@ class DistanceProviderChainTest {
 
     @Test
     void configuredAmapOnlySkipsLocal() {
-        DispatchDistanceProvider amap = provider("amap", true,
-                Optional.of(new DistanceMatrixResult(List.of(2000D), "amap", CoordinateBasis.GCJ02)));
+        DispatchDistanceProvider other = provider("other", true,
+                Optional.of(new DistanceMatrixResult(List.of(2000D), "other", CoordinateBasis.GCJ02)));
         DispatchDistanceProvider local = provider("local-park", true,
                 Optional.of(new DistanceMatrixResult(List.of(1000D), "local-park", CoordinateBasis.GCJ02)));
 
-        DistanceProviderChain chain = chain(List.of(amap, local), "amap");
+        DistanceProviderChain chain = chain(List.of(other, local), "other");
         Optional<DistanceMatrixResult> result = chain.firstAvailable(List.of(), dest());
 
         assertThat(result).isPresent();
-        assertThat(result.get().providerName()).isEqualTo("amap");
+        assertThat(result.get().providerName()).isEqualTo("other");
         verify(local, never()).batchDistance(anyList(), any(GeoPoint.class));
         assertThat(chain.anyAvailable()).isTrue();
     }
 
     @Test
     void configuredLocalParkOnlySkipsAmap() {
-        DispatchDistanceProvider amap = provider("amap", true,
-                Optional.of(new DistanceMatrixResult(List.of(2000D), "amap", CoordinateBasis.GCJ02)));
+        DispatchDistanceProvider other = provider("other", true,
+                Optional.of(new DistanceMatrixResult(List.of(2000D), "other", CoordinateBasis.GCJ02)));
         DispatchDistanceProvider local = provider("local-park", true,
                 Optional.of(new DistanceMatrixResult(List.of(1000D), "local-park", CoordinateBasis.GCJ02)));
 
-        DistanceProviderChain chain = chain(List.of(amap, local), "local-park");
+        DistanceProviderChain chain = chain(List.of(other, local), "local-park");
         Optional<DistanceMatrixResult> result = chain.firstAvailable(List.of(), dest());
 
         assertThat(result).isPresent();
         assertThat(result.get().providerName()).isEqualTo("local-park");
-        verify(amap, never()).batchDistance(anyList(), any(GeoPoint.class));
+        verify(other, never()).batchDistance(anyList(), any(GeoPoint.class));
     }
 
     @Test
     void allUnavailableReturnsEmpty() {
-        DispatchDistanceProvider amap = provider("amap", false, Optional.empty());
+        DispatchDistanceProvider other = provider("other", false, Optional.empty());
         DispatchDistanceProvider local = provider("local-park", false, Optional.empty());
 
-        DistanceProviderChain chain = chain(List.of(amap, local), "auto");
+        DistanceProviderChain chain = chain(List.of(other, local), "auto");
         assertThat(chain.anyAvailable()).isFalse();
         assertThat(chain.firstAvailable(List.of(), dest())).isEmpty();
     }
 
     @Test
     void unknownSelectionMatchesNothing() {
-        DispatchDistanceProvider amap = provider("amap", true,
-                Optional.of(new DistanceMatrixResult(List.of(2000D), "amap", CoordinateBasis.GCJ02)));
+        DispatchDistanceProvider other = provider("other", true,
+                Optional.of(new DistanceMatrixResult(List.of(2000D), "other", CoordinateBasis.GCJ02)));
 
-        DistanceProviderChain chain = chain(List.of(amap), "no-such-provider");
+        DistanceProviderChain chain = chain(List.of(other), "no-such-provider");
         assertThat(chain.selectedProviders()).isEmpty();
         assertThat(chain.anyAvailable()).isFalse();
         assertThat(chain.firstAvailable(List.of(), dest())).isEmpty();

@@ -10,7 +10,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.fsd.common.enums.VehicleDispatchStatus;
 import com.fsd.common.enums.VehicleLinkMode;
 import com.fsd.common.enums.VehicleOnlineStatus;
@@ -27,10 +26,10 @@ import com.fsd.dispatch.service.ParkStationService;
 import com.fsd.dispatch.vo.ParkStationResponse;
 import com.fsd.dispatch.vo.ParkTrackResponse;
 import com.fsd.dispatch.vo.ParkVehicleSnapshotResponse;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.order.mapper.OrderMapper;
-import com.fsd.vehicle.entity.VehicleEntity;
-import com.fsd.vehicle.mapper.VehicleMapper;
+import com.fsd.order.dto.OrderSnapshot;
+import com.fsd.order.service.OrderQueryService;
+import com.fsd.vehicle.dto.FleetVehicle;
+import com.fsd.vehicle.service.FleetVehicleQueryService;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,9 +51,9 @@ class ParkPilotServiceImplTrackTest {
     @Mock private ParkPilotProperties parkPilotProperties;
     @Mock private ParkStationService parkStationService;
     @Mock private ParkPilotSimulationService parkPilotSimulationService;
-    @Mock private VehicleMapper vehicleMapper;
+    @Mock private FleetVehicleQueryService fleetQueryService;
     @Mock private ParkRoutePlannerService parkRoutePlannerService;
-    @Mock private OrderMapper orderMapper;
+    @Mock private OrderQueryService orderQueryService;
     @Mock private DispatchTaskMapper dispatchTaskMapper;
     @Mock private FleetRuntimeService fleetRuntimeService;
     @Mock private FleetSnapshotAssembler fleetSnapshotAssembler;
@@ -82,12 +81,12 @@ class ParkPilotServiceImplTrackTest {
     @Test
     void trackedOrderReturnsItsOwnVehicleSnapshotInsteadOfTheWholeFleet() {
         stubRecentQuery(List.of(order(ORDER_ID, PARK_ID)));
-        when(orderMapper.selectById(ORDER_ID)).thenReturn(order(ORDER_ID, PARK_ID));
+        when(orderQueryService.findTrackedOrder(ORDER_ID)).thenReturn(order(ORDER_ID, PARK_ID));
         when(dispatchTaskMapper.selectById(TASK_ID)).thenReturn(task());
-        when(vehicleMapper.selectById(VEHICLE_ID)).thenReturn(vehicle());
+        when(fleetQueryService.findMonitored(VEHICLE_ID)).thenReturn(vehicle());
         when(parkPilotSimulationService.buildSnapshots(anyList()))
                 .thenReturn(List.of(vehicleSnapshot()));
-        when(orderMapper.selectCount(any())).thenReturn(3L);
+        when(orderQueryService.countActiveOrders(PARK_ID)).thenReturn(3L);
 
         ParkTrackResponse response = service.buildTrackSnapshot(PARK_ID, ORDER_ID, 8);
 
@@ -99,14 +98,14 @@ class ParkPilotServiceImplTrackTest {
         assertEquals(1, response.getRecentOrders().size());
         // 这条是这次改动的全部意义：车侧只构建**一辆**，不是把 35 台连折线一起装配回来
         verify(parkPilotSimulationService).buildSnapshots(anyList());
-        verify(vehicleMapper).selectById(VEHICLE_ID);
+        verify(fleetQueryService).findMonitored(VEHICLE_ID);
     }
 
     @Test
     void anotherParksOrderIsNotReadableById() {
         stubRecentQuery(List.of());
         // 别的园区的单：站点不属本园区 ⇒ matchesParkOrder 判不过（与整园读法同一套口径）
-        when(orderMapper.selectById(ORDER_ID))
+        when(orderQueryService.findTrackedOrder(ORDER_ID))
                 .thenReturn(order(ORDER_ID, OTHER_PARK_ID));
 
         BusinessException ex = assertThrows(BusinessException.class,
@@ -119,7 +118,7 @@ class ParkPilotServiceImplTrackTest {
     @Test
     void missingOrderIsReportedAsNotFoundNotAsAnEmptyEnvelope() {
         stubRecentQuery(List.of());
-        when(orderMapper.selectById(ORDER_ID)).thenReturn(null);
+        when(orderQueryService.findTrackedOrder(ORDER_ID)).thenReturn(null);
 
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> service.buildTrackSnapshot(PARK_ID, ORDER_ID, 8));
@@ -131,14 +130,14 @@ class ParkPilotServiceImplTrackTest {
     void withoutOrderIdItPicksTheNewestUnfinishedOrderAndNoVehicleYet() {
         stubRecentQuery(List.of(order(ORDER_ID, PARK_ID), order(ORDER_ID - 1, PARK_ID)));
         when(dispatchTaskMapper.selectById(TASK_ID)).thenReturn(null);
-        when(orderMapper.selectCount(any())).thenReturn(2L);
+        when(orderQueryService.countActiveOrders(PARK_ID)).thenReturn(2L);
 
         ParkTrackResponse response = service.buildTrackSnapshot(PARK_ID, null, 8);
 
         // 候选按主键倒序给出，第一条就是"最新那一单"；它还没有任务 ⇒ 没有车，但响应仍然是成功形状
         assertEquals(ORDER_ID, response.getOrder().getOrderId());
         assertNull(response.getVehicle());
-        verify(vehicleMapper, never()).selectById(any());
+        verify(fleetQueryService, never()).findMonitored(any());
     }
 
     @Test
@@ -149,7 +148,7 @@ class ParkPilotServiceImplTrackTest {
         // 拿到的是 Collectors.toMap 造的 HashMap，所以这条必须单独立一个门。
         stubRecentQuery(List.of(unassignedOrder(ORDER_ID), unassignedOrder(ORDER_ID - 1),
                 unassignedOrder(ORDER_ID - 2)));
-        when(orderMapper.selectCount(any())).thenReturn(3L);
+        when(orderQueryService.countActiveOrders(PARK_ID)).thenReturn(3L);
 
         ParkTrackResponse response = service.buildTrackSnapshot(PARK_ID, null, 8);
 
@@ -158,8 +157,8 @@ class ParkPilotServiceImplTrackTest {
         verify(dispatchTaskMapper, never()).selectBatchIds(any());
     }
 
-    private void stubRecentQuery(List<OrderEntity> candidates) {
-        when(orderMapper.selectList(any(Wrapper.class))).thenReturn(candidates);
+    private void stubRecentQuery(List<OrderSnapshot> candidates) {
+        when(orderQueryService.recentOrders(24, null)).thenReturn(candidates);
     }
 
     private static ParkEntity park(Long id) {
@@ -172,8 +171,8 @@ class ParkPilotServiceImplTrackTest {
         return ParkStationResponse.builder().parkId(PARK_ID).stationId(id).stationCode(code).area("PARK").build();
     }
 
-    private static OrderEntity order(Long id, Long parkId) {
-        OrderEntity order = new OrderEntity();
+    private static OrderSnapshot order(Long id, Long parkId) {
+        OrderSnapshot order = new OrderSnapshot();
         order.setId(id);
         order.setOrderNo("ORD-" + id);
         order.setStatus("EXECUTING");
@@ -181,13 +180,12 @@ class ParkPilotServiceImplTrackTest {
         order.setPickupPointId(PICKUP_STATION_ID);
         order.setDropoffPointId(DROPOFF_STATION_ID);
         order.setDispatchTaskId(TASK_ID);
-        order.setDeleted(0);
         return order;
     }
 
     /** 刚下完、还没派到车的单：线上绝大多数候选行是这一形状（压测那轮 939 单里 817 单 WAITING_DISPATCH）。 */
-    private static OrderEntity unassignedOrder(Long id) {
-        OrderEntity order = order(id, PARK_ID);
+    private static OrderSnapshot unassignedOrder(Long id) {
+        OrderSnapshot order = order(id, PARK_ID);
         order.setStatus("WAITING_DISPATCH");
         order.setDispatchTaskId(null);
         return order;
@@ -204,8 +202,8 @@ class ParkPilotServiceImplTrackTest {
         return task;
     }
 
-    private static VehicleEntity vehicle() {
-        VehicleEntity vehicle = new VehicleEntity();
+    private static FleetVehicle vehicle() {
+        FleetVehicle vehicle = new FleetVehicle();
         vehicle.setId(VEHICLE_ID);
         vehicle.setVehicleCode("PARK-AV-01");
         vehicle.setVehicleName("无人车 01");
@@ -213,7 +211,6 @@ class ParkPilotServiceImplTrackTest {
         vehicle.setLinkMode(VehicleLinkMode.SIM.name());
         vehicle.setOnlineStatus(VehicleOnlineStatus.ONLINE.name());
         vehicle.setDispatchStatus(VehicleDispatchStatus.BUSY.name());
-        vehicle.setDeleted(0);
         return vehicle;
     }
 

@@ -1,7 +1,7 @@
 package com.fsd.bootstrap.config;
 
 import com.fsd.dispatch.controller.VehicleGatewayAuthContext;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.service.VehicleCredentialService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -31,7 +31,7 @@ public class VehicleGatewayAuthInterceptor implements HandlerInterceptor {
         }
         String vehicleCode = request.getHeader("X-Vehicle-Code");
         String apiKey = request.getHeader("X-Vehicle-Token");
-        VehicleEntity vehicle = vehicleCredentialService.authenticate(vehicleCode, apiKey);
+        FleetVehicle vehicle = vehicleCredentialService.authenticate(vehicleCode, apiKey);
         VehicleGatewayAuthContext.setVehicleCode(vehicle.getVehicleCode());
         return true;
     }

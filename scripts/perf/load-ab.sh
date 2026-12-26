@@ -10,7 +10,7 @@
 #
 # 前置（缺一不可，否则数字不可比）：
 #   1) FSD_PARK_SIMULATION_TICK_INTERVAL_MS=500 —— 与 prod/k8s 同节拍；本地默认是代码的 1000ms
-#   2) FSD_AMAP_DRIVING_ENABLED=false          —— 开着就是拿高德的延迟与配额当我们的 p95
+#   2) 路线使用本地 OSM / 园区道路图，压测前固定路网数据版本
 #   3) FSD_MOBILE_ORDER_UNSAFE_NO_AUTH=true    —— 场景是匿名链路，带 key 会被限流硬顶
 #   4) 没有其他流量（前端 dev/浏览器大屏都会改变读数）
 #

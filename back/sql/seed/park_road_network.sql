@@ -3,6 +3,8 @@
 -- 生成：scripts/geo/osm_to_road_graph.py；bbox（WGS84 提取框）{'min_lng': 121.0487, 'max_lng': 121.1288, 'min_lat': 31.8994, 'max_lat': 31.9793}
 -- 画布映射（fit_canvas，coord_x/y 即按此写）：canvas 1600x1854 anchor=(121.0932364,31.9373442) meters=(7957.7,9221.0) affine lng=5.2647631578946855e-05*x+121.05111829473684 / lat=-4.46782096893032e-05*y+31.978760928387572
 -- 统计：{"nodes": 707, "synthetic_split_nodes": 277, "edges": 894, "edges_with_shape_points": 506, "edges_over_400m": 0, "edges_over_800m": 0, "max_edge_m": 399.7, "nodes_outside_schematic_canvas": 0, "total_edge_length_m": 218324.1, "speed_weighted_avg_kmh": 18.73, "components": 5, "largest_components": [684, 9, 8, 4, 2], "largest_share_pct": 96.7, "detour_pairs": 456050, "detour_factor_mean": 1.416, "detour_factor_median": 1.359, "detour_factor_p90": 1.706, "canvas": {"w": 1600, "h": 1854, "anchor_lng": 121.0932364, "anchor_lat": 31.9373442, "park_width_meters": 7957.7, "park_height_meters": 9221.0}}
+-- Retire stale active OSM edges before loading this complete park graph.
+DELETE FROM t_road_segment WHERE park_id=1 AND status='ACTIVE' AND deleted=0 AND from_node_code LIKE 'OSM%' AND to_node_code LIKE 'OSM%';
 INSERT INTO t_road_node (park_id, node_code, coord_x, coord_y, coord_lng, coord_lat, status, deleted)
 SELECT 1, 'OSM0001', 151.4561, 670.4997, 121.0590921, 31.9488042, 'ACTIVE', 0
 FROM DUAL ON DUPLICATE KEY UPDATE coord_x=VALUES(coord_x), coord_y=VALUES(coord_y), coord_lng=VALUES(coord_lng), coord_lat=VALUES(coord_lat), status=VALUES(status), deleted=0;

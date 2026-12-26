@@ -56,8 +56,9 @@ import com.fsd.dispatch.vo.DispatchTaskDetailResponse;
 
 import com.fsd.dispatch.vo.DispatchTaskListItemResponse;
 
-import com.fsd.order.entity.OrderEntity;
+import com.fsd.order.dto.OrderSnapshot;
 
+import com.fsd.order.service.OrderQueryService;
 import com.fsd.order.service.OrderStateService;
 
 import java.util.LinkedHashMap;
@@ -96,6 +97,7 @@ public class DispatchTaskServiceImpl implements DispatchTaskService {
 
     private final DispatchExceptionService dispatchExceptionService;
 
+    private final OrderQueryService orderQueryService;
     private final OrderStateService orderStateService;
 
     private final com.fsd.vehicle.service.VehicleService vehicleService;
@@ -122,6 +124,7 @@ public class DispatchTaskServiceImpl implements DispatchTaskService {
 
                                    DispatchExceptionService dispatchExceptionService,
 
+                                   OrderQueryService orderQueryService,
                                    OrderStateService orderStateService,
 
                                    com.fsd.vehicle.service.VehicleService vehicleService,
@@ -145,6 +148,7 @@ public class DispatchTaskServiceImpl implements DispatchTaskService {
 
         this.dispatchExceptionService = dispatchExceptionService;
 
+        this.orderQueryService = orderQueryService;
         this.orderStateService = orderStateService;
 
         this.vehicleService = vehicleService;
@@ -171,9 +175,9 @@ public class DispatchTaskServiceImpl implements DispatchTaskService {
 
     public DispatchTaskCreateResponse createTask(DispatchTaskCreateRequest request) {
 
-        OrderEntity orderEntity = orderStateService.getOrder(request.getOrderId());
+        OrderSnapshot orderSnapshot = orderQueryService.getOrder(request.getOrderId());
 
-        dispatchTaskStateService.assertCanCreateTask(orderEntity.getId());
+        dispatchTaskStateService.assertCanCreateTask(orderSnapshot.getId());
 
 
 
@@ -265,16 +269,16 @@ public class DispatchTaskServiceImpl implements DispatchTaskService {
 
 
 
-            OrderEntity orderEntity = orderStateService.getOrder(taskEntity.getOrderId());
+            OrderSnapshot orderSnapshot = orderQueryService.getOrder(taskEntity.getOrderId());
 
             DispatchAssignResult assignResult;
 
             try {
-                if (dispatchPauseControlService.isDispatchPaused(orderEntity.getParkId())) {
+                if (dispatchPauseControlService.isDispatchPaused(orderSnapshot.getParkId())) {
                     throw new BusinessException("DISPATCH_PAUSED", "当前园区已暂停新派单");
                 }
 
-                assignResult = dispatchVehicleAssignService.selectBestVehicle(orderEntity);
+                assignResult = dispatchVehicleAssignService.selectBestVehicleForTask(orderSnapshot, taskEntity.getId());
 
             } catch (BusinessException ex) {
 
@@ -309,11 +313,11 @@ public class DispatchTaskServiceImpl implements DispatchTaskService {
 
 
 
-            var vehicleEntity = assignResult.getVehicle();
+            var fleetVehicle = assignResult.getVehicle();
 
             // 抢不到车 = 并发下的正常结果，走返回值而不是异常：见 VehicleService#tryOccupyVehicle 的注释。
             // 这里刻意**不**调 releaseByVehicle —— 车不是我们占的，旧泊位/占用不能由这条失败路径清掉。
-            if (!vehicleService.tryOccupyVehicle(vehicleEntity.getId(), taskEntity.getId(), taskEntity.getOrderId())) {
+            if (!vehicleService.tryOccupyVehicle(fleetVehicle.getId(), taskEntity.getId(), taskEntity.getOrderId())) {
 
                 String reason = "车辆已被其他任务占用，本次自动派单让路";
 
@@ -325,7 +329,7 @@ public class DispatchTaskServiceImpl implements DispatchTaskService {
 
             try {
 
-                parkingFacilityService.releaseByVehicle(vehicleEntity.getId());
+                parkingFacilityService.releaseByVehicle(fleetVehicle.getId());
 
             } catch (BusinessException ex) {
 
@@ -339,7 +343,7 @@ public class DispatchTaskServiceImpl implements DispatchTaskService {
 
 
 
-            taskEntity.setVehicleId(vehicleEntity.getId());
+            taskEntity.setVehicleId(fleetVehicle.getId());
 
             taskEntity.setStatus(DispatchTaskStatus.ASSIGNED.name());
 
@@ -363,7 +367,7 @@ public class DispatchTaskServiceImpl implements DispatchTaskService {
 
             eventPublisher.publish(DispatchEventType.TASK_ASSIGNED, String.valueOf(taskEntity.getId()), buildTaskPayload(taskEntity));
 
-            vehicleCommandService.issueDispatchCommandIfNeeded(vehicleEntity, taskEntity, orderEntity);
+            vehicleCommandService.issueDispatchCommandIfNeeded(fleetVehicle, taskEntity, orderSnapshot);
 
 
 
@@ -373,7 +377,7 @@ public class DispatchTaskServiceImpl implements DispatchTaskService {
 
                     .status(taskEntity.getStatus())
 
-                    .vehicleId(vehicleEntity.getId())
+                    .vehicleId(fleetVehicle.getId())
 
                     .selectedVehicleCode(assignResult.getVehicleCode())
 
@@ -408,6 +412,8 @@ public class DispatchTaskServiceImpl implements DispatchTaskService {
             DispatchTaskEntity taskEntity = dispatchTaskStateService.getTask(taskId);
 
             dispatchTaskStateService.assertCanManualAssign(taskEntity);
+
+            assertManualVehicleEligible(taskEntity, request.getVehicleId());
 
 
 
@@ -449,11 +455,11 @@ public class DispatchTaskServiceImpl implements DispatchTaskService {
 
             eventPublisher.publish(DispatchEventType.TASK_MANUAL_ASSIGNED, String.valueOf(taskEntity.getId()), buildTaskPayload(taskEntity));
 
-            OrderEntity orderEntity = orderStateService.getOrder(taskEntity.getOrderId());
+            OrderSnapshot orderSnapshot = orderQueryService.getOrder(taskEntity.getOrderId());
 
             vehicleCommandService.issueDispatchCommandIfNeeded(
 
-                    vehicleService.getById(request.getVehicleId()), taskEntity, orderEntity);
+                    vehicleService.getById(request.getVehicleId()), taskEntity, orderSnapshot);
 
 
 
@@ -612,6 +618,8 @@ public class DispatchTaskServiceImpl implements DispatchTaskService {
 
             dispatchTaskStateService.assertCanReassign(taskEntity);
 
+            assertManualVehicleEligible(taskEntity, request.getVehicleId());
+
             Long previousVehicleId = taskEntity.getVehicleId();
 
             if (previousVehicleId != null) {
@@ -640,11 +648,11 @@ public class DispatchTaskServiceImpl implements DispatchTaskService {
 
                     "DISPATCHER", request.getOperatorId(), request.getOperatorName(), request.getRemark());
 
-            OrderEntity orderEntity = orderStateService.getOrder(taskEntity.getOrderId());
+            OrderSnapshot orderSnapshot = orderQueryService.getOrder(taskEntity.getOrderId());
 
             vehicleCommandService.issueDispatchCommandIfNeeded(
 
-                    vehicleService.getById(request.getVehicleId()), taskEntity, orderEntity);
+                    vehicleService.getById(request.getVehicleId()), taskEntity, orderSnapshot);
 
             return DispatchTaskAssignResponse.builder()
 
@@ -666,6 +674,21 @@ public class DispatchTaskServiceImpl implements DispatchTaskService {
 
         }
 
+    }
+
+    private void assertManualVehicleEligible(DispatchTaskEntity task, Long vehicleId) {
+        if (vehicleId == null) {
+            throw new com.fsd.common.exception.BusinessException(
+                    "VEHICLE_NOT_ASSIGNABLE", "请选择一辆可执行该订单的车辆");
+        }
+        OrderSnapshot order = orderQueryService.getOrder(task.getOrderId());
+        DispatchAssignResult result = dispatchVehicleAssignService.validateManualVehicle(order, vehicleId);
+        // Preserve compatibility with older/custom service implementations that do not yet implement this check.
+        if (result != null && !result.isSuccess()) {
+            throw new com.fsd.common.exception.BusinessException(
+                    result.getFailReason() == null ? "VEHICLE_NOT_ASSIGNABLE" : result.getFailReason().name(),
+                    result.getMessage() == null ? "所选车辆不满足派车条件" : result.getMessage());
+        }
     }
 
 
@@ -949,7 +972,7 @@ public class DispatchTaskServiceImpl implements DispatchTaskService {
         payload.put("taskNo", taskEntity.getTaskNo());
 
         payload.put("orderId", taskEntity.getOrderId());
-        OrderEntity order = orderStateService.getOrder(taskEntity.getOrderId());
+        OrderSnapshot order = orderQueryService.getOrder(taskEntity.getOrderId());
         payload.put("parkId", order == null ? null : order.getParkId());
 
         payload.put("vehicleId", taskEntity.getVehicleId());

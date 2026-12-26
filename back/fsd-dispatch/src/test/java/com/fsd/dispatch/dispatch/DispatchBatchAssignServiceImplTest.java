@@ -10,7 +10,7 @@ import com.fsd.dispatch.config.DispatchPolicyProperties;
 import com.fsd.dispatch.core.DecisionInput;
 import com.fsd.dispatch.core.RankedCandidate;
 import com.fsd.dispatch.metrics.DispatchDecisionMetrics;
-import com.fsd.order.entity.OrderEntity;
+import com.fsd.order.dto.OrderSnapshot;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,8 +46,8 @@ class DispatchBatchAssignServiceImplTest {
     @Test
     void hungarianBeatsGreedyOnSharedVehicleContention() {
         // 订单 1：V1=100 V2=110；订单 2：V1=105 V2=400
-        OrderEntity first = order(1L);
-        OrderEntity second = order(2L);
+        OrderSnapshot first = order(1L);
+        OrderSnapshot second = order(2L);
         when(assignService.rankCandidatesForBatch(first)).thenAnswer(invocation -> List.of(
                 candidate(10L, "PARK-AV-01", 100D), candidate(11L, "PARK-AV-02", 110D)));
         when(assignService.rankCandidatesForBatch(second)).thenAnswer(invocation -> List.of(
@@ -113,8 +113,8 @@ class DispatchBatchAssignServiceImplTest {
         assertEquals(2, outcome.matched());
     }
 
-    private static OrderEntity order(Long id) {
-        OrderEntity order = new OrderEntity();
+    private static OrderSnapshot order(Long id) {
+        OrderSnapshot order = new OrderSnapshot();
         order.setId(id);
         return order;
     }

@@ -2,13 +2,21 @@ package com.fsd.dispatch.service;
 
 import com.fsd.dispatch.entity.ParkEntity;
 import com.fsd.dispatch.entity.StationEntity;
+import com.fsd.dispatch.vo.ParkMetadataResponse;
 import com.fsd.dispatch.vo.ParkResponse;
 import com.fsd.dispatch.vo.ParkStationResponse;
 import java.util.List;
+import java.util.Optional;
 
 public interface ParkStationService {
 
     ParkEntity requireDefaultPark();
+
+    default Long requireDefaultParkId() {
+        return requireDefaultPark().getId();
+    }
+
+    Optional<ParkMetadataResponse> findParkMetadata(Long parkId);
 
     ParkEntity requirePark(Long parkId);
 

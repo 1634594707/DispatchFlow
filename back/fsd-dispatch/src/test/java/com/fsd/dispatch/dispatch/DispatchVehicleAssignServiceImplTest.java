@@ -31,8 +31,8 @@ import com.fsd.dispatch.geo.DispatchGeoDistanceService;
 import com.fsd.dispatch.mapf.MapfRoutePlannerService;
 import com.fsd.dispatch.vo.ParkPointResponse;
 import com.fsd.dispatch.vo.ParkStationResponse;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.order.dto.OrderSnapshot;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.service.VehicleService;
 import java.math.BigDecimal;
 import java.util.List;
@@ -84,7 +84,7 @@ class DispatchVehicleAssignServiceImplTest {
         }
 
         @Override
-        public List<Double> applyGeoBlend(List<VehicleEntity> candidates,
+        public List<Double> applyGeoBlend(List<FleetVehicle> candidates,
                                           ParkStationResponse pickup,
                                           List<Double> parkDistancesPx) {
             return parkDistancesPx;
@@ -155,7 +155,7 @@ class DispatchVehicleAssignServiceImplTest {
 
     @Test
     void shouldFailWhenNoIdleVehicle() {
-        OrderEntity order = new OrderEntity();
+        OrderSnapshot order = new OrderSnapshot();
         order.setPickupPointId(101L);
         order.setDropoffPointId(201L);
         order.setParkId(1L);
@@ -176,7 +176,7 @@ class DispatchVehicleAssignServiceImplTest {
      */
     @Test
     void pausedZoneReportsZonePausedNotUnreachable() {
-        OrderEntity order = new OrderEntity();
+        OrderSnapshot order = new OrderSnapshot();
         order.setPickupPointId(101L);
         order.setDropoffPointId(201L);
         order.setParkId(1L);
@@ -194,11 +194,11 @@ class DispatchVehicleAssignServiceImplTest {
 
     @Test
     void shouldFailWhenLowSoc() {
-        OrderEntity order = new OrderEntity();
+        OrderSnapshot order = new OrderSnapshot();
         order.setPickupPointId(101L);
         order.setDropoffPointId(201L);
         order.setParkId(1L);
-        VehicleEntity low = new VehicleEntity();
+        FleetVehicle low = new FleetVehicle();
         low.setId(1L);
         low.setBatteryLevel(10);
         // 遥测新鲜度门禁要求候选车辆有最新上报（路线图 5.1）
@@ -218,11 +218,11 @@ class DispatchVehicleAssignServiceImplTest {
      */
     @Test
     void constraintMismatchMustNotBeReportedAsLowSoc() {
-        OrderEntity order = new OrderEntity();
+        OrderSnapshot order = new OrderSnapshot();
         order.setPickupPointId(101L);
         order.setDropoffPointId(201L);
         order.setParkId(1L);
-        VehicleEntity maintained = vehicle(1L, "PARK-AV-01", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(700));
+        FleetVehicle maintained = vehicle(1L, "PARK-AV-01", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(700));
         maintained.setDispatchStatus("UNAVAILABLE");
         when(vehicleService.listAssignableVehicles()).thenReturn(List.of(maintained));
 
@@ -239,12 +239,12 @@ class DispatchVehicleAssignServiceImplTest {
     /** 混合车队：一台低电 + 一台维保 —— 旧口径下两台都被算成"电量不足"，这里必须分开。 */
     @Test
     void lowSocStillReportsLowSocOnlyWhenTheSocFilterIsWhatEmptiesCandidates() {
-        OrderEntity order = new OrderEntity();
+        OrderSnapshot order = new OrderSnapshot();
         order.setPickupPointId(101L);
         order.setDropoffPointId(201L);
         order.setParkId(1L);
-        VehicleEntity low = vehicle(1L, "PARK-AV-01", 5, BigDecimal.valueOf(100), BigDecimal.valueOf(700));
-        VehicleEntity maintained = vehicle(2L, "PARK-AV-02", 100, BigDecimal.valueOf(120), BigDecimal.valueOf(710));
+        FleetVehicle low = vehicle(1L, "PARK-AV-01", 5, BigDecimal.valueOf(100), BigDecimal.valueOf(700));
+        FleetVehicle maintained = vehicle(2L, "PARK-AV-02", 100, BigDecimal.valueOf(120), BigDecimal.valueOf(710));
         maintained.setDispatchStatus("UNAVAILABLE");
         when(vehicleService.listAssignableVehicles()).thenReturn(List.of(low, maintained));
 
@@ -252,7 +252,7 @@ class DispatchVehicleAssignServiceImplTest {
         assertEquals(DispatchAssignFailReason.NO_MATCHING_VEHICLE, constraint.getFailReason(),
                 "SOC 过关还剩一台活着 ⇒ 卡住它的是约束，不是电量");
 
-        VehicleEntity only = vehicle(3L, "PARK-AV-03", 5, BigDecimal.valueOf(100), BigDecimal.valueOf(700));
+        FleetVehicle only = vehicle(3L, "PARK-AV-03", 5, BigDecimal.valueOf(100), BigDecimal.valueOf(700));
         when(vehicleService.listAssignableVehicles()).thenReturn(List.of(only));
         DispatchAssignResult soc = assignService.selectBestVehicle(order);
         assertEquals(DispatchAssignFailReason.LOW_SOC, soc.getFailReason(), "真·电量不足仍要报 LOW_SOC");
@@ -260,11 +260,11 @@ class DispatchVehicleAssignServiceImplTest {
 
     @Test
     void shouldFailWhenPickupUnreachable() {
-        OrderEntity order = new OrderEntity();
+        OrderSnapshot order = new OrderSnapshot();
         order.setPickupPointId(101L);
         order.setDropoffPointId(201L);
         order.setParkId(1L);
-        VehicleEntity vehicle = vehicle(1L, "PARK-AV-01", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(700));
+        FleetVehicle vehicle = vehicle(1L, "PARK-AV-01", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(700));
         when(vehicleService.listAssignableVehicles()).thenReturn(List.of(vehicle));
         when(parkRoutePlannerService.buildRoute(1L, BigDecimal.valueOf(200), BigDecimal.valueOf(200),
                 BigDecimal.valueOf(200), BigDecimal.valueOf(200)))
@@ -281,13 +281,13 @@ class DispatchVehicleAssignServiceImplTest {
 
     @Test
     void shouldPreferPluggedStandbyVehicle() {
-        OrderEntity order = new OrderEntity();
+        OrderSnapshot order = new OrderSnapshot();
         order.setPickupPointId(101L);
         order.setDropoffPointId(201L);
         order.setParkId(1L);
 
-        VehicleEntity far = vehicle(1L, "PARK-AV-01", 100, BigDecimal.valueOf(10), BigDecimal.valueOf(10));
-        VehicleEntity near = vehicle(2L, "PARK-AV-02", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(100));
+        FleetVehicle far = vehicle(1L, "PARK-AV-01", 100, BigDecimal.valueOf(10), BigDecimal.valueOf(10));
+        FleetVehicle near = vehicle(2L, "PARK-AV-02", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(100));
 
         when(vehicleService.listAssignableVehicles()).thenReturn(List.of(far, near));
         when(parkRoutePlannerService.buildRoute(any(), any(), any(), any(), any()))
@@ -315,7 +315,7 @@ class DispatchVehicleAssignServiceImplTest {
 
     @Test
     void shouldFailWhenParkIdNull() {
-        OrderEntity order = new OrderEntity();
+        OrderSnapshot order = new OrderSnapshot();
         order.setPickupPointId(101L);
         order.setDropoffPointId(201L);
         order.setParkId(null);
@@ -335,8 +335,8 @@ class DispatchVehicleAssignServiceImplTest {
                 .build();
     }
 
-    private static VehicleEntity vehicle(Long id, String code, int soc, BigDecimal x, BigDecimal y) {
-        VehicleEntity entity = new VehicleEntity();
+    private static FleetVehicle vehicle(Long id, String code, int soc, BigDecimal x, BigDecimal y) {
+        FleetVehicle entity = new FleetVehicle();
         entity.setId(id);
         entity.setVehicleCode(code);
         entity.setBatteryLevel(soc);
@@ -349,12 +349,12 @@ class DispatchVehicleAssignServiceImplTest {
 
     @Test
     void shouldRejectStaleTelemetryVehicleWithDedicatedReason() {
-        OrderEntity order = new OrderEntity();
+        OrderSnapshot order = new OrderSnapshot();
         order.setPickupPointId(101L);
         order.setDropoffPointId(201L);
         order.setParkId(1L);
 
-        VehicleEntity stale = vehicle(9L, "PARK-AV-09", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(150));
+        FleetVehicle stale = vehicle(9L, "PARK-AV-09", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(150));
         stale.setLastReportTime(java.time.LocalDateTime.now().minusSeconds(600));
         when(vehicleService.listAssignableVehicles()).thenReturn(List.of(stale));
 
@@ -366,12 +366,12 @@ class DispatchVehicleAssignServiceImplTest {
 
     @Test
     void shouldRejectVehicleWithoutAnyTelemetryReport() {
-        OrderEntity order = new OrderEntity();
+        OrderSnapshot order = new OrderSnapshot();
         order.setPickupPointId(101L);
         order.setDropoffPointId(201L);
         order.setParkId(1L);
 
-        VehicleEntity neverReported = vehicle(8L, "PARK-AV-08", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(150));
+        FleetVehicle neverReported = vehicle(8L, "PARK-AV-08", 100, BigDecimal.valueOf(100), BigDecimal.valueOf(150));
         neverReported.setLastReportTime(null);
         when(vehicleService.listAssignableVehicles()).thenReturn(List.of(neverReported));
 

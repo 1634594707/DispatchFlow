@@ -191,7 +191,6 @@ services:
       # 种子口令 admin123 而被回滚（教训：改凭据前必须先确认目标值，别自己选边）。
       FSD_ADMIN_USER: ${FSD_ADMIN_USER}
       FSD_ADMIN_PASSWORD: ${FSD_ADMIN_PASSWORD}
-      FSD_AMAP_WEB_SERVICE_KEY: ${FSD_AMAP_WEB_SERVICE_KEY}
       FSD_CORS_ALLOWED_ORIGINS: ${FSD_CORS_ALLOWED_ORIGINS}
       # 移动端下单的匿名开关。两把钥匙必须**同时**拧掉才放行（`!require-api-key && unsafe-no-auth`），
       # 只设一把时后端照旧返回 MOBILE_ORDER_KEY_REQUIRED —— 这里把两把都接线，是因为以前只有第一把。

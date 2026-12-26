@@ -63,6 +63,9 @@
               <a-descriptions-item label="任务编号">
                 <span class="mono">{{ store.detail.taskNo }}</span>
               </a-descriptions-item>
+              <a-descriptions-item label="货物重量">
+                {{ store.detail.weight == null ? '重量未记录' : `${store.detail.weight} kg` }}
+              </a-descriptions-item>
               <a-descriptions-item label="状态">
                 <StatusBadge :status="store.detail.status" type="task" />
               </a-descriptions-item>

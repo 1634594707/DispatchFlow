@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 
 import com.fsd.admin.vo.RoadRouteValidateRequest;
 import com.fsd.admin.vo.RoadRouteValidateResponse;
-import com.fsd.dispatch.entity.MapDataVersionEntity;
 import com.fsd.dispatch.geo.ParkGeoTransformService.GeoPoint;
 import com.fsd.dispatch.geo.RoadRouteCollisionValidator;
 import com.fsd.dispatch.geo.RoadRouteResult;
@@ -24,7 +23,8 @@ import com.fsd.dispatch.geo.RoadRouteService;
 import com.fsd.dispatch.geo.RouteAuditService;
 import com.fsd.dispatch.geo.RouteEndpointSnapper;
 import com.fsd.dispatch.geo.RouteMetricsCalculator;
-import com.fsd.dispatch.mapper.MapDataVersionMapper;
+import com.fsd.dispatch.service.MapReleaseService;
+import com.fsd.vehicle.service.VehicleAdminQueryService;
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,7 +46,7 @@ class RoadRouteContractTest {
     private RouteMetricsCalculator routeMetricsCalculator;
     private RouteEndpointSnapper endpointSnapper;
     private RouteAuditService routeAuditService;
-    private MapDataVersionMapper mapDataVersionMapper;
+    private MapReleaseService mapReleaseService;
     private RoadRouteValidateAdminService service;
 
     @BeforeEach
@@ -56,10 +56,10 @@ class RoadRouteContractTest {
         routeMetricsCalculator = mock(RouteMetricsCalculator.class);
         endpointSnapper = mock(RouteEndpointSnapper.class);
         routeAuditService = mock(RouteAuditService.class);
-        mapDataVersionMapper = mock(MapDataVersionMapper.class);
+        mapReleaseService = mock(MapReleaseService.class);
         service = new RoadRouteValidateAdminService(roadRouteService, collisionValidator,
                 routeMetricsCalculator, endpointSnapper, routeAuditService,
-                null, mapDataVersionMapper);
+                mock(VehicleAdminQueryService.class), mapReleaseService);
     }
 
     private RoadRouteValidateRequest request() {

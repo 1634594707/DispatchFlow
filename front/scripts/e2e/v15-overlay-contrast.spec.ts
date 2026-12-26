@@ -7,15 +7,12 @@ import { expect, test } from '@playwright/test'
  * 深色浮层组件的 token 契约守卫。
  *
  * 起因：移动端亮色页在 `ParkOrder.vue` 里重定义了 `--fsd-text-primary/secondary/tertiary/muted`、
- * `--fsd-bg-hover` 与强调/语义色（accent、accent-strong、error），而 `AmapGeoMap.vue` 的
+ * `--fsd-bg-hover` 与强调/语义色（accent、accent-strong、error），而 `GeoMap.vue` 的
  * marker 标签、L0/L1/L2 与图层面板都画在**永远深色**的 overlay 上并直接吃这些通用名
  * ⇒ 深字压深底：38 个 marker 标签全部隐形，层级按钮对比度只剩 ~2.9:1，
  * 选中档的 L1试点 只有 2.30:1。修法是在组件根上把这几个名字钉回暗色档。
  *
- * 为什么用源码断言而不是浏览器实测：marker 标签的 DOM 由高德 JSAPI 注入，
- * 而 e2e 为了稳定会 abort `*.amap.com`（见 v14 的 seedMobilePage），CI 里根本不存在
- * `.amap-marker-label` 这个节点，测不到。真实渲染下的对比度是手工量过的（本机与生产一致）：
- * 标签 15.5:1、未选中层级按钮 7.7:1、选中档 7.6:1。
+ * 源码断言固定共享组件与主题的 token 契约，浏览器测试验证 Leaflet 图层渲染。
  * 第二条测试把"钉回去的那些色值"本身按 WCAG 公式重算，防止哪天把 on-overlay 改成
  * 一个看着顺眼但过不了 AA 的值。这条守卫保证"钉 token 那段话不会被悄悄删掉，且钉的值够用"。
  */
@@ -23,14 +20,14 @@ import { expect, test } from '@playwright/test'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const read = (p: string) => readFileSync(resolve(ROOT, p), 'utf8')
 
-test('AmapGeoMap pins overlay text tokens at its component root', () => {
-  const css = read('src/components/map/AmapGeoMap.vue')
-  const block = css.slice(css.indexOf('.amap-geo-map {'))
+test('GeoMap pins overlay text tokens at its component root', () => {
+  const css = read('src/components/map/GeoMap.vue')
+  const block = css.slice(css.indexOf('.geo-map {'))
 
   for (const name of ['primary', 'secondary', 'tertiary', 'muted']) {
     expect(
       block,
-      `--fsd-text-${name} 必须在 .amap-geo-map 根上钉回暗色档，否则移动端亮色页会把它渗进深色浮层`,
+      `--fsd-text-${name} 必须在 .geo-map 根上钉回暗色档，否则移动端亮色页会把它渗进深色浮层`,
     ).toMatch(new RegExp(`--fsd-text-${name}:\\s*var\\(--fsd-text-on-overlay`))
   }
   // 强调色与语义色是同一族渗漏：选中档的 L1试点 吃 --fsd-accent-strong，移动端把它改成了
@@ -38,7 +35,7 @@ test('AmapGeoMap pins overlay text tokens at its component root', () => {
   for (const name of ['accent', 'accent-strong', 'error']) {
     expect(
       block,
-      `--fsd-${name} 必须在 .amap-geo-map 根上钉回暗色档`,
+      `--fsd-${name} 必须在 .geo-map 根上钉回暗色档`,
     ).toMatch(new RegExp(`--fsd-${name}:\\s*var\\(--fsd-${name}-on-overlay\\)`))
   }
   // 悬停底色同理：移动端把 --fsd-bg-hover 改成了浅色，浅字压浅底。

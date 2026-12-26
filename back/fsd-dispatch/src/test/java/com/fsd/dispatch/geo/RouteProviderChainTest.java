@@ -23,10 +23,6 @@ class RouteProviderChainTest {
         return new GeoPoint(new BigDecimal("121.0" + index), new BigDecimal("31.9" + index));
     }
 
-    private RoadRouteResult amapResult() {
-        return new RoadRouteResult(List.of(point(1), point(2), point(3), point(4)), 200D, RoadRouteSource.AMAP);
-    }
-
     private RoadRouteResult localResult() {
         return new RoadRouteResult(List.of(point(1), point(2), point(3)), 120D, RoadRouteSource.LOCAL_GRAPH);
     }
@@ -53,52 +49,52 @@ class RouteProviderChainTest {
 
     @Test
     void autoUsesFirstAvailableProviderAndSkipsSecond() {
-        RouteProvider amap = mockProvider("amap", true, amapResult());
+        RouteProvider first = mockProvider("first", true, localResult());
         RouteProvider local = mockProvider("localGraph", true, localResult());
 
-        ChainedRoadRouteService chain = chain(List.of(amap, local), "auto");
+        ChainedRoadRouteService chain = chain(List.of(first, local), "auto");
         RoadRouteResult out = chain.planDrivingRoute(point(1), point(2));
 
-        assertThat(out.source()).isEqualTo(RoadRouteSource.AMAP);
+        assertThat(out.source()).isEqualTo(RoadRouteSource.LOCAL_GRAPH);
         verify(local, never()).planDrivingRoute(any(GeoPoint.class), any(GeoPoint.class));
     }
 
     @Test
-    void configuredAmapOnlySkipsLocalGraph() {
-        RouteProvider amap = mockProvider("amap", true, amapResult());
+    void configuredLocalGraphOnlySkipsOtherProvider() {
+        RouteProvider other = mockProvider("other", true, localResult());
         RouteProvider local = mockProvider("localGraph", true, localResult());
 
-        ChainedRoadRouteService chain = chain(List.of(amap, local), "amap");
+        ChainedRoadRouteService chain = chain(List.of(other, local), "local-graph");
         RoadRouteResult out = chain.planDrivingRoute(point(1), point(2));
 
-        assertThat(out.source()).isEqualTo(RoadRouteSource.AMAP);
-        verify(local, never()).planDrivingRoute(any(GeoPoint.class), any(GeoPoint.class));
+        assertThat(out.source()).isEqualTo(RoadRouteSource.LOCAL_GRAPH);
+        verify(other, never()).planDrivingRoute(any(GeoPoint.class), any(GeoPoint.class));
         assertThat(chain.selectedProviders()).hasSize(1);
     }
 
     @Test
-    void configuredLocalGraphOnlySkipsAmap() {
-        RouteProvider amap = mockProvider("amap", true, amapResult());
+    void localGraphSelectionSkipsOtherProvider() {
+        RouteProvider other = mockProvider("other", true, localResult());
         RouteProvider local = mockProvider("localGraph", true, localResult());
 
-        ChainedRoadRouteService chain = chain(List.of(amap, local), "local-graph");
+        ChainedRoadRouteService chain = chain(List.of(other, local), "local-graph");
         RoadRouteResult out = chain.planDrivingRoute(point(1), point(2));
 
         assertThat(out.source()).isEqualTo(RoadRouteSource.LOCAL_GRAPH);
-        verify(amap, never()).planDrivingRoute(any(GeoPoint.class), any(GeoPoint.class));
+        verify(other, never()).planDrivingRoute(any(GeoPoint.class), any(GeoPoint.class));
         assertThat(chain.selectedProviders()).hasSize(1);
     }
 
     @Test
     void fallsBackToNextProviderWhenOneThrows() {
-        RouteProvider amap = mock(RouteProvider.class);
-        when(amap.providerName()).thenReturn("amap");
-        when(amap.isAvailable()).thenReturn(true);
-        when(amap.planDrivingRoute(any(GeoPoint.class), any(GeoPoint.class)))
+        RouteProvider other = mock(RouteProvider.class);
+        when(other.providerName()).thenReturn("other");
+        when(other.isAvailable()).thenReturn(true);
+        when(other.planDrivingRoute(any(GeoPoint.class), any(GeoPoint.class)))
                 .thenThrow(new RuntimeException("boom"));
         RouteProvider local = mockProvider("localGraph", true, localResult());
 
-        ChainedRoadRouteService chain = chain(List.of(amap, local), "auto");
+        ChainedRoadRouteService chain = chain(List.of(other, local), "auto");
         RoadRouteResult out = chain.planDrivingRoute(point(1), point(2));
 
         assertThat(out.source()).isEqualTo(RoadRouteSource.LOCAL_GRAPH);
@@ -107,22 +103,22 @@ class RouteProviderChainTest {
 
     @Test
     void unknownTokenLeavesChainEmptyAndReturnsStraightLine() {
-        RouteProvider amap = mockProvider("amap", true, amapResult());
+        RouteProvider other = mockProvider("other", true, localResult());
 
-        ChainedRoadRouteService chain = chain(List.of(amap), "no-such-provider");
+        ChainedRoadRouteService chain = chain(List.of(other), "no-such-provider");
 
         assertThat(chain.selectedProviders()).isEmpty();
         assertThat(chain.isAvailable()).isFalse();
         RoadRouteResult out = chain.planDrivingRoute(point(1), point(2));
         assertThat(out.source()).isEqualTo(RoadRouteSource.STRAIGHT_LINE);
         assertThat(out.polyline()).isEmpty();
-        verify(amap, never()).planDrivingRoute(any(GeoPoint.class), any(GeoPoint.class));
+        verify(other, never()).planDrivingRoute(any(GeoPoint.class), any(GeoPoint.class));
     }
 
     @Test
     void normalizesHyphenAndCamelCaseNames() {
         assertThat(ChainedRoadRouteService.matchesRouteProvider("local-graph", "localGraph")).isTrue();
-        assertThat(ChainedRoadRouteService.matchesRouteProvider("amap", "amap")).isTrue();
+        assertThat(ChainedRoadRouteService.matchesRouteProvider("other", "other")).isTrue();
         assertThat(ChainedRoadRouteService.matchesRouteProvider("openrouting", "openrouting")).isTrue();
         assertThat(ChainedRoadRouteService.matchesRouteProvider("local-park", "localGraph")).isFalse();
     }

@@ -2,6 +2,8 @@ package com.fsd.dispatch.sim;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fsd.order.read.OrderStatusReport;
+import com.fsd.vehicle.read.VehicleStatusReport;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -34,9 +36,9 @@ import java.util.Map;
  * bonus/total），没有原始入参（soc/路网距离/压力/引力视图），所以本审计做<b>分量级一致性</b>，
  * 不做反事实重派——反事实 replay 需要 Flyway 给快照补原始入参字段，那是口径变更，未裁不动。
  *
- * <p>用法（对真实库；纯只读，不写任何表）：
+ * <p>REPLAY_CLASSPATH 包含 fsd-dispatch 及其运行时依赖和目标库的 JDBC 驱动。
  * <pre>
- *   java -cp back/fsd-dispatch/target/classes com.fsd.dispatch.sim.DecisionReplay \
+ *   java -cp "$REPLAY_CLASSPATH" com.fsd.dispatch.sim.DecisionReplay \
  *     --url jdbc:mysql://127.0.0.1:3306/fsd_core --user root --password xxx \
  *     [--limit 2000] [--out reports/experiments/decision-replay.md]
  * </pre>
@@ -246,26 +248,19 @@ public final class DecisionReplay {
 
     /** 表存在才统计，缺表/缺列降级为空 Map——审计的上下文部分不允许反过来弄挂主流程。 */
     public static Map<String, Long> orderStatusCounts(Connection connection) {
-        return groupStatus(connection,
-                "SELECT status, COUNT(*) FROM t_order WHERE deleted = 0 GROUP BY status");
-    }
-
-    public static Map<String, Long> vehicleStatusCounts(Connection connection) {
-        return groupStatus(connection,
-                "SELECT status, COUNT(*) FROM t_vehicle WHERE deleted = 0 GROUP BY status");
-    }
-
-    private static Map<String, Long> groupStatus(Connection connection, String sql) {
-        Map<String, Long> out = new LinkedHashMap<>();
-        try (PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet rs = statement.executeQuery()) {
-            while (rs.next()) {
-                out.put(String.valueOf(rs.getObject(1)), rs.getLong(2));
-            }
+        try {
+            return OrderStatusReport.countByStatus(connection);
         } catch (SQLException ex) {
             return Map.of();
         }
-        return out;
+    }
+
+    public static Map<String, Long> vehicleStatusCounts(Connection connection) {
+        try {
+            return VehicleStatusReport.countByOnlineStatus(connection);
+        } catch (SQLException ex) {
+            return Map.of();
+        }
     }
 
     public static Long telemetryCount(Connection connection) {

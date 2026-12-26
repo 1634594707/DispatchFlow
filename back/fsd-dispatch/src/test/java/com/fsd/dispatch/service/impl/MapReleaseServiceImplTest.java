@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fsd.common.exception.BusinessException;
 import com.fsd.dispatch.entity.BuildingBlockEntity;
 import com.fsd.dispatch.entity.MapDataVersionEntity;
@@ -158,6 +159,23 @@ class MapReleaseServiceImplTest {
 
     private String currentDigest() {
         return service.preview(1L).sha256();
+    }
+
+    @Test
+    void historyAndActiveReleasePreserveVersionFieldsAndNullCounts() {
+        MapDataVersionEntity version = version(9L, "MR-20261207000000", "bbb", 1, LocalDateTime.now());
+        version.setVersionLabel("v1");
+        version.setStationCount(4);
+        version.setChargingPileCount(2);
+        version.setDigestScope(MapContentDigest.SCOPE);
+        when(versionMapper.selectList(any())).thenReturn(List.of(version));
+        when(versionMapper.selectOne(any())).thenReturn(version);
+
+        var history = service.history(1L);
+        var json = new ObjectMapper().findAndRegisterModules();
+        assertEquals(json.valueToTree(version), json.valueToTree(history.getFirst()));
+        assertEquals(history.getFirst(), service.activeRelease(1L).orElseThrow());
+        assertTrue(service.history(null).isEmpty());
     }
 
     @Test

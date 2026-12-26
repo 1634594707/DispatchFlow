@@ -25,7 +25,7 @@ import org.springframework.stereotype.Service;
 /**
  * W2-e：把"画线/仿真用的路线"接到**现役 DB 路网**上。
  *
- * <p>为什么需要这一层（§13.89）：{@link LocalPilotRoadGraphService} 是链式服务里高德失败后的那一跳，
+ * <p>为什么需要这一层（§13.89）：{@link LocalPilotRoadGraphService} 通过本服务接入现役路网，
  * 但它读的是 {@code data/pilot_osm_geo.json} 那 30 条折线 —— 实测 bbox 只有 3.195 km²，
  * 而服务范围是它的好几倍。结果就是范围外绝大多数位置拿到的是**空折线的 STRAIGHT_LINE**，
  * 地图上看是"没有线"，画出来是"穿楼直线"。而 446 节点那张真图（边折线已由 §13.90 带进
@@ -171,7 +171,7 @@ public class DbRoadGraphRouteService {
     }
 
     /** 局部等距投影（按纬度缩放经度），把 p 投到线段 ab 上并夹在端点之间。 */
-    private static GeoPoint project(GeoPoint p, GeoPoint a, GeoPoint b) {
+    static GeoPoint project(GeoPoint p, GeoPoint a, GeoPoint b) {
         double k = Math.cos(Math.toRadians(a.latitude().doubleValue()));
         double ax = a.longitude().doubleValue() * k;
         double ay = a.latitude().doubleValue();
@@ -251,7 +251,10 @@ public class DbRoadGraphRouteService {
      * 误判 {@code offRoad} 后整条线被撤掉。这里把真正用来寻路的同一张图交出去。
      */
     public List<List<GeoPoint>> roadSegments() {
-        Long parkId = properties.getGeo().getRoutePlanParkId();
+        return roadSegments(properties.getGeo().getRoutePlanParkId());
+    }
+
+    public List<List<GeoPoint>> roadSegments(Long parkId) {
         ParkRoadGraph graph = routePlannerService.loadGraph(parkId);
         if (graph == null || graph.isEmpty()) {
             return List.of();
@@ -261,7 +264,8 @@ public class DbRoadGraphRouteService {
         for (Map.Entry<String, List<String>> entry : graph.adjacency().entrySet()) {
             String from = entry.getKey();
             for (String to : entry.getValue()) {
-                if (!seen.add(from + ">" + to)) {
+                String edgeKey = from.compareTo(to) < 0 ? from + ">" + to : to + ">" + from;
+                if (!seen.add(edgeKey)) {
                     continue;
                 }
                 List<GeoPoint> line = roadGeometry(graph, from, to);

@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fsd.common.exception.BusinessException;
 import com.fsd.vehicle.entity.VehicleCredentialEntity;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.mapper.VehicleCredentialMapper;
 import com.fsd.vehicle.service.VehicleCredentialService;
 import com.fsd.vehicle.service.VehicleService;
@@ -24,11 +24,11 @@ public class VehicleCredentialServiceImpl implements VehicleCredentialService {
     }
 
     @Override
-    public VehicleEntity authenticate(String vehicleCode, String apiKey) {
+    public FleetVehicle authenticate(String vehicleCode, String apiKey) {
         if (vehicleCode == null || vehicleCode.isBlank() || apiKey == null || apiKey.isBlank()) {
             throw new BusinessException("VEHICLE_AUTH_REQUIRED", "Vehicle code and API key are required");
         }
-        VehicleEntity vehicle = vehicleService.getByVehicleCode(vehicleCode);
+        FleetVehicle vehicle = vehicleService.getByVehicleCode(vehicleCode);
         Page<VehicleCredentialEntity> credentialPage = vehicleCredentialMapper.selectPage(new Page<>(1, 1, false), new LambdaQueryWrapper<VehicleCredentialEntity>()
                 .eq(VehicleCredentialEntity::getVehicleId, vehicle.getId())
                 .eq(VehicleCredentialEntity::getApiKey, apiKey)

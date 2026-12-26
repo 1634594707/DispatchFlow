@@ -18,8 +18,7 @@ public class OrderStateServiceImpl implements OrderStateService {
         this.orderMapper = orderMapper;
     }
 
-    @Override
-    public OrderEntity getOrder(Long orderId) {
+    private OrderEntity getOrder(Long orderId) {
         OrderEntity orderEntity = orderMapper.selectById(orderId);
         if (orderEntity == null || Integer.valueOf(1).equals(orderEntity.getDeleted())) {
             throw new BusinessException("ORDER_NOT_FOUND", "Order not found");
@@ -110,6 +109,14 @@ public class OrderStateServiceImpl implements OrderStateService {
                 Set.of(OrderStatus.WAITING_DISPATCH, OrderStatus.DISPATCHED, OrderStatus.IN_PROGRESS),
                 "ORDER_STATUS_INVALID");
         orderEntity.setStatus(OrderStatus.CANCELLED.name());
+        orderMapper.updateById(orderEntity);
+    }
+
+    @Override
+    @Transactional
+    public void bumpPriorityToUrgent(Long orderId) {
+        OrderEntity orderEntity = getOrder(orderId);
+        orderEntity.setPriority("P0");
         orderMapper.updateById(orderEntity);
     }
 

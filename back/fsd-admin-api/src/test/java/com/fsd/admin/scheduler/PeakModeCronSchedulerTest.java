@@ -5,16 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
-import com.fsd.dispatch.entity.PeakModeStateEntity;
-import com.fsd.dispatch.mapper.PeakModeStateMapper;
 import com.fsd.dispatch.service.PeakModeService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.LocalDateTime;
@@ -29,36 +24,28 @@ import org.junit.jupiter.api.Test;
  */
 class PeakModeCronSchedulerTest {
 
-    private PeakModeStateMapper mapper;
     private PeakModeService peakModeService;
     private SimpleMeterRegistry registry;
 
     @BeforeEach
     void setUp() {
-        mapper = mock(PeakModeStateMapper.class);
         peakModeService = mock(PeakModeService.class);
         registry = new SimpleMeterRegistry();
     }
 
     private PeakModeCronScheduler scheduler(long maxPeakMinutes) {
-        return new PeakModeCronScheduler(mapper, peakModeService, registry, maxPeakMinutes);
+        return new PeakModeCronScheduler(peakModeService, registry, maxPeakMinutes);
     }
 
-    private PeakModeStateEntity state(Long parkId, String mode, String cron, String endCron, LocalDateTime enabledAt) {
-        PeakModeStateEntity entity = new PeakModeStateEntity();
-        entity.setId(1L);
-        entity.setParkId(parkId);
-        entity.setMode(mode);
-        entity.setTemplateCode("DAILY");
-        entity.setScheduleCron(cron);
-        entity.setScheduleEndCron(endCron);
-        entity.setEnabledAt(enabledAt);
-        entity.setUpdatedAt(enabledAt);
-        return entity;
+    private PeakModeService.PeakModeStateView state(Long parkId, String mode, String cron,
+                                                     String endCron, LocalDateTime enabledAt) {
+        return new PeakModeService.PeakModeStateView(
+                1L, parkId, mode, "DAILY", cron, endCron,
+                null, null, enabledAt, enabledAt);
     }
 
-    private void given(PeakModeStateEntity... states) {
-        when(mapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(states));
+    private void given(PeakModeService.PeakModeStateView... states) {
+        when(peakModeService.listStates()).thenReturn(List.of(states));
     }
 
     @Test
@@ -71,8 +58,7 @@ class PeakModeCronSchedulerTest {
         verify(peakModeService).setMode(eq(2L), eq("NORMAL"), eq("DAILY"), any(), any());
         // 回归：曾经这里用 updateById(本轮快照) 记触发时间，把刚设的 NORMAL 又覆盖回 PEAK
         // —— 日志每轮都报"已回落"，库里永远还是 PEAK。现在只准打时间戳那一列。
-        verify(mapper, never()).updateById(any(PeakModeStateEntity.class));
-        verify(mapper).update(isNull(), any(UpdateWrapper.class));
+        verify(peakModeService).stampEndFired(eq(2L), any(LocalDateTime.class));
         assertEquals(1D, registry.counter(PeakModeCronScheduler.AUTO_RESET_METRIC,
                 "park", "2").count(), "兜底动作必须留指标点");
     }

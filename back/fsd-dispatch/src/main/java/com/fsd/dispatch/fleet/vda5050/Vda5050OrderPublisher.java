@@ -3,7 +3,7 @@ package com.fsd.dispatch.fleet.vda5050;
 import com.fsd.dispatch.entity.DispatchTaskEntity;
 import com.fsd.dispatch.entity.VehicleCommandEntity;
 import com.fsd.dispatch.vo.ParkStationResponse;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -25,7 +25,7 @@ public class Vda5050OrderPublisher implements Vda5050DispatchPublisher {
         this.mqttGateway = mqttGateway;
     }
 
-    public void publishDispatchOrder(VehicleEntity vehicle,
+    public void publishDispatchOrder(FleetVehicle vehicle,
                                      VehicleCommandEntity command,
                                      DispatchTaskEntity task,
                                      ParkStationResponse pickup,

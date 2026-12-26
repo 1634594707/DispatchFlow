@@ -37,7 +37,7 @@ public class ParkLayoutResponse {
     /** GCJ-02 map center latitude */
     private BigDecimal centerLat;
 
-    /** Map provider: AMAP, etc. */
+    /** Map provider. */
     private String mapProvider;
 
     private List<ParkStationResponse> stations;
@@ -47,4 +47,7 @@ public class ParkLayoutResponse {
     private List<ParkRoadNodeResponse> roadNodes;
 
     private List<ParkRoadSegmentResponse> roadSegments;
+
+    /** Active road graph geometry in GCJ-02, also used by delivery route planning. */
+    private List<List<com.fsd.dispatch.geo.ParkGeoTransformService.GeoPoint>> roadGeoSegments;
 }

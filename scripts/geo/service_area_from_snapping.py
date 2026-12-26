@@ -45,7 +45,6 @@ if hasattr(sys.stdout, "reconfigure"):
 
 REPO = Path(__file__).resolve().parents[2]
 NETWORK_SEED = REPO / "back/sql/seed/park_road_network.sql"
-LINKS_SEED = REPO / "back/sql/seed/park_amap_terminal_links.sql"
 GEO_SEED = REPO / "back/sql/seed/park_geo.sql"
 SERVICE_AREA_SEED = REPO / "back/sql/seed/park_service_area.sql"
 
@@ -98,7 +97,7 @@ def load_edges(texts: list[str]) -> list[tuple[str, str]]:
 
     ⚠ 必须**按语句**扫而不是按行：`osm_to_road_graph.py` 写的 seed 是
       `INSERT INTO t_road_segment (...列...)\nSELECT 1, 'OSM0116', ...` —— SELECT 在下一行。
-      按行扫只会命中 `park_amap_terminal_links.py` 那种单行写法，实测就是这样只捞到 32 条有向边、
+      按行扫只会命中单行写法，历史上曾只捞到 32 条有向边、
       最大强连通分量掉到 12，而节点数是对的（446）—— 半坏的仪表最容易骗过人。
     """
     out: list[tuple[str, str]] = []
@@ -466,6 +465,8 @@ def main() -> int:
     ap.add_argument("--emit-sql", default=None,
                     help="把外沿环写成 t_park_geofence 的 upsert（W3-c 的围栏 seed），"
                          "并顺带把非 SVC 的旧 PARK-ZONE-* 置 DISABLED（W3-b）")
+    ap.add_argument("--emit-radius", type=float, default=250.0,
+                    help="--emit-sql / --out-json 生成的半径（默认 250，与旧版行为一致）")
     ap.add_argument("--fence-seeds", default=None,
                     help="逗号分隔的围栏 seed，按顺序生效（默认 park_geo.sql 再叠加 park_service_area.sql）。"
                          "只读前者会让 `--scope fence` 量的还是被 W3-c 换掉之前的旧围栏")
@@ -473,7 +474,7 @@ def main() -> int:
     args = ap.parse_args()
 
     texts = ([read(Path(p)) for p in args.split_graph.split(",") if p.strip()]
-             if args.split_graph else [read(NETWORK_SEED), read(LINKS_SEED)])
+             if args.split_graph else [read(NETWORK_SEED)])
     nodes = load_nodes(texts)
     edges = load_edges(texts)
     scc = largest_scc(nodes, edges)
@@ -521,7 +522,7 @@ def main() -> int:
             a2, _, _, _ = coverage(polys, tree, origin, m_lng, m_lat, radius, args.step / 2.0)
             row["area_at_half_step_km2"] = round(a2, 2)
             row["step_sensitivity_pct"] = round(100 * (a2 - area) / area, 2) if area else None
-        if radius == 250.0 and (args.out_json or args.emit_sql):
+        if math.isclose(radius, args.emit_radius) and (args.out_json or args.emit_sql):
             lng_min, lat_min, dlng, dlat = affine
             all_segs = boundary_edges(mask)
             rings = boundary_rings(all_segs)
