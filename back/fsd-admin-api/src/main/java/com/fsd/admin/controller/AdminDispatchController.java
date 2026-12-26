@@ -1,6 +1,5 @@
 package com.fsd.admin.controller;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fsd.admin.dto.AdminExceptionQueryRequest;
 import com.fsd.admin.dto.AdminOrderQueryRequest;
 import com.fsd.admin.dto.AdminTaskQueryRequest;
@@ -27,15 +26,12 @@ import com.fsd.dispatch.vo.DispatchExceptionListItemResponse;
 import com.fsd.dispatch.vo.DispatchInterventionQueueResponse;
 import com.fsd.dispatch.vo.DispatchWorkbenchResponse;
 import com.fsd.dispatch.dto.ParkOrderCreateRequest;
-import com.fsd.dispatch.entity.ParkEntity;
-import com.fsd.dispatch.mapper.ParkMapper;
+import com.fsd.dispatch.service.ParkStationService;
 import com.fsd.dispatch.service.DispatchAdminQueryService;
-import com.fsd.dispatch.service.DispatchExceptionService;
+import com.fsd.dispatch.service.DispatchExceptionResolutionService;
 import com.fsd.dispatch.dto.DispatchTaskManualAssignRequest;
-import com.fsd.dispatch.entity.DispatchExceptionRecordEntity;
-import com.fsd.dispatch.entity.DispatchTaskEntity;
-import com.fsd.dispatch.mapper.DispatchTaskMapper;
 import com.fsd.dispatch.service.DispatchTaskService;
+import com.fsd.dispatch.vo.ExceptionBatchResult;
 import com.fsd.dispatch.vo.DispatchTaskAssignResponse;
 import com.fsd.dispatch.service.MobileOrderAuthService;
 import com.fsd.dispatch.service.ParkPilotCommandService;
@@ -47,6 +43,7 @@ import com.fsd.dispatch.vo.GeoCalibrationPointResponse;
 import com.fsd.dispatch.vo.GeoTransformResponse;
 import com.fsd.dispatch.vo.ParkGeofenceResponse;
 import com.fsd.dispatch.vo.ParkLayoutResponse;
+import com.fsd.dispatch.vo.ParkMetadataResponse;
 import com.fsd.dispatch.vo.ParkOverviewResponse;
 import com.fsd.dispatch.vo.ParkOrderCreateResponse;
 import com.fsd.dispatch.vo.ParkOrderSnapshotListResponse;
@@ -64,7 +61,6 @@ import com.fsd.order.service.OrderStateService;
 import com.fsd.admin.service.OrderAdminDetailService;
 import com.fsd.admin.service.TaskAdminDetailService;
 import com.fsd.admin.service.VehicleDetailEnrichmentService;
-import com.fsd.order.service.OrderQueryService;
 import com.fsd.order.vo.OrderAdminListItemResponse;
 import com.fsd.order.vo.OrderDetailResponse;
 import com.fsd.vehicle.service.VehicleAdminQueryService;
@@ -99,10 +95,9 @@ public class AdminDispatchController {
     private final TaskAdminDetailService taskAdminDetailService;
     private final DispatchAdminQueryService dispatchAdminQueryService;
     private final DispatchTaskService dispatchTaskService;
-    private final DispatchExceptionService dispatchExceptionService;
+    private final DispatchExceptionResolutionService exceptionResolutionService;
     private final AdminDashboardService adminDashboardService;
     private final AdminParkScopeService adminParkScopeService;
-    private final DispatchTaskMapper dispatchTaskMapper;
     private final AdminQueryFacadeService adminQueryFacadeService;
     private final VehicleAdminQueryService vehicleAdminQueryService;
     private final ParkPilotService parkPilotService;
@@ -112,21 +107,19 @@ public class AdminDispatchController {
     private final MobileOrderAuthService mobileOrderAuthService;
     private final AdminAuthService adminAuthService;
     private final CoordinateTransformService coordinateTransformService;
-    private final ParkMapper parkMapper;
+    private final ParkStationService parkStationService;
     private final AdminPermissionService adminPermissionService;
     private final VehicleDetailEnrichmentService vehicleDetailEnrichmentService;
 
     public AdminDispatchController(OrderAdminQueryService orderAdminQueryService,
-                                   OrderQueryService orderQueryService,
                                    OrderStateService orderStateService,
                                    OrderAdminDetailService orderAdminDetailService,
                                    TaskAdminDetailService taskAdminDetailService,
                                    DispatchAdminQueryService dispatchAdminQueryService,
                                    DispatchTaskService dispatchTaskService,
-                                   DispatchExceptionService dispatchExceptionService,
+                                   DispatchExceptionResolutionService exceptionResolutionService,
                                    AdminDashboardService adminDashboardService,
                                    AdminParkScopeService adminParkScopeService,
-                                   DispatchTaskMapper dispatchTaskMapper,
                                    AdminQueryFacadeService adminQueryFacadeService,
                                    VehicleAdminQueryService vehicleAdminQueryService,
                                    ParkPilotService parkPilotService,
@@ -136,7 +129,7 @@ public class AdminDispatchController {
                                    MobileOrderAuthService mobileOrderAuthService,
                                    AdminAuthService adminAuthService,
                                    CoordinateTransformService coordinateTransformService,
-                                   ParkMapper parkMapper,
+                                   ParkStationService parkStationService,
                                    AdminPermissionService adminPermissionService,
                                    VehicleDetailEnrichmentService vehicleDetailEnrichmentService) {
         this.orderAdminQueryService = orderAdminQueryService;
@@ -145,10 +138,9 @@ public class AdminDispatchController {
         this.taskAdminDetailService = taskAdminDetailService;
         this.dispatchAdminQueryService = dispatchAdminQueryService;
         this.dispatchTaskService = dispatchTaskService;
-        this.dispatchExceptionService = dispatchExceptionService;
+        this.exceptionResolutionService = exceptionResolutionService;
         this.adminDashboardService = adminDashboardService;
         this.adminParkScopeService = adminParkScopeService;
-        this.dispatchTaskMapper = dispatchTaskMapper;
         this.adminQueryFacadeService = adminQueryFacadeService;
         this.vehicleAdminQueryService = vehicleAdminQueryService;
         this.parkPilotService = parkPilotService;
@@ -158,7 +150,7 @@ public class AdminDispatchController {
         this.mobileOrderAuthService = mobileOrderAuthService;
         this.adminAuthService = adminAuthService;
         this.coordinateTransformService = coordinateTransformService;
-        this.parkMapper = parkMapper;
+        this.parkStationService = parkStationService;
         this.adminPermissionService = adminPermissionService;
         this.vehicleDetailEnrichmentService = vehicleDetailEnrichmentService;
     }
@@ -512,25 +504,10 @@ public class AdminDispatchController {
                                               @Valid @RequestBody AdminDispatchExceptionResolveRequest request,
                                               HttpServletRequest httpRequest) {
         AdminAuthSupport.requireAuth(httpRequest);
-        DispatchExceptionRecordEntity exception = dispatchExceptionService.getException(exceptionId);
-        if (exception == null) {
-            throw new BusinessException("DISPATCH_EXCEPTION_NOT_FOUND", "Dispatch exception not found");
+        if (request.getParkId() != null && "REASSIGN".equals(request.getAction())) {
+            dispatchAdminQueryService.getException(exceptionId, request.getParkId());
         }
-        if ("RESOLVED".equals(exception.getExceptionStatus())) {
-            throw new BusinessException("DISPATCH_EXCEPTION_ALREADY_RESOLVED", "Dispatch exception already resolved");
-        }
-        if ("REASSIGN".equals(request.getAction())) {
-            if (request.getVehicleId() == null) {
-                throw new BusinessException("DISPATCH_EXCEPTION_VEHICLE_REQUIRED", "Reassign action requires vehicleId");
-            }
-            DispatchTaskManualAssignRequest assignRequest = new DispatchTaskManualAssignRequest();
-            assignRequest.setVehicleId(request.getVehicleId());
-            assignRequest.setOperatorId(request.getResolverId());
-            assignRequest.setOperatorName(request.getResolverName());
-            assignRequest.setRemark(request.getRemark());
-            dispatchTaskService.reassignTask(exception.getTaskId(), assignRequest);
-        }
-        dispatchExceptionService.resolveException(exceptionId, request.toDispatchRequest());
+        exceptionResolutionService.resolveException(exceptionId, request.toDispatchRequest());
         return ApiResponse.success(null);
     }
 
@@ -541,11 +518,11 @@ public class AdminDispatchController {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Validation error"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Not authenticated")
     })
-    public ApiResponse<Void> batchResolveExceptions(@Valid @RequestBody AdminDispatchExceptionBatchResolveRequest request,
+    public ApiResponse<ExceptionBatchResult> batchResolveExceptions(@Valid @RequestBody AdminDispatchExceptionBatchResolveRequest request,
                                                     HttpServletRequest httpRequest) {
         AdminAuthSupport.requireAuth(httpRequest);
-        dispatchExceptionService.resolveExceptions(request.getExceptionIds(), request.toDispatchRequest());
-        return ApiResponse.success(null);
+        return ApiResponse.success(exceptionResolutionService.resolveExceptions(
+                request.getExceptionIds(), request.toDispatchRequest()));
     }
 
     @GetMapping("/vehicles")
@@ -659,38 +636,12 @@ public class AdminDispatchController {
     @GetMapping("/park/metadata")
     @Operation(summary = "Get park geo metadata", description = "阶段七 7.3：返回园区锚点/尺寸/场景标识等元数据，供前端替代硬编码 PARK_PILOT_GEO")
     @SecurityRequirement(name = "")
-    public ApiResponse<java.util.Map<String, Object>> getParkMetadata(@RequestParam(required = false) Long parkId,
-                                                                       HttpServletRequest request) {
+    public ApiResponse<ParkMetadataResponse> getParkMetadata(@RequestParam(required = false) Long parkId,
+                                                              HttpServletRequest request) {
         requireAdminOrMobileOrderKey(request);
-        ParkEntity park;
-        if (parkId != null) {
-            park = parkMapper.selectById(parkId);
-        } else {
-            Page<ParkEntity> parkPage = parkMapper.selectPage(new Page<>(1, 1, false),
-                    com.baomidou.mybatisplus.core.toolkit.Wrappers.<ParkEntity>lambdaQuery()
-                            .eq(ParkEntity::getDefaultFlag, 1)
-                            .eq(ParkEntity::getDeleted, 0));
-            List<ParkEntity> parkRecords = parkPage.getRecords();
-            park = parkRecords.isEmpty() ? null : parkRecords.get(0);
-        }
-        if (park == null) {
-            return ApiResponse.failure("PARK_NOT_FOUND", "Park not found");
-        }
-        java.util.Map<String, Object> metadata = new java.util.LinkedHashMap<>();
-        metadata.put("parkId", park.getId());
-        metadata.put("parkCode", park.getParkCode());
-        metadata.put("parkName", park.getParkName());
-        metadata.put("scenarioCode", park.getScenarioCode());
-        metadata.put("anchorLng", park.getAnchorLng());
-        metadata.put("anchorLat", park.getAnchorLat());
-        metadata.put("centerLng", park.getCenterLng());
-        metadata.put("centerLat", park.getCenterLat());
-        metadata.put("parkWidthPx", park.getMapWidth());
-        metadata.put("parkHeightPx", park.getMapHeight());
-        metadata.put("parkWidthMeters", park.getParkWidthMeters());
-        metadata.put("parkHeightMeters", park.getParkHeightMeters());
-        metadata.put("mapProvider", park.getMapProvider());
-        return ApiResponse.success(metadata);
+        return parkStationService.findParkMetadata(parkId)
+                .map(ApiResponse::success)
+                .orElseGet(() -> ApiResponse.failure("PARK_NOT_FOUND", "Park not found"));
     }
 
     @GetMapping("/park/stations")
@@ -827,11 +778,7 @@ public class AdminDispatchController {
     }
 
     private void ensureTaskPark(Long taskId, Long parkId) {
-        if (parkId == null) {
-            return;
-        }
-        DispatchTaskEntity task = dispatchTaskMapper.selectById(taskId);
-        if (task == null || !adminParkScopeService.matchesOrder(task.getOrderId(), parkId)) {
+        if (parkId != null && !adminParkScopeService.matchesTask(taskId, parkId)) {
             throw new BusinessException("PARK_SCOPE_DENIED", "记录不属于当前园区");
         }
     }

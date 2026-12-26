@@ -31,6 +31,7 @@ final class IntegrationTestSchema {
         jdbcTemplate.execute("DROP TABLE IF EXISTS t_dispatch_event_outbox");
         jdbcTemplate.execute("DROP TABLE IF EXISTS t_dispatch_task");
         jdbcTemplate.execute("DROP TABLE IF EXISTS t_order");
+        jdbcTemplate.execute("DROP TABLE IF EXISTS t_vehicle_maintenance");
         jdbcTemplate.execute("DROP TABLE IF EXISTS t_vehicle_credential");
         jdbcTemplate.execute("DROP TABLE IF EXISTS t_vehicle_command");
         jdbcTemplate.execute("DROP TABLE IF EXISTS t_vehicle");
@@ -226,6 +227,22 @@ final class IntegrationTestSchema {
                 """);
 
         jdbcTemplate.execute("""
+                CREATE TABLE t_vehicle_maintenance (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    vehicle_id BIGINT NOT NULL,
+                    maintenance_type VARCHAR(32) NOT NULL,
+                    description VARCHAR(512),
+                    maintenance_at TIMESTAMP NOT NULL,
+                    operator_name VARCHAR(64),
+                    status VARCHAR(32),
+                    remark VARCHAR(255),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    deleted TINYINT DEFAULT 0
+                )
+                """);
+
+        jdbcTemplate.execute("""
                 CREATE TABLE t_vehicle_credential (
                     id BIGINT AUTO_INCREMENT PRIMARY KEY,
                     vehicle_id BIGINT NOT NULL,
@@ -402,6 +419,11 @@ final class IntegrationTestSchema {
                     order_no VARCHAR(64),
                     policy_id VARCHAR(64) NOT NULL,
                     policy_version VARCHAR(64) NOT NULL,
+                    shadow_policy_id VARCHAR(64),
+                    shadow_policy_version VARCHAR(64),
+                    shadow_winner_code VARCHAR(64),
+                    shadow_agreed TINYINT,
+                    shadow_regret DECIMAL(14,4),
                     profile_id BIGINT,
                     profile_type VARCHAR(16),
                     gray_bucket INT,
@@ -534,6 +556,7 @@ final class IntegrationTestSchema {
                     status VARCHAR(32) NOT NULL DEFAULT 'ACTIVE',
                     rate_limit_per_minute INT NOT NULL DEFAULT 120,
                     total_calls BIGINT NOT NULL DEFAULT 0,
+                    rate_limit_hits BIGINT NOT NULL DEFAULT 0,
                     last_used_at TIMESTAMP,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

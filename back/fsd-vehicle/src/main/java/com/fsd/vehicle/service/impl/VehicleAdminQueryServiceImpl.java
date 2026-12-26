@@ -2,6 +2,7 @@ package com.fsd.vehicle.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.entity.VehicleEntity;
 import com.fsd.vehicle.mapper.VehicleMapper;
 import com.fsd.vehicle.service.VehicleAdminQueryService;
@@ -66,7 +67,7 @@ public class VehicleAdminQueryServiceImpl implements VehicleAdminQueryService {
 
     @Override
     public VehicleAdminDetailResponse getVehicleDetail(Long vehicleId) {
-        VehicleEntity vehicle = vehicleService.getById(vehicleId);
+        FleetVehicle vehicle = vehicleService.getById(vehicleId);
         return VehicleAdminDetailResponse.builder()
                 .vehicleId(vehicle.getId())
                 .parkId(vehicle.getParkId())

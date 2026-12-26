@@ -89,7 +89,7 @@ public class MapReleaseServiceImpl implements MapReleaseService {
             // 幂等：内容没变就不发新版本。否则"回滚到上一版"会滚到一份一模一样的图。
             log.info("地图发布幂等命中：park={} version={} digest={}",
                     parkId, active.getVersionCode(), digest.shortDigest());
-            return MapReleaseSnapshot.of(active, false);
+            return toSnapshot(active, false);
         }
 
         MapDataVersionEntity entity = new MapDataVersionEntity();
@@ -124,7 +124,7 @@ public class MapReleaseServiceImpl implements MapReleaseService {
                 parkId, entity.getVersionCode(), digest.shortDigest(), digest.nodeCount(),
                 digest.segmentCount(), digest.geofenceCount(), digest.stationCount(),
                 digest.buildingCount(), digest.chargingPileCount(), digest.swapCabinetCount());
-        return MapReleaseSnapshot.of(entity, true);
+        return toSnapshot(entity, true);
     }
 
     @Override
@@ -154,15 +154,15 @@ public class MapReleaseServiceImpl implements MapReleaseService {
         routePlannerService.invalidateGraphCache();
         log.warn("地图回滚：park={} {} -> {}（操作人 {}）",
                 parkId, active.getVersionCode(), previous.getVersionCode(), operator);
-        return MapReleaseSnapshot.of(previous, false);
+        return toSnapshot(previous, false);
     }
 
     @Override
-    public Optional<MapDataVersionEntity> activeRelease(Long parkId) {
+    public Optional<MapReleaseVersion> activeRelease(Long parkId) {
         if (parkId == null) {
             return Optional.empty();
         }
-        return Optional.ofNullable(activeEntity(parkId));
+        return Optional.ofNullable(activeEntity(parkId)).map(this::toVersion);
     }
 
     @Override
@@ -190,14 +190,58 @@ public class MapReleaseServiceImpl implements MapReleaseService {
     }
 
     @Override
-    public List<MapDataVersionEntity> history(Long parkId) {
+    public List<MapReleaseVersion> history(Long parkId) {
         if (parkId == null) {
             return List.of();
         }
         return versionMapper.selectList(new LambdaQueryWrapper<MapDataVersionEntity>()
                 .eq(MapDataVersionEntity::getParkId, parkId)
                 .eq(MapDataVersionEntity::getDeleted, 0)
-                .orderByDesc(MapDataVersionEntity::getPublishedAt));
+                .orderByDesc(MapDataVersionEntity::getPublishedAt))
+                .stream().map(this::toVersion).toList();
+    }
+
+    @Override
+    public String activeVersionCode(Long parkId) {
+        return activeRelease(parkId).map(MapReleaseVersion::versionCode).orElse(null);
+    }
+
+    private MapReleaseVersion toVersion(MapDataVersionEntity version) {
+        return MapReleaseVersion.builder()
+                .id(version.getId())
+                .parkId(version.getParkId())
+                .versionCode(version.getVersionCode())
+                .versionLabel(version.getVersionLabel())
+                .roadNodeCount(version.getRoadNodeCount())
+                .roadSegmentCount(version.getRoadSegmentCount())
+                .stationCount(version.getStationCount())
+                .buildingBlockCount(version.getBuildingBlockCount())
+                .geofenceCount(version.getGeofenceCount())
+                .chargingPileCount(version.getChargingPileCount())
+                .swapCabinetCount(version.getSwapCabinetCount())
+                .publishedAt(version.getPublishedAt())
+                .publishedBy(version.getPublishedBy())
+                .isActive(version.getIsActive())
+                .checksum(version.getChecksum())
+                .digestScope(version.getDigestScope())
+                .remark(version.getRemark())
+                .createdAt(version.getCreatedAt())
+                .updatedAt(version.getUpdatedAt())
+                .deleted(version.getDeleted())
+                .build();
+    }
+
+    private static MapReleaseSnapshot toSnapshot(MapDataVersionEntity e, boolean created) {
+        return new MapReleaseSnapshot(e.getId(), e.getParkId(), e.getVersionCode(),
+                e.getVersionLabel(), e.getChecksum(), e.getDigestScope(),
+                nz(e.getRoadNodeCount()), nz(e.getRoadSegmentCount()), nz(e.getGeofenceCount()),
+                nz(e.getStationCount()), nz(e.getBuildingBlockCount()),
+                nz(e.getChargingPileCount()), nz(e.getSwapCabinetCount()),
+                e.getPublishedAt(), e.getPublishedBy(), created);
+    }
+
+    private static int nz(Integer v) {
+        return v == null ? 0 : v;
     }
 
     // ---------------------------------------------------------------- 内部

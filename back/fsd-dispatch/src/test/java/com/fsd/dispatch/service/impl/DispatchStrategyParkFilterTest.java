@@ -1,4 +1,4 @@
-package com.fsd.admin.service.impl;
+package com.fsd.dispatch.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,7 +25,7 @@ import org.mockito.ArgumentCaptor;
 class DispatchStrategyParkFilterTest {
 
     private DispatchStrategyProfileMapper profileMapper;
-    private DispatchStrategyAdminServiceImpl service;
+    private DispatchStrategyManagementServiceImpl service;
 
     @BeforeEach
     @SuppressWarnings("unchecked")
@@ -36,7 +36,7 @@ class DispatchStrategyParkFilterTest {
                 DispatchStrategyProfileEntity.class);
         profileMapper = mock(DispatchStrategyProfileMapper.class);
         when(profileMapper.selectList(any())).thenReturn(List.of());
-        service = new DispatchStrategyAdminServiceImpl(
+        service = new DispatchStrategyManagementServiceImpl(
                 profileMapper,
                 mock(DispatchStrategyChangeLogMapper.class),
                 mock(DispatchStrategyRuntimeService.class));
@@ -56,7 +56,7 @@ class DispatchStrategyParkFilterTest {
 
     @Test
     void globalQueryShouldNotFilterByPark() {
-        service.listProfiles();
+        service.listProfiles(null);
 
         ArgumentCaptor<Wrapper<DispatchStrategyProfileEntity>> captor =
                 ArgumentCaptor.forClass(Wrapper.class);

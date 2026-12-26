@@ -1,7 +1,7 @@
 package com.fsd.dispatch.service.impl;
 
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.fsd.common.enums.VehicleLinkMode;import com.fsd.dispatch.fleet.PilotFleetSupport;
+import com.fsd.common.enums.VehicleLinkMode;
+import com.fsd.dispatch.fleet.PilotFleetSupport;
 import com.fsd.dispatch.fleet.model.FleetRuntime;
 import com.fsd.dispatch.fleet.service.FleetRuntimeService;
 import com.fsd.dispatch.fleet.service.FleetSnapshotAssembler;
@@ -27,10 +27,10 @@ import com.fsd.dispatch.vo.ParkStationResponse;
 import com.fsd.dispatch.vo.ParkTrackResponse;
 import com.fsd.common.exception.BusinessException;
 import com.fsd.dispatch.vo.ParkVehicleSnapshotResponse;
-import com.fsd.order.mapper.OrderMapper;
-import com.fsd.vehicle.entity.VehicleEntity;
-import com.fsd.vehicle.mapper.VehicleMapper;
-import com.fsd.order.entity.OrderEntity;
+import com.fsd.order.service.OrderQueryService;
+import com.fsd.vehicle.dto.FleetVehicle;
+import com.fsd.vehicle.service.FleetVehicleQueryService;
+import com.fsd.order.dto.OrderSnapshot;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import java.math.BigDecimal;
@@ -54,9 +54,9 @@ public class ParkPilotServiceImpl implements ParkPilotService {
     private final ParkPilotProperties parkPilotProperties;
     private final ParkStationService parkStationService;
     private final ParkPilotSimulationService parkPilotSimulationService;
-    private final VehicleMapper vehicleMapper;
+    private final FleetVehicleQueryService fleetQueryService;
     private final ParkRoutePlannerService parkRoutePlannerService;
-    private final OrderMapper orderMapper;
+    private final OrderQueryService orderQueryService;
     private final DispatchTaskMapper dispatchTaskMapper;
     private final FleetRuntimeService fleetRuntimeService;
     private final FleetSnapshotAssembler fleetSnapshotAssembler;
@@ -101,9 +101,9 @@ public class ParkPilotServiceImpl implements ParkPilotService {
     public ParkPilotServiceImpl(ParkPilotProperties parkPilotProperties,
                                 ParkStationService parkStationService,
                                 ParkPilotSimulationService parkPilotSimulationService,
-                                VehicleMapper vehicleMapper,
+                                FleetVehicleQueryService fleetQueryService,
                                 ParkRoutePlannerService parkRoutePlannerService,
-                                OrderMapper orderMapper,
+                                OrderQueryService orderQueryService,
                                 DispatchTaskMapper dispatchTaskMapper,
                                 FleetRuntimeService fleetRuntimeService,
                                 FleetSnapshotAssembler fleetSnapshotAssembler,
@@ -114,9 +114,9 @@ public class ParkPilotServiceImpl implements ParkPilotService {
         this.parkPilotProperties = parkPilotProperties;
         this.parkStationService = parkStationService;
         this.parkPilotSimulationService = parkPilotSimulationService;
-        this.vehicleMapper = vehicleMapper;
+        this.fleetQueryService = fleetQueryService;
         this.parkRoutePlannerService = parkRoutePlannerService;
-        this.orderMapper = orderMapper;
+        this.orderQueryService = orderQueryService;
         this.dispatchTaskMapper = dispatchTaskMapper;
         this.fleetRuntimeService = fleetRuntimeService;
         this.fleetSnapshotAssembler = fleetSnapshotAssembler;
@@ -226,7 +226,7 @@ public class ParkPilotServiceImpl implements ParkPilotService {
     }
 
     @Override
-    public VehicleEntity selectNearestVehicle(List<VehicleEntity> candidates, Long stationId) {
+    public FleetVehicle selectNearestVehicle(List<FleetVehicle> candidates, Long stationId) {
         ParkStationResponse station = getStation(stationId);
         return candidates.stream()
                 .min(Comparator.comparingDouble(vehicle -> calculateRouteDistance(vehicle, station)))
@@ -253,19 +253,17 @@ public class ParkPilotServiceImpl implements ParkPilotService {
     private List<ParkVehicleSnapshotResponse> loadVehicleSnapshots(Optional<Long> parkKey) {
         Long parkId = parkKey.orElse(null);
         parkPilotSimulationService.initializeVehiclesIfNeeded();
-        List<VehicleEntity> vehicles = vehicleMapper.selectList(null).stream()
-                .filter(vehicle -> vehicle.getDeleted() == null || vehicle.getDeleted() == 0)
-                .filter(vehicle -> parkId == null || parkId.equals(vehicle.getParkId()))
+        List<FleetVehicle> vehicles = fleetQueryService.listMonitored(parkId).stream()
                 .filter(vehicle -> isMonitorVehicle(vehicle.getVehicleCode()))
                 .toList();
-        List<VehicleEntity> simVehicles = vehicles.stream().filter(this::isSimulationVehicle).toList();
-        List<VehicleEntity> realVehicles = vehicles.stream().filter(this::isRealVehicle).toList();
+        List<FleetVehicle> simVehicles = vehicles.stream().filter(this::isSimulationVehicle).toList();
+        List<FleetVehicle> realVehicles = vehicles.stream().filter(this::isRealVehicle).toList();
 
         List<ParkVehicleSnapshotResponse> snapshots = new ArrayList<>();
         if (!simVehicles.isEmpty()) {
             snapshots.addAll(parkPilotSimulationService.buildSnapshots(simVehicles));
         }
-        for (VehicleEntity realVehicle : realVehicles) {
+        for (FleetVehicle realVehicle : realVehicles) {
             FleetRuntime runtime = fleetRuntimeService.get(realVehicle.getId()).orElse(null);
             snapshots.add(fleetSnapshotAssembler.assemble(realVehicle, runtime));
         }
@@ -281,11 +279,11 @@ public class ParkPilotServiceImpl implements ParkPilotService {
                 || vehicleCode.startsWith("VDA5050-"));
     }
 
-    private boolean isSimulationVehicle(VehicleEntity vehicle) {
+    private boolean isSimulationVehicle(FleetVehicle vehicle) {
         return VehicleLinkMode.isSimulated(vehicle.getLinkMode());
     }
 
-    private boolean isRealVehicle(VehicleEntity vehicle) {
+    private boolean isRealVehicle(FleetVehicle vehicle) {
         return VehicleLinkMode.issuesExternalCommands(vehicle.getLinkMode());
     }
 
@@ -337,18 +335,13 @@ public class ParkPilotServiceImpl implements ParkPilotService {
                         (left, right) -> left, LinkedHashMap::new));
 
         java.time.LocalDateTime windowStart = java.time.LocalDateTime.now().minus(ORDER_SNAPSHOT_RECENT_WINDOW);
-        List<OrderEntity> inWindow = orderMapper.selectList(Wrappers.<OrderEntity>lambdaQuery()
-                        .eq(OrderEntity::getDeleted, 0)
-                        .and(condition -> condition.notIn(OrderEntity::getStatus, TERMINAL_ORDER_STATUSES)
-                                .or().ge(OrderEntity::getUpdatedAt, windowStart))
-                        .orderByDesc(OrderEntity::getId)
-                        .last("LIMIT " + ORDER_SNAPSHOT_CANDIDATE_WINDOW))
+        List<OrderSnapshot> inWindow = orderQueryService.recentOrders(ORDER_SNAPSHOT_CANDIDATE_WINDOW, windowStart)
                 .stream()
                 .filter(order -> matchesParkOrder(order, park.getId(), stationById.keySet()))
                 .toList();
 
-        List<OrderEntity> visible = inWindow.stream()
-                .sorted(Comparator.comparing(OrderEntity::getUpdatedAt,
+        List<OrderSnapshot> visible = inWindow.stream()
+                .sorted(Comparator.comparing(OrderSnapshot::getUpdatedAt,
                         Comparator.nullsLast(Comparator.reverseOrder())))
                 .limit(ORDER_SNAPSHOT_LIMIT)
                 .toList();
@@ -372,9 +365,6 @@ public class ParkPilotServiceImpl implements ParkPilotService {
                 .build();
     }
 
-    /** "这一单不用再追踪了"的终态集合：自动挑单、activeCount 与精简行的阶段判定共用这一份定义。 */
-    private static final List<String> TERMINAL_ORDER_STATUSES = List.of("COMPLETED", "FAILED", "CANCELLED");
-
     @Override
     public ParkTrackResponse buildTrackSnapshot(Long parkId, Long orderId, int recentLimit) {
         ParkEntity park = parkId == null ? parkStationService.requireDefaultPark() : parkStationService.requirePark(parkId);
@@ -386,29 +376,18 @@ public class ParkPilotServiceImpl implements ParkPilotService {
         Set<Long> parkStationIds = parkStations.keySet();
         int limit = Math.min(Math.max(recentLimit, 1), 20);
 
-        // 最近列表：按主键倒序取一小撮候选，再按园区归属过滤。
-        // 为什么不像 listOrderSnapshots 那样 selectList(null) 再在内存里排序：那条在读侧是 O(全表)，
-        // 手机页每 1.5 s 打一次 —— 本机预压实测"积压 968 单时 tracking_poll p95 从 155 ms 涨到 1.07 s"
-        // 就是它，体积也只是次要的那一半。
-        // 为什么按 id 不按 updated_at：t_order 实测没有 updated_at 索引（只有 idx_park_id 与
-        // idx_status_created_at），按 updated_at 排会全表 filesort，等于把省下的开销换个地方付；
-        // id 单调递增，"最新的一单"与产品语义一致。
-        // 候选取 limit×3：吸收候选里混着别的园区/站点已删的单被过滤掉的情况。
-        List<OrderEntity> candidates = orderMapper.selectList(Wrappers.<OrderEntity>lambdaQuery()
-                        .eq(OrderEntity::getDeleted, 0)
-                        .orderByDesc(OrderEntity::getId)
-                        .last("LIMIT " + (limit * 3)))
-                .stream()
+        // 按主键倒序取三倍候选，为跨园区或站点已失效的订单留出过滤空间。
+        List<OrderSnapshot> candidates = orderQueryService.recentOrders(limit * 3, null).stream()
                 .filter(order -> matchesParkOrder(order, park.getId(), parkStationIds))
                 .limit(limit)
                 .toList();
 
         Map<Long, DispatchTaskEntity> taskById = loadTasksFor(candidates);
 
-        OrderEntity tracked;
+        OrderSnapshot tracked;
         if (orderId != null) {
-            OrderEntity byId = orderMapper.selectById(orderId);
-            if (byId == null || (byId.getDeleted() != null && byId.getDeleted() != 0)) {
+            OrderSnapshot byId = orderQueryService.findTrackedOrder(orderId);
+            if (byId == null) {
                 throw new BusinessException("ORDER_NOT_FOUND", "订单不存在或已删除");
             }
             if (!matchesParkOrder(byId, park.getId(), parkStationIds)) {
@@ -417,7 +396,7 @@ public class ParkPilotServiceImpl implements ParkPilotService {
             tracked = byId;
         } else {
             tracked = candidates.stream()
-                    .filter(order -> !isTerminalOrder(order.getStatus()))
+                    .filter(order -> !order.isTerminal())
                     .findFirst()
                     .orElse(candidates.isEmpty() ? null : candidates.get(0));
         }
@@ -438,10 +417,7 @@ public class ParkPilotServiceImpl implements ParkPilotService {
         return ParkTrackResponse.builder()
                 .order(orderSnapshot)
                 .vehicle(vehicleSnapshot)
-                .activeCount(orderMapper.selectCount(Wrappers.<OrderEntity>lambdaQuery()
-                        .eq(OrderEntity::getParkId, park.getId())
-                        .eq(OrderEntity::getDeleted, 0)
-                        .notIn(OrderEntity::getStatus, TERMINAL_ORDER_STATUSES)))
+                .activeCount(orderQueryService.countActiveOrders(park.getId()))
                 .recentOrders(candidates.stream()
                         // 派发中的单 dispatchTaskId 为 null，不能直接拿去 get：loadTasksFor 在"候选一条
                         // 任务都没配上"时返回 Map.of()，而 JDK 的不可变 Map 对 null 键**抛 NPE**（HashMap
@@ -467,20 +443,12 @@ public class ParkPilotServiceImpl implements ParkPilotService {
         }
         int page = Math.max(1, pageNo);
         int size = Math.min(Math.max(1, pageSize), 50);
-        var wrapper = Wrappers.<OrderEntity>lambdaQuery()
-                .eq(OrderEntity::getDeleted, 0)
-                .eq(OrderEntity::getCreatedBy, owner)
-                .orderByDesc(OrderEntity::getId);
-        if (parkId != null) {
-            wrapper.eq(OrderEntity::getParkId, parkId);
-        }
-        var orderPage = orderMapper.selectPage(
-                new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(page, size), wrapper);
-        List<OrderEntity> orders = orderPage.getRecords();
+        var orderPage = orderQueryService.pageClientOrders(owner, parkId, page, size);
+        List<OrderSnapshot> orders = orderPage.getRecords();
         Map<Long, DispatchTaskEntity> taskById = loadTasksFor(orders);
         // 历史可能跨园区：按订单所属园区分别加载站点表，避免拿错园区的标签。
         Map<Long, Map<Long, ParkStationResponse>> stationsByPark = orders.stream()
-                .map(OrderEntity::getParkId)
+                .map(OrderSnapshot::getParkId)
                 .filter(Objects::nonNull)
                 .distinct()
                 .collect(Collectors.toMap(Function.identity(), this::stationMapOfPark));
@@ -511,9 +479,9 @@ public class ParkPilotServiceImpl implements ParkPilotService {
     }
 
     /** 一次批量取候选订单对应的任务，避免按行回查（候选最多 20 条）。 */
-    private Map<Long, DispatchTaskEntity> loadTasksFor(List<OrderEntity> orders) {
+    private Map<Long, DispatchTaskEntity> loadTasksFor(List<OrderSnapshot> orders) {
         Set<Long> taskIds = orders.stream()
-                .map(OrderEntity::getDispatchTaskId)
+                .map(OrderSnapshot::getDispatchTaskId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         if (taskIds.isEmpty()) {
@@ -540,21 +508,20 @@ public class ParkPilotServiceImpl implements ParkPilotService {
         if (vehicleIds.isEmpty()) {
             return Map.of();
         }
-        List<VehicleEntity> vehicles = vehicleMapper.selectBatchIds(vehicleIds).stream()
-                .filter(vehicle -> vehicle.getDeleted() == null || vehicle.getDeleted() == 0)
+        List<FleetVehicle> vehicles = fleetQueryService.findMonitoredByIds(vehicleIds).stream()
                 .filter(vehicle -> isMonitorVehicle(vehicle.getVehicleCode()))
                 .toList();
         if (vehicles.isEmpty()) {
             return Map.of();
         }
         Map<Long, ParkVehicleSnapshotResponse> byVehicleId = new LinkedHashMap<>();
-        List<VehicleEntity> simVehicles = vehicles.stream().filter(this::isSimulationVehicle).toList();
+        List<FleetVehicle> simVehicles = vehicles.stream().filter(this::isSimulationVehicle).toList();
         if (!simVehicles.isEmpty()) {
             for (ParkVehicleSnapshotResponse snapshot : parkPilotSimulationService.buildSnapshots(simVehicles)) {
                 byVehicleId.put(snapshot.getVehicleId(), snapshot);
             }
         }
-        for (VehicleEntity realVehicle : vehicles.stream().filter(this::isRealVehicle).toList()) {
+        for (FleetVehicle realVehicle : vehicles.stream().filter(this::isRealVehicle).toList()) {
             FleetRuntime runtime = fleetRuntimeService.get(realVehicle.getId()).orElse(null);
             ParkVehicleSnapshotResponse snapshot = fleetSnapshotAssembler.assemble(realVehicle, runtime);
             byVehicleId.put(realVehicle.getId(), snapshot);
@@ -583,10 +550,8 @@ public class ParkPilotServiceImpl implements ParkPilotService {
         if (task == null || task.getVehicleId() == null) {
             return null;
         }
-        VehicleEntity vehicle = vehicleMapper.selectById(task.getVehicleId());
-        if (vehicle == null
-                || (vehicle.getDeleted() != null && vehicle.getDeleted() != 0)
-                || !isMonitorVehicle(vehicle.getVehicleCode())) {
+        FleetVehicle vehicle = fleetQueryService.findMonitored(task.getVehicleId());
+        if (vehicle == null || !isMonitorVehicle(vehicle.getVehicleCode())) {
             return null;
         }
         if (isSimulationVehicle(vehicle)) {
@@ -602,7 +567,7 @@ public class ParkPilotServiceImpl implements ParkPilotService {
      * vehicleSnapshot 时才有的口径）：这里只需要"这单还在不在跑"，为此把 N 台车快照读回来
      * 就把这个接口的意义抵消了。精确阶段由 order/vehicle 两个完整快照提供。
      */
-    private ParkTrackResponse.RecentOrder toRecentOrder(OrderEntity order, DispatchTaskEntity task,
+    private ParkTrackResponse.RecentOrder toRecentOrder(OrderSnapshot order, DispatchTaskEntity task,
                                                         Map<Long, ParkStationResponse> parkStations) {
         // 站点在这份响应里只是标签来源：拿不到就留 null，绝不让一次轮询因为一个孤儿站点引用而 500
         ParkStationResponse pickup = parkStations.get(order.getPickupPointId());
@@ -620,11 +585,7 @@ public class ParkPilotServiceImpl implements ParkPilotService {
                 .build();
     }
 
-    private boolean isTerminalOrder(String status) {
-        return TERMINAL_ORDER_STATUSES.contains(status);
-    }
-
-    private double calculateRouteDistance(VehicleEntity vehicle, ParkStationResponse station) {
+    private double calculateRouteDistance(FleetVehicle vehicle, ParkStationResponse station) {
         Optional<com.fsd.dispatch.geo.ParkGeoTransformService.ParkPoint> parkPoint =
                 vehiclePositionResolver.toPark(vehicle);
         if (parkPoint.isEmpty()) {
@@ -645,7 +606,7 @@ public class ParkPilotServiceImpl implements ParkPilotService {
         }
     }
 
-    private boolean matchesParkOrder(OrderEntity order, Long defaultParkId, Set<Long> defaultParkStationIds) {
+    private boolean matchesParkOrder(OrderSnapshot order, Long defaultParkId, Set<Long> defaultParkStationIds) {
         if (order.getParkId() != null && !defaultParkId.equals(order.getParkId())) {
             return false;
         }
@@ -679,12 +640,15 @@ public class ParkPilotServiceImpl implements ParkPilotService {
         return total;
     }
 
-    private ParkOrderSnapshotResponse toOrderSnapshot(OrderEntity order,
+    private ParkOrderSnapshotResponse toOrderSnapshot(OrderSnapshot order,
                                                       DispatchTaskEntity task,
                                                       Map<Long, ParkVehicleSnapshotResponse> vehicleByTaskId,
                                                       Map<Long, ParkStationResponse> stationById) {
         ParkVehicleSnapshotResponse vehicleSnapshot = task == null ? null : vehicleByTaskId.get(task.getId());
         return ParkOrderSnapshotResponse.builder()
+                .parkId(order.getParkId())
+                .weight(order.getWeight())
+                .failReasonMsg(task == null ? null : task.getFailReasonMsg())
                 .orderId(order.getId())
                 .orderNo(order.getOrderNo())
                 .orderStatus(order.getStatus())
@@ -706,9 +670,10 @@ public class ParkPilotServiceImpl implements ParkPilotService {
                 .build();
     }
 
-    private String resolveRuntimeStage(OrderEntity order,
+    private String resolveRuntimeStage(OrderSnapshot order,
                                        DispatchTaskEntity task,
                                        ParkVehicleSnapshotResponse vehicleSnapshot) {
+        if ("CANCELLED".equals(order.getStatus())) return "CANCELLED";
         if ("COMPLETED".equals(order.getStatus())) {
             return "COMPLETED";
         }
@@ -737,7 +702,7 @@ public class ParkPilotServiceImpl implements ParkPilotService {
         };
     }
 
-    private java.time.LocalDateTime resolveUpdatedAt(OrderEntity order, DispatchTaskEntity task) {
+    private java.time.LocalDateTime resolveUpdatedAt(OrderSnapshot order, DispatchTaskEntity task) {
         List<java.time.LocalDateTime> candidates = new ArrayList<>();
         if (order != null && order.getUpdatedAt() != null) {
             candidates.add(order.getUpdatedAt());

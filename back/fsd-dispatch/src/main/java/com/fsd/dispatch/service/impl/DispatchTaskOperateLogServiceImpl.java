@@ -1,12 +1,11 @@
 package com.fsd.dispatch.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fsd.common.model.PageResponse;
 import com.fsd.dispatch.entity.DispatchTaskOperateLogEntity;
 import com.fsd.dispatch.mapper.DispatchTaskOperateLogMapper;
 import com.fsd.dispatch.service.DispatchTaskOperateLogService;
 import java.time.LocalDateTime;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,19 +37,45 @@ public class DispatchTaskOperateLogServiceImpl implements DispatchTaskOperateLog
     }
 
     @Override
-    public List<DispatchTaskOperateLogEntity> listByTaskId(Long taskId) {
-        return operateLogMapper.selectList(new LambdaQueryWrapper<DispatchTaskOperateLogEntity>()
-                .eq(DispatchTaskOperateLogEntity::getTaskId, taskId)
-                .orderByAsc(DispatchTaskOperateLogEntity::getCreatedAt));
+    public List<OperateLogView> listByTaskId(Long taskId) {
+        return listByTaskId(taskId, null);
     }
 
     @Override
-    public List<DispatchTaskOperateLogEntity> listByTaskIds(Collection<Long> taskIds) {
+    public List<OperateLogView> listByTaskId(Long taskId, Long parkId) {
+        return operateLogMapper.selectByTask(taskId, parkId);
+    }
+
+    @Override
+    public List<OperateLogView> listByTaskIds(Collection<Long> taskIds) {
         if (taskIds == null || taskIds.isEmpty()) {
-            return Collections.emptyList();
+            return List.of();
         }
-        return operateLogMapper.selectList(new LambdaQueryWrapper<DispatchTaskOperateLogEntity>()
-                .in(DispatchTaskOperateLogEntity::getTaskId, taskIds)
-                .orderByDesc(DispatchTaskOperateLogEntity::getCreatedAt));
+        return operateLogMapper.selectByTasks(taskIds);
+    }
+
+    @Override
+    public List<OperateLogView> listByVehicleId(Long vehicleId, Long parkId) {
+        return operateLogMapper.selectByVehicle(vehicleId, parkId);
+    }
+
+    @Override
+    public List<OperateLogView> query(OperateLogFilter filter) {
+        return operateLogMapper.selectFiltered(filter, 0, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<OperateLogView> queryPage(OperateLogFilter filter, Integer pageNo, Integer pageSize) {
+        int page = pageNo == null || pageNo < 1 ? 1 : pageNo;
+        int size = pageSize == null || pageSize < 1 ? 20 : pageSize;
+        long offset = (page - 1L) * size;
+        long total = operateLogMapper.countFiltered(filter);
+        return PageResponse.<OperateLogView>builder()
+                .pageNo(page)
+                .pageSize(size)
+                .total(total)
+                .records(offset >= total ? List.of() : operateLogMapper.selectFiltered(filter, offset, size))
+                .build();
     }
 }

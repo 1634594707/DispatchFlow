@@ -20,7 +20,7 @@ import com.fsd.dispatch.fleet.policy.FleetChargePolicy;
 import com.fsd.dispatch.mapper.BatterySwapCabinetMapper;
 import com.fsd.dispatch.service.BatterySwapSessionService;
 import com.fsd.dispatch.service.DispatchStrategyRuntimeService;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -50,7 +50,7 @@ class RealFleetSwapCoordinatorTest {
 
     @Test
     void shouldStartSwapSessionWhenEnteringSwappingStage() {
-        VehicleEntity vehicle = vehicle(1L);
+        FleetVehicle vehicle = vehicle(1L);
         BatterySwapCabinetEntity cabinet = cabinet(9L, "SWAP-01");
         when(fleetChargePolicy.isActivelySwapping("SWAPPING")).thenReturn(true);
         when(swapSessionService.findActiveByVehicle(1L)).thenReturn(Optional.empty());
@@ -65,7 +65,7 @@ class RealFleetSwapCoordinatorTest {
 
     @Test
     void shouldCompleteSwapSessionWhenLeavingSwappingStage() {
-        VehicleEntity vehicle = vehicle(1L);
+        FleetVehicle vehicle = vehicle(1L);
         FleetRuntime previous = FleetRuntime.builder().vehicleId(1L).runtimeStage("SWAPPING").build();
         when(fleetChargePolicy.isActivelySwapping("STANDBY")).thenReturn(false);
         when(fleetChargePolicy.isActivelySwapping("SWAPPING")).thenReturn(true);
@@ -92,8 +92,8 @@ class RealFleetSwapCoordinatorTest {
         org.junit.jupiter.api.Assertions.assertTrue(prefers);
     }
 
-    private VehicleEntity vehicle(Long id) {
-        VehicleEntity vehicle = new VehicleEntity();
+    private FleetVehicle vehicle(Long id) {
+        FleetVehicle vehicle = new FleetVehicle();
         vehicle.setId(id);
         vehicle.setVehicleCode("REAL-" + id);
         return vehicle;

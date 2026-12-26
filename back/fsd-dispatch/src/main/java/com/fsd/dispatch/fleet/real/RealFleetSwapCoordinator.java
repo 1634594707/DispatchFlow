@@ -10,7 +10,7 @@ import com.fsd.dispatch.fleet.policy.FleetChargePolicy;
 import com.fsd.dispatch.mapper.BatterySwapCabinetMapper;
 import com.fsd.dispatch.service.BatterySwapSessionService;
 import com.fsd.dispatch.service.DispatchStrategyRuntimeService;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
@@ -41,7 +41,7 @@ public class RealFleetSwapCoordinator {
         this.strategyRuntimeService = strategyRuntimeService;
     }
 
-    public void onTelemetry(VehicleEntity vehicle, VehicleTelemetryRequest request, FleetRuntime previous) {
+    public void onTelemetry(FleetVehicle vehicle, VehicleTelemetryRequest request, FleetRuntime previous) {
         if (vehicle == null || request == null) {
             return;
         }
@@ -65,7 +65,7 @@ public class RealFleetSwapCoordinator {
         }
     }
 
-    public boolean prefersSwapRecovery(VehicleEntity vehicle, long parkId) {
+    public boolean prefersSwapRecovery(FleetVehicle vehicle, long parkId) {
         String bucketKey = vehicle == null || vehicle.getId() == null ? null : "vehicle:" + vehicle.getId();
         FleetEnergyProperties energy = strategyRuntimeService.strategyForAssign(parkId, bucketKey).energy();
         String mode = energy.getEnergyRecoveryMode() == null ? "CHARGE" : energy.getEnergyRecoveryMode();

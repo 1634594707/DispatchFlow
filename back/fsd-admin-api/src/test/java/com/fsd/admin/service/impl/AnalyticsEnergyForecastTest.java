@@ -14,15 +14,11 @@ import com.fsd.admin.vo.AdminAnalyticsEnergyForecastResponse;
 import com.fsd.admin.vo.AdminAnalyticsEnergyForecastStationItem;
 import com.fsd.dispatch.config.EnergyForecastProperties;
 import com.fsd.dispatch.fleet.service.FleetRuntimeService;
-import com.fsd.dispatch.mapper.BatterySwapSessionMapper;
-import com.fsd.dispatch.mapper.ChargingPileMapper;
-import com.fsd.dispatch.mapper.ChargingSessionMapper;
-import com.fsd.dispatch.mapper.DispatchExceptionRecordMapper;
-import com.fsd.dispatch.mapper.DispatchTaskMapper;
-import com.fsd.dispatch.mapper.ParkMapper;
+import com.fsd.dispatch.service.ChargingAnalyticsService;
+import com.fsd.dispatch.service.DispatchAnalyticsQueryService;
 import com.fsd.dispatch.service.EnergyForecastService;
 import com.fsd.order.service.OrderAdminQueryService;
-import com.fsd.vehicle.mapper.VehicleMapper;
+import com.fsd.vehicle.service.FleetVehicleQueryService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -55,14 +51,10 @@ class AnalyticsEnergyForecastTest {
         properties = new EnergyForecastProperties();
         service = new AnalyticsAdminServiceImpl(
                 mock(OrderAdminQueryService.class),
-                mock(DispatchTaskMapper.class),
-                mock(DispatchExceptionRecordMapper.class),
-                mock(ChargingSessionMapper.class),
-                mock(BatterySwapSessionMapper.class),
-                mock(ChargingPileMapper.class),
-                mock(VehicleMapper.class),
+                mock(DispatchAnalyticsQueryService.class),
+                mock(ChargingAnalyticsService.class),
+                mock(FleetVehicleQueryService.class),
                 mock(FleetRuntimeService.class),
-                mock(ParkMapper.class),
                 adminParkScopeService,
                 new SimpleMeterRegistry(),
                 energyForecastService,

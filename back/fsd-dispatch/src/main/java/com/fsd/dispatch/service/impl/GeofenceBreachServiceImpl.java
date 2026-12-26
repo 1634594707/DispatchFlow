@@ -11,7 +11,7 @@ import com.fsd.dispatch.service.DispatchAutomationRuleService;
 import com.fsd.dispatch.service.DispatchExceptionService;
 import com.fsd.dispatch.service.GeofenceBreachService;
 import com.fsd.common.exception.BusinessException;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.service.VehicleService;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -60,7 +60,7 @@ public class GeofenceBreachServiceImpl implements GeofenceBreachService {
     }
 
     @Override
-    public void evaluateVehiclePosition(Long parkId, VehicleEntity vehicle, BigDecimal longitude, BigDecimal latitude) {
+    public void evaluateVehiclePosition(Long parkId, FleetVehicle vehicle, BigDecimal longitude, BigDecimal latitude) {
         if (vehicle == null || longitude == null || latitude == null) {
             return;
         }
@@ -121,7 +121,7 @@ public class GeofenceBreachServiceImpl implements GeofenceBreachService {
         return false;
     }
 
-    private void evaluateFence(VehicleEntity vehicle, ParkGeofenceEntity fence,
+    private void evaluateFence(FleetVehicle vehicle, ParkGeofenceEntity fence,
                                BigDecimal longitude, BigDecimal latitude) {
         List<double[]> polygon = parsePolygon(fence.getPolygonJson());
         boolean inside = GeoPolygonUtils.contains(polygon, longitude, latitude);
@@ -198,7 +198,7 @@ public class GeofenceBreachServiceImpl implements GeofenceBreachService {
      * 判定是否为"IDLE 车辆越过 BOUNDARY 围栏"——此类事件降级为 INFO 不记录异常。
      * 仅对 BOUNDARY 围栏生效；RESTRICTED 围栏进入仍然需要告警（安全风险）。
      */
-    private boolean isIdleBoundaryExit(VehicleEntity vehicle, ParkGeofenceEntity fence, String breachType) {
+    private boolean isIdleBoundaryExit(FleetVehicle vehicle, ParkGeofenceEntity fence, String breachType) {
         if (!"GEOFENCE_EXIT".equals(breachType)) {
             return false;
         }
@@ -254,7 +254,7 @@ public class GeofenceBreachServiceImpl implements GeofenceBreachService {
         return inside ? null : "GEOFENCE_EXIT";
     }
 
-    private static String buildMessage(VehicleEntity vehicle, ParkGeofenceEntity fence, String breachType) {
+    private static String buildMessage(FleetVehicle vehicle, ParkGeofenceEntity fence, String breachType) {
         String action = "GEOFENCE_EXIT".equals(breachType) ? "驶出" : "进入";
         return "车辆 " + vehicle.getVehicleCode() + " " + action + "围栏「" + fence.getFenceName() + "」(" + fence.getFenceCode() + ")";
     }

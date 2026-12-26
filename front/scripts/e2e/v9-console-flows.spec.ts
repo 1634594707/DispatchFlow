@@ -370,6 +370,64 @@ test('single auto-assign distinguishes success, manual pending, and request fail
   await expect(page.getByText(/自动派车请求失败/).first()).toBeVisible()
 })
 
+test('workbench filters manual intervention and keeps the stored failure reason', async ({ page }) => {
+  await page.route(api('/admin/parks'), route => route.fulfill({ json: ok([
+    { parkId: 1, parkCode: 'PARK', parkName: '园区 L1', defaultPark: true },
+  ]) }))
+  await page.route(api('/admin/dispatch/workbench'), route => route.fulfill({ json: ok({
+    intervention: {
+      pendingCount: 0,
+      manualPendingCount: 1,
+      openExceptionCount: 0,
+      pendingTasks: [],
+      manualPendingTasks: [],
+      openExceptions: [],
+    },
+    fleetMetrics: { assignableVehicleCount: 0, pluggedStandbyCount: 0, chargingCount: 0, onlineVehicleCount: 0 },
+    parkLayout: { parkingSpots: [] },
+    vehicles: [],
+  }) }))
+
+  const requestedFilters: string[] = []
+  await page.route(api('/admin/dispatch/task-pool/query'), route => {
+    const body = route.request().postDataJSON() as { poolStatus: string }
+    requestedFilters.push(body.poolStatus)
+    const records = body.poolStatus === 'ALL_POOL' || body.poolStatus === 'MANUAL_PENDING'
+      ? [{
+          taskId: 101,
+          taskNo: 'TK-101',
+          orderId: 201,
+          vehicleId: null,
+          status: 'MANUAL_PENDING',
+          failReasonCode: 'NO_IDLE_VEHICLE',
+          failReasonMsg: '暂无在线空闲车辆',
+          orderPriority: 'P1',
+          waitMinutes: 3,
+          createdAt: '2026-12-26T08:00:00',
+          updatedAt: '2026-12-26T08:03:00',
+        }]
+      : []
+    return route.fulfill({ json: ok({ records, total: records.length, pageNo: 1, pageSize: 20 }) })
+  })
+
+  await page.goto('/workbench')
+  await expect(page.locator('.decision-tabs [role="tab"]').first()).toContainText('1')
+  await expect(page.locator('.task-queue-counts')).toContainText('自动待派0')
+  await expect(page.locator('.task-queue-counts')).toContainText('人工待派1')
+  await expect(page.getByText('NO_IDLE_VEHICLE · 暂无在线空闲车辆')).toBeVisible()
+  await expect(page.getByRole('button', { name: '人工派车' })).toBeVisible()
+
+  await page.getByRole('tab', { name: '紧急' }).click()
+  await expect.poll(() => requestedFilters.at(-1)).toBe('URGENT')
+  await page.getByRole('tab', { name: '等待超时' }).click()
+  await expect.poll(() => requestedFilters.at(-1)).toBe('OVERDUE')
+  await page.getByRole('tab', { name: '人工介入' }).click()
+  await expect.poll(() => requestedFilters.at(-1)).toBe('MANUAL_PENDING')
+
+  await page.getByRole('button', { name: '人工派车' }).click()
+  await expect.poll(() => page.url()).toContain('/tasks/101')
+})
+
 /**
  * P1-05：工作台的充电派送分段必须来自后端生效策略，不能再写死 45/25；
  * 读取失败时保留最后成功值并标出时间，首次失败则明确"当前策略未取得"。

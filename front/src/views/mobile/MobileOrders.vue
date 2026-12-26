@@ -135,7 +135,7 @@
             <span class="order-time">{{
               formatTime(order.startTime || order.assignTime || order.updatedAt)
             }}</span>
-            <span v-if="order.weight" class="order-weight">{{ order.weight }}kg</span>
+            <span class="order-weight">{{ order.weight == null ? '重量未记录' : `${order.weight} kg` }}</span>
             <span v-if="order.vehicleCode" class="order-vehicle">{{ order.vehicleCode }}</span>
             <button
               type="button"

@@ -1,11 +1,11 @@
 package com.fsd.dispatch.service;
 
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import java.math.BigDecimal;
 
 public interface GeofenceBreachService {
 
-    void evaluateVehiclePosition(Long parkId, VehicleEntity vehicle, BigDecimal longitude, BigDecimal latitude);
+    void evaluateVehiclePosition(Long parkId, FleetVehicle vehicle, BigDecimal longitude, BigDecimal latitude);
 
     /**
      * 检查车辆是否在允许的运行范围内

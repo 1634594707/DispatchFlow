@@ -2,7 +2,6 @@ package com.fsd.dispatch.fleet.policy;
 
 import com.fsd.dispatch.config.FleetEnergyProperties;
 import com.fsd.dispatch.fleet.model.FleetRuntime;
-import com.fsd.vehicle.entity.VehicleEntity;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -52,13 +51,13 @@ public class FleetChargePolicyImpl implements FleetChargePolicy {
     }
 
     @Override
-    public boolean isAssignable(VehicleEntity vehicle) {
+    public boolean isAssignable(Integer batteryLevel) {
         // 阶段八 8.4：使用 Redis 热更新阈值
-        return normalizeSoc(vehicle.getBatteryLevel()) >= thresholdResolver.getMinAssignableSoc();
+        return normalizeSoc(batteryLevel) >= thresholdResolver.getMinAssignableSoc();
     }
 
     @Override
-    public boolean shouldSkipDrain(VehicleEntity vehicle, FleetRuntime runtime) {
+    public boolean shouldSkipDrain(Integer batteryLevel, FleetRuntime runtime) {
         if (isActivelyCharging(runtime.getRuntimeStage())) {
             return true;
         }
@@ -66,7 +65,7 @@ public class FleetChargePolicyImpl implements FleetChargePolicy {
             return false;
         }
         return Boolean.TRUE.equals(runtime.getPluggedIn())
-                && isFullyCharged(vehicle.getBatteryLevel())
+                && isFullyCharged(batteryLevel)
                 && "STANDBY".equals(runtime.getRuntimeStage());
     }
 

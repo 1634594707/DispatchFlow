@@ -1,13 +1,7 @@
 import axios from 'axios'
 import type { AxiosInstance, InternalAxiosRequestConfig, AxiosResponse } from 'axios'
-import message from 'ant-design-vue/es/message'
-import { getActivePinia } from 'pinia'
-import { API_BASE, REQUEST_TIMEOUT } from '@/config'
+import { API_BASE, REQUEST_TIMEOUT, TOKEN_KEY } from '@/config'
 import type { ApiResponse } from '@/types/api'
-import { useParkScopeStore } from '@/stores/parkScope'
-import { useApiErrorsStore } from '@/stores/apiErrors'
-import router from '@/router'
-import { TOKEN_KEY } from '@/stores/auth'
 
 declare module 'axios' {
   interface AxiosRequestConfig {
@@ -32,17 +26,25 @@ function getCookie(name: string): string | null {
   return match ? decodeURIComponent(match[2]) : null
 }
 
-/**
- * 顾客端（`/mobile/*`）是**匿名可下单**的页面：一次 401 不该把它弹回管理端登录页，
- * 也不该在页面上留一条"未授权，请重新登录"—— 那句话对一个没有账号可登的访客是误导。
- * 陈旧 token 仍然要清掉（留着只会一直 401），但**提示与跳转只留给管理端**。
- * 其余错误（例如任意点下单的三条受理判据）照旧显示，顾客端必须看得见拒因。
- */
-function isCustomerRoute(): boolean {
-  return router.currentRoute.value.path.startsWith('/mobile/')
-}
+/** 只传递错误记录需要的请求信息，避免在业务异常中携带认证头。 */
+export class ApiError extends Error {
+  readonly code: string
+  readonly rawMessage: string
+  readonly url: string
+  readonly method: string
+  readonly status: number
+  readonly skipErrorToast: boolean
 
-const AUTH_FAILURE_CODES = new Set(['ADMIN_AUTH_REQUIRED', 'ADMIN_AUTH_FAILED'])
+  constructor({ data, config, status }: AxiosResponse<ApiResponse<unknown>>) {
+    super(friendlyApiMessage(data.code, data.message))
+    this.code = data.code
+    this.rawMessage = data.message
+    this.url = config.url || ''
+    this.method = (config.method || 'GET').toUpperCase()
+    this.status = status
+    this.skipErrorToast = !!config.skipErrorToast
+  }
+}
 
 instance.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
@@ -63,88 +65,12 @@ instance.interceptors.request.use(
   }
 )
 
-instance.interceptors.response.use(
-  (response: AxiosResponse<ApiResponse<any>>) => {
-    if (response.config.responseType === 'blob') {
-      return response.data as any
-    }
-    const { data } = response
-    if (data.success) {
-      return data as any
-    }
-    const errMsg = friendlyApiMessage(data.code, data.message)
-    // P3-1: 提取 pinia 到函数顶部复用，避免在 if 分支内重复声明遮蔽外层变量
-    const pinia = getActivePinia()
-    if (pinia) {
-      useApiErrorsStore(pinia).push({
-        code: data.code || 'UNKNOWN',
-        message: errMsg,
-        rawMessage: data.message || '',
-        url: response.config.url || '',
-        method: (response.config.method || 'GET').toUpperCase(),
-        status: response.status,
-      })
-    } else {
-      console.warn('[request] pinia 未初始化，跳过 API 错误记录')
-    }
-    if (data.code === 'PARK_NOT_FOUND') {
-      localStorage.removeItem('fsd_selected_park_id')
-      if (pinia) {
-        useParkScopeStore(pinia).setParkId(undefined)
-      } else {
-        console.warn('[request] pinia 未初始化，跳过园区作用域重置')
-      }
-      return Promise.reject(new Error('PARK_NOT_FOUND'))
-    }
-    if (data.code === 'ADMIN_AUTH_REQUIRED' || data.code === 'ADMIN_AUTH_FAILED') {
-      sessionStorage.removeItem(TOKEN_KEY)
-      sessionStorage.removeItem('fsd_admin_user')
-      if (!isCustomerRoute() && !router.currentRoute.value.path.startsWith('/login')) {
-        router.replace('/login')
-      }
-    }
-    const silentOnCustomerPage = isCustomerRoute() && AUTH_FAILURE_CODES.has(data.code || '')
-    if (!response.config.skipErrorToast && !silentOnCustomerPage) {
-      message.error(errMsg)
-    }
-    // 拒单原因码要能被调用方拿到并展示（任意点下单的三条受理判据靠 code 区分），
-    // 只抛 Error 会把 code 丢掉，所以挂在 Error 上而不是换掉 reject 类型。
-    const apiError = new Error(errMsg) as Error & { code?: string; rawMessage?: string }
-    apiError.code = data.code
-    apiError.rawMessage = data.message
-    return Promise.reject(apiError)
-  },
-  (error) => {
-    const skipToast = error.config?.skipErrorToast
-    if (error.response) {
-      const { status, data } = error.response
-      const httpFriendlyMsg = friendlyHttpErrorMessage(status, data)
-      // 401/403 在顾客端同样是"你没有登录这回事"，不该弹红条；管理端保持原样。
-      const authHttpOnCustomerPage = isCustomerRoute() && (status === 401 || status === 403)
-      if (!skipToast && !authHttpOnCustomerPage) {
-        message.error(httpFriendlyMsg)
-      }
-      const pinia = getActivePinia()
-      if (pinia && !skipToast) {
-        useApiErrorsStore(pinia).push({
-          code: data?.code || `HTTP_${status}`,
-          message: httpFriendlyMsg,
-          rawMessage: data?.message || error.message || '',
-          url: error.config?.url || '',
-          method: (error.config?.method || 'GET').toUpperCase(),
-          status,
-        })
-      } else if (!pinia) {
-        console.warn('[request] pinia 未初始化，跳过 API 错误记录')
-      }
-    } else if (error.code === 'ECONNABORTED') {
-      if (!error.config?.skipErrorToast) message.error('网络超时，请检查网络后重试')
-    } else if (!error.config?.skipErrorToast) {
-      message.error('网络异常，请检查网络后重试')
-    }
-    return Promise.reject(error)
+instance.interceptors.response.use((response: AxiosResponse<ApiResponse<any>>) => {
+  if (response.config.responseType === 'blob' || response.data.success) {
+    return response.data as any
   }
-)
+  throw new ApiError(response)
+})
 
 function friendlyApiMessage(code?: string, raw?: string): string {
   if (!raw) return '请求失败'
@@ -165,7 +91,7 @@ function friendlyApiMessage(code?: string, raw?: string): string {
   return raw
 }
 
-function friendlyHttpErrorMessage(status: number, data?: { code?: string; message?: string }): string {
+export function friendlyHttpErrorMessage(status: number, data?: { code?: string; message?: string }): string {
   switch (status) {
     case 401:
       return '未授权，请重新登录'

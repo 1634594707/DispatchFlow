@@ -1,6 +1,6 @@
 package com.fsd.dispatch.fleet.vda5050;
 
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 
 public final class Vda5050TopicHelper {
 
@@ -11,7 +11,7 @@ public final class Vda5050TopicHelper {
         return interfaceName + "/+/+/state";
     }
 
-    public static String orderTopic(VehicleEntity vehicle, Vda5050VehicleRegistry registry) {
+    public static String orderTopic(FleetVehicle vehicle, Vda5050VehicleRegistry registry) {
         return channelTopic(registry.resolveInterfaceName(vehicle),
                 vehicle.getVdaManufacturer(),
                 vehicle.getVdaSerialNumber(),

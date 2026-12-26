@@ -1,5 +1,6 @@
 package com.fsd.dispatch.vo;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.Builder;
@@ -14,6 +15,8 @@ public class DispatchTaskDetailResponse {
     private String taskNo;
 
     private Long orderId;
+
+    private BigDecimal weight;
 
     /** 取货站代码（管理端富化） */
     private String pickupStationCode;

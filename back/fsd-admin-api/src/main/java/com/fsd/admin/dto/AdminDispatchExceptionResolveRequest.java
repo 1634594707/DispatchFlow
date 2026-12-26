@@ -20,6 +20,8 @@ public class AdminDispatchExceptionResolveRequest {
 
     private Long vehicleId;
 
+    private Long parkId;
+
     public DispatchExceptionResolveRequest toDispatchRequest() {
         DispatchExceptionResolveRequest request = new DispatchExceptionResolveRequest();
         request.setResolverId(resolverId);
@@ -27,6 +29,7 @@ public class AdminDispatchExceptionResolveRequest {
         request.setAction(action);
         request.setRemark(remark);
         request.setVehicleId(vehicleId);
+        request.setParkId(parkId);
         return request;
     }
 }

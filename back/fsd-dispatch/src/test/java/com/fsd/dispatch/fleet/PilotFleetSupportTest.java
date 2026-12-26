@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fsd.dispatch.vo.ParkStationResponse;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import org.junit.jupiter.api.Test;
 
 /** §7.6 之后只剩地理池：这条测试钉住"示意池不会再被捞回来"。 */
@@ -32,8 +32,8 @@ class PilotFleetSupportTest {
         assertFalse(PilotFleetSupport.isGeoDeliveryStation(null));
     }
 
-    private static VehicleEntity vehicle(String code) {
-        VehicleEntity vehicle = new VehicleEntity();
+    private static FleetVehicle vehicle(String code) {
+        FleetVehicle vehicle = new FleetVehicle();
         vehicle.setVehicleCode(code);
         vehicle.setLinkMode("SIM");
         return vehicle;

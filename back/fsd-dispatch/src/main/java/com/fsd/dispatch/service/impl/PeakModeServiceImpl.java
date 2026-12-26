@@ -1,10 +1,12 @@
 package com.fsd.dispatch.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.fsd.dispatch.entity.PeakModeStateEntity;
 import com.fsd.dispatch.mapper.PeakModeStateMapper;
 import com.fsd.dispatch.service.PeakModeService;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Locale;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,7 +21,11 @@ public class PeakModeServiceImpl implements PeakModeService {
     }
 
     @Override
-    public PeakModeStateEntity getState(Long parkId) {
+    public PeakModeStateView getState(Long parkId) {
+        return toView(loadOrCreate(parkId));
+    }
+
+    private PeakModeStateEntity loadOrCreate(Long parkId) {
         PeakModeStateEntity state = peakModeStateMapper.selectOne(new LambdaQueryWrapper<PeakModeStateEntity>()
                 .eq(PeakModeStateEntity::getParkId, parkId));
         if (state != null) {
@@ -39,15 +45,15 @@ public class PeakModeServiceImpl implements PeakModeService {
         if (parkId == null) {
             return false;
         }
-        PeakModeStateEntity state = getState(parkId);
+        PeakModeStateEntity state = loadOrCreate(parkId);
         return "PEAK".equalsIgnoreCase(state.getMode());
     }
 
     @Override
     @Transactional
-    public PeakModeStateEntity setMode(Long parkId, String mode, String templateCode,
+    public PeakModeStateView setMode(Long parkId, String mode, String templateCode,
                                        String scheduleCron, String scheduleEndCron) {
-        PeakModeStateEntity state = getState(parkId);
+        PeakModeStateEntity state = loadOrCreate(parkId);
         state.setMode(mode == null || mode.isBlank() ? "NORMAL" : mode.toUpperCase(Locale.ROOT));
         if (templateCode != null && !templateCode.isBlank()) {
             state.setTemplateCode(templateCode);
@@ -65,6 +71,36 @@ public class PeakModeServiceImpl implements PeakModeService {
         } else {
             peakModeStateMapper.updateById(state);
         }
-        return state;
+        return toView(state);
+    }
+
+    @Override
+    public List<PeakModeStateView> listStates() {
+        return peakModeStateMapper.selectList(new LambdaQueryWrapper<PeakModeStateEntity>())
+                .stream()
+                .map(this::toView)
+                .toList();
+    }
+
+    private PeakModeStateView toView(PeakModeStateEntity state) {
+        return new PeakModeStateView(
+                state.getId(), state.getParkId(), state.getMode(), state.getTemplateCode(),
+                state.getScheduleCron(), state.getScheduleEndCron(),
+                state.getLastSchedulePeakAt(), state.getLastScheduleEndAt(),
+                state.getEnabledAt(), state.getUpdatedAt());
+    }
+
+    @Override
+    public void stampPeakFired(Long parkId, LocalDateTime firedAt) {
+        peakModeStateMapper.update(null, new UpdateWrapper<PeakModeStateEntity>()
+                .eq("park_id", parkId)
+                .set("last_schedule_peak_at", firedAt));
+    }
+
+    @Override
+    public void stampEndFired(Long parkId, LocalDateTime firedAt) {
+        peakModeStateMapper.update(null, new UpdateWrapper<PeakModeStateEntity>()
+                .eq("park_id", parkId)
+                .set("last_schedule_end_at", firedAt));
     }
 }

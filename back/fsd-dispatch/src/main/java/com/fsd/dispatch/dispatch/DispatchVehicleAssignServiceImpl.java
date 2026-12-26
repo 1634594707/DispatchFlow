@@ -20,6 +20,8 @@ import com.fsd.dispatch.service.DispatchStrategyRuntimeService;
 import com.fsd.dispatch.service.ParkRoutePlannerService;
 import com.fsd.dispatch.service.ParkStationService;
 import com.fsd.dispatch.service.DispatchAutomationRuleService;
+import com.fsd.dispatch.service.DispatchDecisionSnapshotService;
+import com.fsd.dispatch.service.DispatchDecisionSnapshotService.DecisionOrder;
 import com.fsd.dispatch.service.DispatchPauseControlService;
 import com.fsd.dispatch.service.DispatchRouteService;
 import com.fsd.dispatch.service.HubCapacityService;
@@ -35,8 +37,8 @@ import com.fsd.common.exception.BusinessException;
 import com.fsd.dispatch.entity.DispatchRouteEntity;
 import com.fsd.dispatch.vo.ParkPointResponse;
 import com.fsd.dispatch.vo.ParkStationResponse;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.order.dto.OrderSnapshot;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.service.VehicleService;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -68,7 +70,7 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
     private final MapfRoutePlannerService mapfRoutePlannerService;
     private final com.fsd.dispatch.service.ChargingSessionService chargingSessionService;
     private final TelemetryFreshnessPolicy telemetryFreshnessPolicy;
-    private final com.fsd.dispatch.service.DispatchDecisionSnapshotService decisionSnapshotService;
+    private final DispatchDecisionSnapshotService decisionSnapshotService;
     private final DecisionPolicyRouter policyRouter;
     private final DispatchDecisionMetrics decisionMetrics;
 
@@ -88,7 +90,7 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
                                             MapfRoutePlannerService mapfRoutePlannerService,
                                             com.fsd.dispatch.service.ChargingSessionService chargingSessionService,
                                             TelemetryFreshnessPolicy telemetryFreshnessPolicy,
-                                            com.fsd.dispatch.service.DispatchDecisionSnapshotService decisionSnapshotService,
+                                            DispatchDecisionSnapshotService decisionSnapshotService,
                                             DecisionPolicyRouter policyRouter,
                                             DispatchDecisionMetrics decisionMetrics) {
         this.vehicleService = vehicleService;
@@ -113,12 +115,36 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
     }
 
     @Override
-    public DispatchAssignResult selectBestVehicle(OrderEntity order) {
-        return selectBestVehicle(order, "GREEDY");
+    public DispatchAssignResult selectBestVehicle(OrderSnapshot order) {
+        return selectBestVehicleForTask(order, order.getDispatchTaskId());
     }
 
     @Override
-    public DispatchAssignResult selectBestVehicle(OrderEntity order, String matchAlgorithm) {
+    public DispatchAssignResult selectBestVehicleForTask(OrderSnapshot order, Long taskId) {
+        return selectBestVehicle(order, "GREEDY", taskId);
+    }
+
+    @Override
+    public DispatchAssignResult validateManualVehicle(OrderSnapshot order, Long vehicleId) {
+        Pool pool = buildPool(order, new DecisionTrace());
+        if (pool.failure() != null) {
+            return pool.failure();
+        }
+        FleetVehicle vehicle = pool.vehiclesById().get(vehicleId);
+        if (vehicle == null) {
+            return DispatchAssignResult.failure(DispatchAssignFailReason.NO_MATCHING_VEHICLE,
+                    "所选车辆不满足此订单的派车条件，请检查电量、遥测、车型、载重和道路可达性");
+        }
+        return DispatchAssignResult.success(vehicle, "人工指定车辆通过派车条件复核",
+                0D, 0D, 0D, 0D);
+    }
+
+    @Override
+    public DispatchAssignResult selectBestVehicle(OrderSnapshot order, String matchAlgorithm) {
+        return selectBestVehicle(order, matchAlgorithm, order.getDispatchTaskId());
+    }
+
+    private DispatchAssignResult selectBestVehicle(OrderSnapshot order, String matchAlgorithm, Long taskId) {
         long startedAtNanos = System.nanoTime();
         DecisionTrace trace = new DecisionTrace();
         trace.setMatchAlgorithm(matchAlgorithm == null || matchAlgorithm.isBlank() ? "GREEDY" : matchAlgorithm);
@@ -132,19 +158,20 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
             // 混进失败原因分布，但**必须**进时延与"异常"计数 —— 否则这条路径在监控里等于不存在。
             decisionMetrics.recordAssignment(result, Duration.ofNanos(elapsedNanos));
             if (result != null) {
-                decisionSnapshotService.record(order, trace.getParkId(), trace, result, elapsedNanos / 1_000L);
+                DecisionOrder decisionOrder = new DecisionOrder(order.getId(), order.getOrderNo(), taskId);
+                decisionSnapshotService.record(decisionOrder, trace, result, elapsedNanos / 1_000L);
             }
         }
     }
 
     @Override
-    public List<RankedCandidate> rankCandidatesForBatch(OrderEntity order) {
+    public List<RankedCandidate> rankCandidatesForBatch(OrderSnapshot order) {
         DecisionTrace trace = new DecisionTrace();
         Pool pool = buildPool(order, trace);
         return pool.failure() == null ? pool.ranked() : List.of();
     }
 
-    private DispatchAssignResult assignWithTrace(OrderEntity order, DecisionTrace trace) {
+    private DispatchAssignResult assignWithTrace(OrderSnapshot order, DecisionTrace trace) {
         Pool pool = buildPool(order, trace);
         if (pool.failure() != null) {
             return pool.failure();
@@ -167,7 +194,7 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
      * <p>抽出来是为了让"批量撮合算成本矩阵"与"逐单派车"共用同一套可行性判据（§2.3）：
      * 矩阵判定可行的单，真正派车时必须走同样的过滤，否则撮合收益只是纸面排序。
      */
-    private Pool buildPool(OrderEntity order, DecisionTrace trace) {
+    private Pool buildPool(OrderSnapshot order, DecisionTrace trace) {
         Long parkId = resolveParkId(order);
         trace.setParkId(parkId);
         if (dispatchPauseControlService.isDispatchPaused(parkId)) {
@@ -217,7 +244,7 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
                     "Pickup station is inside a traffic pause zone; dispatch suspended for this area"));
         }
 
-        List<VehicleEntity> idleOnline = vehicleService.listAssignableVehicles();
+        List<FleetVehicle> idleOnline = vehicleService.listAssignableVehicles();
         trace.setCandidateTotal(idleOnline.size());
         if (idleOnline.isEmpty()) {
             return Pool.failed(DispatchAssignResult.failure(DispatchAssignFailReason.NO_VEHICLE,
@@ -225,7 +252,7 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
         }
 
         // 遥测新鲜度门禁（路线图 5.1）：数据年龄超过统一阈值或从未上报的车辆禁止派车
-        List<VehicleEntity> freshTelemetry = idleOnline.stream()
+        List<FleetVehicle> freshTelemetry = idleOnline.stream()
                 .filter(vehicle -> !telemetryFreshnessPolicy.isStale(vehicle.getLastReportTime()))
                 .toList();
         trace.setFreshTelemetry(freshTelemetry.size());
@@ -235,7 +262,7 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
                             + telemetryFreshnessPolicy.threshold().toSeconds() + "s"));
         }
 
-        List<VehicleEntity> socEligible = freshTelemetry.stream()
+        List<FleetVehicle> socEligible = freshTelemetry.stream()
                 .filter(vehicle -> normalizeSoc(vehicle.getBatteryLevel()) >= energy.getMinAssignableSoc())
                 .toList();
         trace.setSocEligible(socEligible.size());
@@ -247,10 +274,10 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
         // §7.2：这五个约束过滤器原本和 SOC 挤在同一层，任何一条不满足都对外报 LOW_SOC ⇒
         // "派单失败原因分布"里的低电量占比其实混进了车型/车队池/配送区/载重/维保。拆开后各报各的；
         // 筛选与诊断共用同一张过滤器表（下面的 survivors 就是逐层存活数），所以消息不会和实际判定漂移。
-        List<VehicleEntity> constraintEligible = socEligible;
+        List<FleetVehicle> constraintEligible = socEligible;
         Map<String, Integer> survivors = new LinkedHashMap<>();
         String binding = "COMBINATION";
-        for (Map.Entry<String, Predicate<VehicleEntity>> filter : orderConstraintFilters(order).entrySet()) {
+        for (Map.Entry<String, Predicate<FleetVehicle>> filter : orderConstraintFilters(order).entrySet()) {
             constraintEligible = constraintEligible.stream().filter(filter.getValue()).toList();
             survivors.put(filter.getKey(), constraintEligible.size());
             if (constraintEligible.isEmpty()) {
@@ -280,10 +307,10 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
         ParkRoadGraph graph = parkRoutePlannerService.loadGraph(parkId);
         Set<String> canReachPickup = graph == null || graph.isEmpty()
                 ? Set.of() : parkRoutePlannerService.nodesThatCanReach(parkId, pickup.getX(), pickup.getY());
-        List<VehicleEntity> reachableVehicles = new ArrayList<>();
+        List<FleetVehicle> reachableVehicles = new ArrayList<>();
         List<Double> parkDistances = new ArrayList<>();
         int reachableCount = 0;
-        for (VehicleEntity vehicle : constraintEligible) {
+        for (FleetVehicle vehicle : constraintEligible) {
             Optional<ParkPoint> position = vehiclePositionResolver.toPark(vehicle);
             if (position.isEmpty()) {
                 continue;
@@ -314,7 +341,7 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
         }
 
         List<Double> blendedDistances = dispatchGeoDistanceService.applyGeoBlend(reachableVehicles, pickup, parkDistances);
-        Map<Long, VehicleEntity> vehiclesById = indexById(reachableVehicles);
+        Map<Long, FleetVehicle> vehiclesById = indexById(reachableVehicles);
         DecisionInput input = new DecisionInput(
                 order.getPriority(),
                 peakModeService.isPeakMode(parkId),
@@ -336,7 +363,7 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
     private record Pool(Long parkId,
                         ParkStationResponse pickup,
                         List<RankedCandidate> ranked,
-                        Map<Long, VehicleEntity> vehiclesById,
+                        Map<Long, FleetVehicle> vehiclesById,
                         DispatchAssignResult failure) {
 
         static Pool failed(DispatchAssignResult failure) {
@@ -344,9 +371,9 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
         }
     }
 
-    private static Map<Long, VehicleEntity> indexById(List<VehicleEntity> vehicles) {
-        Map<Long, VehicleEntity> byId = new LinkedHashMap<>(vehicles.size());
-        for (VehicleEntity vehicle : vehicles) {
+    private static Map<Long, FleetVehicle> indexById(List<FleetVehicle> vehicles) {
+        Map<Long, FleetVehicle> byId = new LinkedHashMap<>(vehicles.size());
+        for (FleetVehicle vehicle : vehicles) {
             if (vehicle.getId() != null) {
                 byId.put(vehicle.getId(), vehicle);
             }
@@ -368,12 +395,12 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
                 DecisionWeights.DEFAULT_PLUGGED_BONUS_FALLOFF_METRES);
     }
 
-    private List<DecisionInput.CandidateState> toCandidateStates(List<VehicleEntity> vehicles,
+    private List<DecisionInput.CandidateState> toCandidateStates(List<FleetVehicle> vehicles,
                                                                  List<Double> distances,
                                                                  FleetEnergyProperties energy) {
         List<DecisionInput.CandidateState> states = new ArrayList<>(vehicles.size());
         for (int i = 0; i < vehicles.size(); i++) {
-            VehicleEntity vehicle = vehicles.get(i);
+            FleetVehicle vehicle = vehicles.get(i);
             int soc = normalizeSoc(vehicle.getBatteryLevel());
             states.add(new DecisionInput.CandidateState(
                     new DecisionInput.RankedCandidateIdentity(vehicle.getId(), vehicle.getVehicleCode()),
@@ -385,7 +412,7 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
         return states;
     }
 
-    private boolean isPluggedFullStandby(VehicleEntity vehicle, int soc, FleetEnergyProperties energy) {
+    private boolean isPluggedFullStandby(FleetVehicle vehicle, int soc, FleetEnergyProperties energy) {
         Optional<FleetRuntime> runtime = fleetRuntimeService.get(vehicle.getId());
         return runtime.isPresent()
                 && Boolean.TRUE.equals(runtime.get().getPluggedIn())
@@ -393,7 +420,7 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
                 && soc == energy.getFullSoc();
     }
 
-    private static long idleMinutes(VehicleEntity vehicle) {
+    private static long idleMinutes(FleetVehicle vehicle) {
         if (vehicle.getLastReportTime() == null) {
             return 0L;
         }
@@ -402,12 +429,12 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
 
     private RankedCandidate selectWithMapfReservation(Long parkId, ParkStationResponse pickup,
                                                       List<RankedCandidate> ranked,
-                                                      Map<Long, VehicleEntity> vehiclesById) {
+                                                      Map<Long, FleetVehicle> vehiclesById) {
         if (!mapfRoutePlannerService.isEnabled()) {
             return ranked.get(0);
         }
         for (RankedCandidate candidate : ranked) {
-            VehicleEntity vehicle = vehiclesById.get(candidate.vehicleId());
+            FleetVehicle vehicle = vehiclesById.get(candidate.vehicleId());
             Optional<ParkPoint> parkPoint = vehiclePositionResolver.toPark(vehicle);
             if (parkPoint.isEmpty()) {
                 continue;
@@ -427,11 +454,11 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
     }
 
     /** 灰度分桶键：稳定、可复现，同一单重放必须落进同一侧。 */
-    private String strategyBucketKey(OrderEntity order) {
+    private String strategyBucketKey(OrderSnapshot order) {
         return "order:" + (order.getId() != null ? order.getId() : order.getOrderNo());
     }
 
-    private Long resolveParkId(OrderEntity order) {
+    private Long resolveParkId(OrderSnapshot order) {
         if (order.getParkId() != null) {
             return order.getParkId();
         }
@@ -439,7 +466,7 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
         return pickup.getParkId() != null ? pickup.getParkId() : parkStationService.requireDefaultPark().getId();
     }
 
-    private double estimateRouteDistance(Long parkId, VehicleEntity vehicle, ParkPoint at,
+    private double estimateRouteDistance(Long parkId, FleetVehicle vehicle, ParkPoint at,
                                          ParkStationResponse station) {
         List<ParkPointResponse> route = buildRouteIfReachable(parkId, at.x(), at.y(), station.getX(), station.getY());
         enrichRouteEndpointsGeo(route, vehicle, station);
@@ -469,7 +496,7 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
      * 携带 coordLng/coordLat。补全后 pathLength 可全程使用 haversine，避免米与像素混用。
      * GPS 解析为尽力而为：失败时按示意坐标的两轴比例折算为米（仅 START→node 段受影响）。
      */
-    private void enrichRouteEndpointsGeo(List<ParkPointResponse> route, VehicleEntity vehicle,
+    private void enrichRouteEndpointsGeo(List<ParkPointResponse> route, FleetVehicle vehicle,
                                          ParkStationResponse station) {
         if (route == null || route.isEmpty()) {
             return;
@@ -510,7 +537,7 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
         }
     }
 
-    private boolean canCompleteTaskWithSoc(VehicleEntity vehicle, double distance, FleetEnergyProperties energy) {
+    private boolean canCompleteTaskWithSoc(FleetVehicle vehicle, double distance, FleetEnergyProperties energy) {
         double metersPerPercent = Math.max(50D, energy.getBusyDrainMetersPerPercent());
         double consumedSoc = Math.ceil(distance / metersPerPercent);
         return normalizeSoc(vehicle.getBatteryLevel()) - consumedSoc >= energy.getMinAssignableSoc();
@@ -525,8 +552,8 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
      * 顺序即诊断顺序：维保 → 车型 → 车队池 → 配送区 → 载重。新增约束只改这里，
      * 不要再往调用点塞 filter —— 一旦两处不一致，失败原因就会又开始骗人。
      */
-    private Map<String, Predicate<VehicleEntity>> orderConstraintFilters(OrderEntity order) {
-        Map<String, Predicate<VehicleEntity>> filters = new LinkedHashMap<>();
+    private Map<String, Predicate<FleetVehicle>> orderConstraintFilters(OrderSnapshot order) {
+        Map<String, Predicate<FleetVehicle>> filters = new LinkedHashMap<>();
         filters.put("MAINTENANCE", vehicle -> !isUnderMaintenance(vehicle));
         filters.put("VEHICLE_TYPE", vehicle -> matchesRequiredVehicleType(order, vehicle));
         filters.put("FLEET_POOL", PilotFleetSupport::matchesOrderFleet);
@@ -534,12 +561,12 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
         return filters;
     }
 
-    private boolean isUnderMaintenance(VehicleEntity vehicle) {
+    private boolean isUnderMaintenance(FleetVehicle vehicle) {
         // listAssignableVehicles 已按 IDLE 过滤，此处对 UNAVAILABLE（维保中）再做一次防御性过滤
         return "UNAVAILABLE".equals(vehicle.getDispatchStatus());
     }
 
-    private boolean matchesRequiredVehicleType(OrderEntity order, VehicleEntity vehicle) {
+    private boolean matchesRequiredVehicleType(OrderSnapshot order, FleetVehicle vehicle) {
         if (order.getRouteId() == null) {
             return true;
         }
@@ -551,7 +578,7 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
                 .orElse(true);
     }
 
-    private boolean matchesLoadCapacity(OrderEntity order, VehicleEntity vehicle) {
+    private boolean matchesLoadCapacity(OrderSnapshot order, FleetVehicle vehicle) {
         Integer capacity = vehicle.getMaxLoadCapacity();
         if (capacity == null || capacity <= 0) {
             return true; // 未配置载重则跳过
@@ -559,7 +586,7 @@ public class DispatchVehicleAssignServiceImpl implements DispatchVehicleAssignSe
         if (order.getWeight() == null || order.getWeight().compareTo(BigDecimal.ZERO) <= 0) {
             return true;
         }
-        return capacity >= order.getWeight().intValue();
+        return order.getWeight().compareTo(BigDecimal.valueOf(capacity)) <= 0;
     }
 
     private double pathLength(List<ParkPointResponse> route) {

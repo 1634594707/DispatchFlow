@@ -8,9 +8,7 @@ import com.fsd.admin.vo.AdminAnalyticsEfficiencyResponse;
 import com.fsd.admin.vo.AdminAssistantBriefingResponse;
 import com.fsd.admin.vo.AdminAssistantDecisionExplanationResponse;
 import com.fsd.admin.vo.AdminAssistantDigestResponse;
-import com.fsd.dispatch.entity.DispatchDecisionSnapshotEntity;
-import com.fsd.dispatch.mapper.DispatchDecisionSnapshotMapper;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fsd.dispatch.service.DispatchAssistantSnapshotService;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -38,12 +36,12 @@ public class DispatchAssistantServiceImpl implements DispatchAssistantService {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final AnalyticsAdminService analyticsAdminService;
-    private final DispatchDecisionSnapshotMapper snapshotMapper;
+    private final DispatchAssistantSnapshotService snapshotService;
 
     public DispatchAssistantServiceImpl(AnalyticsAdminService analyticsAdminService,
-                                        DispatchDecisionSnapshotMapper snapshotMapper) {
+                                        DispatchAssistantSnapshotService snapshotService) {
         this.analyticsAdminService = analyticsAdminService;
-        this.snapshotMapper = snapshotMapper;
+        this.snapshotService = snapshotService;
     }
 
     @Override
@@ -69,18 +67,7 @@ public class DispatchAssistantServiceImpl implements DispatchAssistantService {
 
     @Override
     public AdminAssistantDecisionExplanationResponse explainDecision(Long orderId) {
-        List<DispatchDecisionSnapshotEntity> snapshots =
-                snapshotMapper.selectList(new LambdaQueryWrapper<DispatchDecisionSnapshotEntity>()
-                        .eq(DispatchDecisionSnapshotEntity::getOrderId, orderId)
-                        .eq(DispatchDecisionSnapshotEntity::getDeleted, 0)
-                        .orderByDesc(DispatchDecisionSnapshotEntity::getGeneratedAt)
-                        .orderByDesc(DispatchDecisionSnapshotEntity::getId));
-        if (snapshots.isEmpty()) {
-            throw new com.fsd.common.exception.BusinessException(
-                    "ASSISTANT_SNAPSHOT_NOT_FOUND", "该订单没有决策快照");
-        }
-        DispatchDecisionSnapshotEntity snapshot = snapshots.get(0);
-        return explain(snapshot);
+        return explain(snapshotService.latestByOrder(orderId));
     }
 
     @Override
@@ -103,65 +90,46 @@ public class DispatchAssistantServiceImpl implements DispatchAssistantService {
     }
 
     private AdminAssistantBriefingResponse.SnapshotStats buildSnapshotStats() {
-        List<DispatchDecisionSnapshotEntity> snapshots = snapshotMapper.selectList(
-                new LambdaQueryWrapper<DispatchDecisionSnapshotEntity>()
-                        .eq(DispatchDecisionSnapshotEntity::getDeleted, 0)
-                        .orderByDesc(DispatchDecisionSnapshotEntity::getId)
-                        .last("LIMIT " + SNAPSHOT_SAMPLE));
-        if (snapshots.isEmpty()) {
-            return AdminAssistantBriefingResponse.SnapshotStats.builder()
-                    .sampled(0).meanCandidateTotal(0D).shadowAgreedRate(Double.NaN).shadowRows(0).build();
-        }
-        long candidates = 0L;
-        int shadowRows = 0;
-        int shadowAgreed = 0;
-        for (DispatchDecisionSnapshotEntity snapshot : snapshots) {
-            candidates += snapshot.getCandidateTotal() == null ? 0 : snapshot.getCandidateTotal();
-            if (snapshot.getShadowAgreed() != null) {
-                shadowRows++;
-                if (snapshot.getShadowAgreed() == 1) {
-                    shadowAgreed++;
-                }
-            }
-        }
+        DispatchAssistantSnapshotService.SnapshotStats stats =
+                snapshotService.snapshotStats(SNAPSHOT_SAMPLE);
         return AdminAssistantBriefingResponse.SnapshotStats.builder()
-                .sampled(snapshots.size())
-                .meanCandidateTotal(candidates / (double) snapshots.size())
-                .shadowAgreedRate(shadowRows == 0 ? Double.NaN : shadowAgreed / (double) shadowRows)
-                .shadowRows(shadowRows)
+                .sampled(stats.sampled())
+                .meanCandidateTotal(stats.meanCandidateTotal())
+                .shadowAgreedRate(stats.shadowAgreedRate())
+                .shadowRows(stats.shadowRows())
                 .build();
     }
 
-    AdminAssistantDecisionExplanationResponse explain(DispatchDecisionSnapshotEntity snapshot) {
+    AdminAssistantDecisionExplanationResponse explain(DispatchAssistantSnapshotService.SnapshotView snapshot) {
         List<AdminAssistantDecisionExplanationResponse.CandidateComponent> candidates =
-                parseCandidates(snapshot.getCandidatesJson());
-        String failReason = snapshot.getFailReason();
+                parseCandidates(snapshot.candidatesJson());
+        String failReason = snapshot.failReason();
         AdminAssistantDecisionExplanationResponse response = AdminAssistantDecisionExplanationResponse
                 .builder()
-                .orderId(snapshot.getOrderId())
-                .orderNo(snapshot.getOrderNo())
-                .policyId(snapshot.getPolicyId())
-                .policyVersion(snapshot.getPolicyVersion())
+                .orderId(snapshot.orderId())
+                .orderNo(snapshot.orderNo())
+                .policyId(snapshot.policyId())
+                .policyVersion(snapshot.policyVersion())
                 .failReason(failReason)
                 .failReasonText(failReasonText(failReason))
-                .candidateTotal(snapshot.getCandidateTotal())
-                .freshTelemetryCount(snapshot.getFreshTelemetryCount())
-                .socEligibleCount(snapshot.getSocEligibleCount())
-                .socChainEligibleCount(snapshot.getSocChainEligibleCount())
-                .reachableCount(snapshot.getReachableCount())
-                .candidateEvaluated(snapshot.getCandidateEvaluated())
-                .winnerVehicleCode(snapshot.getWinnerVehicleCode())
-                .winnerScore(snapshot.getWinnerScore())
-                .runnerUpScore(snapshot.getRunnerUpScore())
-                .scoreGap(snapshot.getScoreGap())
-                .tieCount(snapshot.getTieCount())
+                .candidateTotal(snapshot.candidateTotal())
+                .freshTelemetryCount(snapshot.freshTelemetryCount())
+                .socEligibleCount(snapshot.socEligibleCount())
+                .socChainEligibleCount(snapshot.socChainEligibleCount())
+                .reachableCount(snapshot.reachableCount())
+                .candidateEvaluated(snapshot.candidateEvaluated())
+                .winnerVehicleCode(snapshot.winnerVehicleCode())
+                .winnerScore(snapshot.winnerScore())
+                .runnerUpScore(snapshot.runnerUpScore())
+                .scoreGap(snapshot.scoreGap())
+                .tieCount(snapshot.tieCount())
                 .topCandidates(candidates)
-                .shadow(snapshot.getShadowPolicyId() == null ? null
+                .shadow(snapshot.shadowPolicyId() == null ? null
                         : AdminAssistantDecisionExplanationResponse.Shadow.builder()
-                        .shadowPolicyId(snapshot.getShadowPolicyId())
-                        .agreed(snapshot.getShadowAgreed() == null ? null
-                                : snapshot.getShadowAgreed() == 1)
-                        .regret(snapshot.getShadowRegret())
+                        .shadowPolicyId(snapshot.shadowPolicyId())
+                        .agreed(snapshot.shadowAgreed() == null ? null
+                                : snapshot.shadowAgreed() == 1)
+                        .regret(snapshot.shadowRegret())
                         .build())
                 .explanation(buildExplanation(snapshot, candidates))
                 .generatedAt(LocalDateTime.now())
@@ -183,33 +151,33 @@ public class DispatchAssistantServiceImpl implements DispatchAssistantService {
         };
     }
 
-    private String buildExplanation(DispatchDecisionSnapshotEntity snapshot,
+    private String buildExplanation(DispatchAssistantSnapshotService.SnapshotView snapshot,
                                     List<AdminAssistantDecisionExplanationResponse.CandidateComponent> candidates) {
         StringBuilder sb = new StringBuilder();
-        if (snapshot.getFailReason() != null) {
-            sb.append("本单未完成派车：").append(failReasonText(snapshot.getFailReason())).append("。");
-        } else if (snapshot.getWinnerVehicleCode() != null) {
-            sb.append("本单派给 ").append(snapshot.getWinnerVehicleCode())
-                    .append("（总分 ").append(snapshot.getWinnerScore())
+        if (snapshot.failReason() != null) {
+            sb.append("本单未完成派车：").append(failReasonText(snapshot.failReason())).append("。");
+        } else if (snapshot.winnerVehicleCode() != null) {
+            sb.append("本单派给 ").append(snapshot.winnerVehicleCode())
+                    .append("（总分 ").append(snapshot.winnerScore())
                     .append("，打分越小越优）。");
         }
-        if (snapshot.getCandidateTotal() != null && snapshot.getCandidateTotal() > 0
-                && snapshot.getReachableCount() != null) {
-            sb.append("漏斗：候选 ").append(snapshot.getCandidateTotal())
-                    .append(" → 新鲜遥测 ").append(snapshot.getFreshTelemetryCount())
-                    .append(" → SOC 达标 ").append(snapshot.getSocEligibleCount())
-                    .append(" → 全链路回桩可达 ").append(snapshot.getSocChainEligibleCount())
-                    .append(" → 路网可达 ").append(snapshot.getReachableCount())
-                    .append(" → 评分 ").append(snapshot.getCandidateEvaluated())
+        if (snapshot.candidateTotal() != null && snapshot.candidateTotal() > 0
+                && snapshot.reachableCount() != null) {
+            sb.append("漏斗：候选 ").append(snapshot.candidateTotal())
+                    .append(" → 新鲜遥测 ").append(snapshot.freshTelemetryCount())
+                    .append(" → SOC 达标 ").append(snapshot.socEligibleCount())
+                    .append(" → 全链路回桩可达 ").append(snapshot.socChainEligibleCount())
+                    .append(" → 路网可达 ").append(snapshot.reachableCount())
+                    .append(" → 评分 ").append(snapshot.candidateEvaluated())
                     .append("。");
         }
-        if (snapshot.getScoreGap() != null) {
-            if (snapshot.getScoreGap().doubleValue() < 0D) {
+        if (snapshot.scoreGap() != null) {
+            if (snapshot.scoreGap().doubleValue() < 0D) {
                 sb.append("分差为负：MAPF 为避让时空冲突放弃了分数更优的候选，这是有意保留的信息。");
             } else {
-                sb.append("次优分差 ").append(snapshot.getScoreGap());
-                if (snapshot.getTieCount() != null && snapshot.getTieCount() > 1) {
-                    sb.append("，并列 ").append(snapshot.getTieCount()).append(" 个（按 vehicleCode 裁决）");
+                sb.append("次优分差 ").append(snapshot.scoreGap());
+                if (snapshot.tieCount() != null && snapshot.tieCount() > 1) {
+                    sb.append("，并列 ").append(snapshot.tieCount()).append(" 个（按 vehicleCode 裁决）");
                 }
                 sb.append("。");
             }
@@ -223,11 +191,11 @@ public class DispatchAssistantServiceImpl implements DispatchAssistantService {
                     .append(" / 策略调整 ").append(top.getForecastPenalty())
                     .append("。");
         }
-        if (snapshot.getShadowPolicyId() != null && snapshot.getShadowAgreed() != null) {
-            sb.append("影子对照（").append(snapshot.getShadowPolicyId()).append("）：")
-                    .append(snapshot.getShadowAgreed() == 1 ? "top-1 一致" : "选择不同")
-                    .append(snapshot.getShadowRegret() == null ? "" :
-                            "，regret=" + snapshot.getShadowRegret() + "（按在位标尺）")
+        if (snapshot.shadowPolicyId() != null && snapshot.shadowAgreed() != null) {
+            sb.append("影子对照（").append(snapshot.shadowPolicyId()).append("）：")
+                    .append(snapshot.shadowAgreed() == 1 ? "top-1 一致" : "选择不同")
+                    .append(snapshot.shadowRegret() == null ? "" :
+                            "，regret=" + snapshot.shadowRegret() + "（按在位标尺）")
                     .append("。");
         }
         return sb.toString();

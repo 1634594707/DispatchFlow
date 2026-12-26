@@ -1,12 +1,31 @@
 package com.fsd.dispatch.service;
 
-import com.fsd.dispatch.entity.PeakModeStateEntity;
+import java.time.LocalDateTime;
+import java.util.List;
 
 public interface PeakModeService {
 
-    PeakModeStateEntity getState(Long parkId);
+    PeakModeStateView getState(Long parkId);
 
     boolean isPeakMode(Long parkId);
 
-    PeakModeStateEntity setMode(Long parkId, String mode, String templateCode, String scheduleCron, String scheduleEndCron);
+    PeakModeStateView setMode(Long parkId, String mode, String templateCode, String scheduleCron, String scheduleEndCron);
+
+    List<PeakModeStateView> listStates();
+
+    void stampPeakFired(Long parkId, LocalDateTime firedAt);
+
+    void stampEndFired(Long parkId, LocalDateTime firedAt);
+
+    record PeakModeStateView(Long id,
+                             Long parkId,
+                             String mode,
+                             String templateCode,
+                             String scheduleCron,
+                             String scheduleEndCron,
+                             LocalDateTime lastSchedulePeakAt,
+                             LocalDateTime lastScheduleEndAt,
+                             LocalDateTime enabledAt,
+                             LocalDateTime updatedAt) {
+    }
 }

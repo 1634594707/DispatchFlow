@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fsd.dispatch.mapper.DispatchTaskMapper">
+    <sql id="activeTaskScope">
+        t.deleted = 0
+        <if test="parkId != null">
+            AND t.order_id IN (<include refid="com.fsd.order.read.OrderScope.activeIdsInPark"/>)
+        </if>
+    </sql>
+
+    <select id="selectTaskPage" resultType="com.fsd.dispatch.entity.DispatchTaskEntity">
+        SELECT t.* FROM t_dispatch_task t
+        WHERE <include refid="activeTaskScope"/>
+        <!-- LambdaQueryWrapper 负责绑定筛选值，只有排序时无需 AND。 -->
+        <if test="ew.nonEmptyOfNormal">AND</if>
+        ${ew.sqlSegment}
+    </select>
+
+    <select id="selectTaskPoolPage" resultType="com.fsd.dispatch.entity.DispatchTaskEntity">
+        SELECT t.* FROM t_dispatch_task t
+        WHERE <include refid="activeTaskScope"/>
+        <if test="ew.nonEmptyOfNormal">AND</if>
+        ${ew.sqlSegment}
+        ORDER BY COALESCE((
+            SELECT CASE o.priority
+                WHEN 'P0' THEN 0
+                WHEN 'P1' THEN 1
+                WHEN 'P2' THEN 2
+                WHEN 'P3' THEN 3
+                ELSE 9
+            END
+            FROM t_order o
+            WHERE o.id = t.order_id
+        ), 9) ASC,
+        t.created_at ASC,
+        t.id ASC
+    </select>
+
+    <sql id="poolCounts">
+        COUNT(CASE WHEN status = 'PENDING' THEN 1 END) AS pending_count,
+        COUNT(CASE WHEN status = 'MANUAL_PENDING' THEN 1 END) AS manual_pending_count
+    </sql>
+
+    <select id="countPoolTasks" resultType="map">
+        SELECT <include refid="poolCounts"/>
+        FROM t_dispatch_task t
+        WHERE <include refid="activeTaskScope"/> AND t.status IN ('PENDING', 'MANUAL_PENDING')
+    </select>
+
+    <select id="countStatusSummary" resultType="map">
+        SELECT
+            <include refid="poolCounts"/>,
+            COUNT(CASE WHEN status = 'ASSIGNING' THEN 1 END) AS assigning_count,
+            COUNT(CASE WHEN status = 'EXECUTING' THEN 1 END) AS executing_count,
+            COUNT(CASE WHEN status = 'FAILED' THEN 1 END) AS failed_count
+        FROM t_dispatch_task t
+        WHERE <include refid="activeTaskScope"/>
+    </select>
+</mapper>

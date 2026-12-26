@@ -1,6 +1,6 @@
 import request from '@/utils/request'
 import type { ApiResponse, PageResponse } from '@/types/api'
-import type { ExceptionQueryRequest, ExceptionAdminListItem, ResolveExceptionRequest } from '@/types/exception'
+import type { ExceptionBatchResult, ExceptionQueryRequest, ExceptionAdminListItem, ResolveExceptionRequest } from '@/types/exception'
 
 export function getExceptionList(parkId?: number) {
   return request.get<any, ApiResponse<ExceptionAdminListItem[]>>('/admin/exceptions', { params: { parkId } })
@@ -23,7 +23,7 @@ export function resolveException(exceptionId: number, data: ResolveExceptionRequ
 }
 
 export function batchResolveExceptions(exceptionIds: number[], data: ResolveExceptionRequest) {
-  return request.post<any, ApiResponse<null>>('/admin/exceptions/batch-resolve', {
+  return request.post<any, ApiResponse<ExceptionBatchResult>>('/admin/exceptions/batch-resolve', {
     exceptionIds,
     ...data,
   })

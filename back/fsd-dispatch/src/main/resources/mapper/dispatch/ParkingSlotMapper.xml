@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fsd.dispatch.mapper.ParkingSlotMapper">
+    <!-- RESERVED 车辆仍可能在去桩的路上。只回收无会话、车辆也已离开的补能位。 -->
+    <sql id="orphanEnergySlot">
+        deleted = 0 AND occupied_vehicle_id IS NOT NULL AND status IN ('OCCUPIED', 'CHARGING')
+        AND EXISTS (
+            SELECT 1 FROM t_charging_pile p WHERE p.parking_slot_id = t_parking_slot.id AND p.deleted = 0
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM t_charging_session cs
+            WHERE cs.deleted = 0 AND cs.session_status = 'ACTIVE'
+              AND cs.vehicle_id = t_parking_slot.occupied_vehicle_id
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM (<include refid="com.fsd.vehicle.read.VehicleScope.activePositions"/>) v
+            WHERE v.id = t_parking_slot.occupied_vehicle_id
+              <!-- 仿真坐标容差 2 px，真车经纬度容差约 2 m。任一匹配即视为在场。 -->
+              AND ((ABS(t_parking_slot.coord_x - v.longitude) &lt; 2
+                    AND ABS(t_parking_slot.coord_y - v.latitude) &lt; 2)
+                OR (ABS(t_parking_slot.coord_lng - v.longitude) &lt; 0.00002
+                    AND ABS(t_parking_slot.coord_lat - v.latitude) &lt; 0.00002))
+        )
+    </sql>
+
+    <select id="selectOrphanEnergySlots" resultType="com.fsd.dispatch.entity.ParkingSlotEntity">
+        SELECT id, occupied_vehicle_id FROM t_parking_slot
+        WHERE <include refid="orphanEnergySlot"/>
+        ORDER BY id
+    </select>
+
+    <update id="releaseOrphanEnergySlot">
+        UPDATE t_parking_slot SET occupied_vehicle_id = NULL, status = 'FREE'
+        WHERE id = #{slotId} AND occupied_vehicle_id = #{vehicleId}
+          AND <include refid="orphanEnergySlot"/>
+    </update>
+</mapper>

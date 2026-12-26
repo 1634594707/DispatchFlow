@@ -1,4 +1,4 @@
-package com.fsd.admin.vo;
+package com.fsd.dispatch.vo;
 
 import java.time.LocalDateTime;
 import lombok.Builder;

@@ -18,8 +18,7 @@ public class OrderStateServiceImpl implements OrderStateService {
         this.orderMapper = orderMapper;
     }
 
-    @Override
-    public OrderEntity getOrder(Long orderId) {
+    private OrderEntity getOrder(Long orderId) {
         OrderEntity orderEntity = orderMapper.selectById(orderId);
         if (orderEntity == null || Integer.valueOf(1).equals(orderEntity.getDeleted())) {
             throw new BusinessException("ORDER_NOT_FOUND", "Order not found");

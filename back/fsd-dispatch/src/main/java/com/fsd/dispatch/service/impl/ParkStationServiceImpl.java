@@ -16,18 +16,21 @@ import com.fsd.dispatch.mapper.ParkGeofenceMapper;
 import com.fsd.dispatch.mapper.ParkMapper;
 import com.fsd.dispatch.mapper.StationMapper;
 import com.fsd.dispatch.service.ParkStationService;
+import com.fsd.dispatch.vo.ParkMetadataResponse;
 import com.fsd.dispatch.vo.ParkResponse;
 import com.fsd.dispatch.vo.ParkStationResponse;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fsd.vehicle.service.VehicleParkLookup;
 import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 @Service
-public class ParkStationServiceImpl implements ParkStationService {
+public class ParkStationServiceImpl implements ParkStationService, VehicleParkLookup {
 
     private static final String OUT_OF_ZONE_MESSAGE =
             "该取送货点不在园区试点送货区内，区域20km外暂未开通";
@@ -51,6 +54,45 @@ public class ParkStationServiceImpl implements ParkStationService {
         this.parkPilotProperties = parkPilotProperties;
         this.parkGeoTransformService = parkGeoTransformService;
         this.objectMapper = objectMapper;
+    }
+
+    @Override
+    public boolean exists(Long parkId) {
+        ParkEntity park = parkId == null ? null : parkMapper.selectById(parkId);
+        return park != null && (park.getDeleted() == null || park.getDeleted() == 0);
+    }
+
+    @Override
+    public Optional<ParkMetadataResponse> findParkMetadata(Long parkId) {
+        ParkEntity park;
+        if (parkId != null) {
+            park = parkMapper.selectById(parkId);
+        } else {
+            // 元数据只认显式默认标记，不能回退到其他在用园区的坐标锚点。
+            List<ParkEntity> records = parkMapper.selectPage(new Page<>(1, 1, false),
+                    new LambdaQueryWrapper<ParkEntity>()
+                            .eq(ParkEntity::getDefaultFlag, 1)
+                            .eq(ParkEntity::getDeleted, 0)).getRecords();
+            park = records.isEmpty() ? null : records.getFirst();
+        }
+        if (park == null) {
+            return Optional.empty();
+        }
+        return Optional.of(ParkMetadataResponse.builder()
+                .parkId(park.getId())
+                .parkCode(park.getParkCode())
+                .parkName(park.getParkName())
+                .scenarioCode(park.getScenarioCode())
+                .anchorLng(park.getAnchorLng())
+                .anchorLat(park.getAnchorLat())
+                .centerLng(park.getCenterLng())
+                .centerLat(park.getCenterLat())
+                .parkWidthPx(park.getMapWidth())
+                .parkHeightPx(park.getMapHeight())
+                .parkWidthMeters(park.getParkWidthMeters())
+                .parkHeightMeters(park.getParkHeightMeters())
+                .mapProvider(park.getMapProvider())
+                .build());
     }
 
     @Override

@@ -9,8 +9,7 @@ import com.fsd.dispatch.mapper.StationMapper;
 import com.fsd.dispatch.service.HubCapacityService;
 import com.fsd.dispatch.service.ParkStationService;
 import com.fsd.dispatch.vo.ParkStationResponse;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.order.mapper.OrderMapper;
+import com.fsd.order.service.OrderQueryService;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -23,16 +22,16 @@ public class HubCapacityServiceImpl implements HubCapacityService {
             "PENDING", "MANUAL_PENDING", "ASSIGNED", "EXECUTING");
 
     private final StationMapper stationMapper;
-    private final OrderMapper orderMapper;
+    private final OrderQueryService orderQueryService;
     private final DispatchTaskMapper dispatchTaskMapper;
     private final ParkStationService parkStationService;
 
     public HubCapacityServiceImpl(StationMapper stationMapper,
-                                  OrderMapper orderMapper,
+                                  OrderQueryService orderQueryService,
                                   DispatchTaskMapper dispatchTaskMapper,
                                   ParkStationService parkStationService) {
         this.stationMapper = stationMapper;
-        this.orderMapper = orderMapper;
+        this.orderQueryService = orderQueryService;
         this.dispatchTaskMapper = dispatchTaskMapper;
         this.parkStationService = parkStationService;
     }
@@ -51,16 +50,10 @@ public class HubCapacityServiceImpl implements HubCapacityService {
 
     @Override
     public int countOccupancy(Long stationId) {
-        List<OrderEntity> orders = orderMapper.selectList(new LambdaQueryWrapper<OrderEntity>()
-                .eq(OrderEntity::getDeleted, 0)
-                .and(wrapper -> wrapper
-                        .eq(OrderEntity::getPickupPointId, stationId)
-                        .or()
-                        .eq(OrderEntity::getDropoffPointId, stationId)));
-        if (orders.isEmpty()) {
+        List<Long> orderIds = orderQueryService.orderIdsAtStation(stationId);
+        if (orderIds.isEmpty()) {
             return 0;
         }
-        List<Long> orderIds = orders.stream().map(OrderEntity::getId).toList();
         Long count = dispatchTaskMapper.selectCount(new LambdaQueryWrapper<DispatchTaskEntity>()
                 .eq(DispatchTaskEntity::getDeleted, 0)
                 .in(DispatchTaskEntity::getOrderId, orderIds)

@@ -32,6 +32,7 @@ public class TaskAdminDetailService {
         if (order == null) {
             return detail;
         }
+        detail.setWeight(order.getWeight());
         enrichStation(detail, order.getPickupPointId(), true);
         enrichStation(detail, order.getDropoffPointId(), false);
         return detail;

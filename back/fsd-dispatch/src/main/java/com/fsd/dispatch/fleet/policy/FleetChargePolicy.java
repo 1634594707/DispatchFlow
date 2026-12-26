@@ -1,7 +1,6 @@
 package com.fsd.dispatch.fleet.policy;
 
 import com.fsd.dispatch.fleet.model.FleetRuntime;
-import com.fsd.vehicle.entity.VehicleEntity;
 
 public interface FleetChargePolicy {
 
@@ -16,9 +15,9 @@ public interface FleetChargePolicy {
     /** 充电会话是否可结束（驶离充电站） */
     boolean isChargeSessionComplete(Integer batteryLevel);
 
-    boolean isAssignable(VehicleEntity vehicle);
+    boolean isAssignable(Integer batteryLevel);
 
-    boolean shouldSkipDrain(VehicleEntity vehicle, FleetRuntime runtime);
+    boolean shouldSkipDrain(Integer batteryLevel, FleetRuntime runtime);
 
     boolean isActivelyCharging(String runtimeStage);
 

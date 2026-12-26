@@ -14,6 +14,10 @@ import java.util.List;
 
 public interface DispatchAdminQueryService {
 
+    record VehicleIncidents(long openExceptions, long failedTasks) {}
+
+    VehicleIncidents vehicleIncidents(Long vehicleId);
+
     List<DispatchTaskListItemResponse> listTasks();
 
     default List<DispatchTaskListItemResponse> listTasks(Long parkId) {
@@ -21,6 +25,14 @@ public interface DispatchAdminQueryService {
     }
 
     PageResponse<DispatchTaskListItemResponse> queryTasks(DispatchTaskQueryRequest request);
+
+    List<DispatchTaskListItemResponse> searchTasks(String keyword, Long numericId, Long parkId, int limit);
+
+    /** 写操作按任务主键定位所属订单，任务状态由写服务校验。 */
+    Long findTaskOrderId(Long taskId);
+
+    /** 车辆归属与提优只读取未删除的任务。 */
+    DispatchTaskListItemResponse findActiveTask(Long taskId);
 
     DispatchTaskDetailResponse getTaskDetail(Long taskId);
 

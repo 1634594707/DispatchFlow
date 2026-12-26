@@ -7,17 +7,13 @@ import lombok.EqualsAndHashCode;
 
 import java.util.List;
 
-/**
- * Batch resolve request for dispatch exceptions. Extends the single-resolve
- * request and adds the list of exception IDs to resolve in a single
- * transactional operation.
- */
+/** 每条异常独立提交并返回处置结果。 */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class AdminDispatchExceptionBatchResolveRequest extends AdminDispatchExceptionResolveRequest {
 
     @NotEmpty(message = "exceptionIds must not be empty")
-    private List<Long> exceptionIds;
+    private List<@jakarta.validation.constraints.NotNull Long> exceptionIds;
 
     @Override
     public DispatchExceptionResolveRequest toDispatchRequest() {

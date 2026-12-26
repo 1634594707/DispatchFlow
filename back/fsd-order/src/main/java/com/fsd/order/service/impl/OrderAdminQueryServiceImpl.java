@@ -102,6 +102,7 @@ public class OrderAdminQueryServiceImpl implements OrderAdminQueryService {
                 .orderNo(order.getOrderNo())
                 .externalOrderNo(order.getExternalOrderNo())
                 .status(order.getStatus())
+                .weight(order.getWeight())
                 .priority(order.getPriority())
                 .dispatchTaskId(order.getDispatchTaskId())
                 .parkId(order.getParkId())

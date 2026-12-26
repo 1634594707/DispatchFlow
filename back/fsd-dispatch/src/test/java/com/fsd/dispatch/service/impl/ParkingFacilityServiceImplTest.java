@@ -20,7 +20,7 @@ import com.fsd.dispatch.entity.ParkingSlotEntity;
 import com.fsd.dispatch.mapper.ChargingPileMapper;
 import com.fsd.dispatch.mapper.ParkingSlotMapper;
 import com.fsd.dispatch.service.ChargingSessionService;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.service.VehicleService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -49,7 +49,7 @@ class ParkingFacilityServiceImplTest {
 
     @Test
     void releaseByVehicleShouldClearSlotAndPile() {
-        VehicleEntity vehicle = new VehicleEntity();
+        FleetVehicle vehicle = new FleetVehicle();
         vehicle.setId(10L);
         vehicle.setBatteryLevel(90);
         when(vehicleService.getById(10L)).thenReturn(vehicle);
@@ -72,7 +72,7 @@ class ParkingFacilityServiceImplTest {
         pile.setId(2001L);
         pile.setParkingSlotId(1001L);
 
-        VehicleEntity vehicle = new VehicleEntity();
+        FleetVehicle vehicle = new FleetVehicle();
         vehicle.setId(42L);
         vehicle.setBatteryLevel(100);
 
@@ -319,15 +319,12 @@ class ParkingFacilityServiceImplTest {
         orphan.setSlotCode("E1B1");
         orphan.setOccupiedVehicleId(42L);
         orphan.setStatus(ParkingSlotStatus.OCCUPIED.name());
-        when(parkingSlotMapper.selectList(any(Wrapper.class))).thenReturn(java.util.List.of(orphan));
+        when(parkingSlotMapper.selectOrphanEnergySlots()).thenReturn(java.util.List.of(orphan));
+        when(parkingSlotMapper.releaseOrphanEnergySlot(1001L, 42L)).thenReturn(1);
 
         assertEquals(1, parkingFacilityService.releaseOrphanEnergySlots());
 
-        var slotCaptor = org.mockito.ArgumentCaptor.forClass(UpdateWrapper.class);
-        verify(parkingSlotMapper).update(org.mockito.ArgumentMatchers.isNull(), slotCaptor.capture());
-        assertTrue(slotCaptor.getValue().getSqlSet().contains("occupied_vehicle_id"),
-                "必须连绑定一起清：reserveSlot 的准入是 status=FREE 且 occupied_vehicle_id IS NULL，"
-                        + "只放 status 等于这条回收没做");
+        verify(parkingSlotMapper).releaseOrphanEnergySlot(1001L, 42L);
         var pileCaptor = org.mockito.ArgumentCaptor.forClass(UpdateWrapper.class);
         verify(chargingPileMapper).update(org.mockito.ArgumentMatchers.isNull(), pileCaptor.capture());
         assertTrue(pileCaptor.getValue().getSqlSegment().contains("parking_slot_id"),
@@ -354,21 +351,14 @@ class ParkingFacilityServiceImplTest {
     }
 
     @Test
-    void orphanSelectionKeepsBothGuardConditionsAndOnlyTouchesEnergySlots() {        when(parkingSlotMapper.selectList(any(Wrapper.class))).thenReturn(java.util.List.of());
+    void changedBindingSkipsPileReleaseAndDoesNotCountTheSlot() {
+        ParkingSlotEntity candidate = new ParkingSlotEntity();
+        candidate.setId(1001L);
+        candidate.setOccupiedVehicleId(42L);
+        when(parkingSlotMapper.selectOrphanEnergySlots()).thenReturn(java.util.List.of(candidate));
+        when(parkingSlotMapper.releaseOrphanEnergySlot(1001L, 42L)).thenReturn(0);
 
         assertEquals(0, parkingFacilityService.releaseOrphanEnergySlots());
-
-        var captor = org.mockito.ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.query.QueryWrapper.class);
-        verify(parkingSlotMapper).selectList(captor.capture());
-        String where = captor.getValue().getSqlSegment();
-        assertTrue(where.contains("t_charging_pile"), "只作用于补能位：正常待命的车没有会话，按①判会被误放");
-        assertTrue(where.contains("t_charging_session"), "判据①：没有 ACTIVE 充电会话");
-        assertTrue(where.contains("t_vehicle"), "判据②：那台车此刻不在该位坐标上");
-
-        // 状态集合本身就是判据的一部分：RESERVED = 车刚抢到位、还在去桩路上，
-        // 那一条同时满足"无会话"和"人不在位"，扫它就是把车路上的桩位抽走（上线后 26 条 ERROR 的成因）。
-        var bound = captor.getValue().getParamNameValuePairs().values().stream().map(String::valueOf).toList();
-        assertTrue(bound.contains("OCCUPIED") && bound.contains("CHARGING"), "OCCUPIED/CHARGING 才是该扫的状态");
-        assertFalse(bound.contains("RESERVED"), "对账器不能扫 RESERVED");
+        verify(chargingPileMapper, org.mockito.Mockito.never()).update(any(), any());
     }
 }

@@ -1,9 +1,9 @@
-package com.fsd.admin.service;
+package com.fsd.vehicle.service;
 
-import com.fsd.admin.dto.AdminVehicleMaintenanceUpsertRequest;
-import com.fsd.admin.dto.AdminVehicleUpsertRequest;
-import com.fsd.admin.vo.AdminVehicleCredentialResponse;
-import com.fsd.admin.vo.AdminVehicleMaintenanceResponse;
+import com.fsd.vehicle.dto.AdminVehicleMaintenanceUpsertRequest;
+import com.fsd.vehicle.dto.AdminVehicleUpsertRequest;
+import com.fsd.vehicle.vo.AdminVehicleCredentialResponse;
+import com.fsd.vehicle.vo.AdminVehicleMaintenanceResponse;
 import com.fsd.vehicle.vo.VehicleAdminDetailResponse;
 import java.util.List;
 
@@ -20,6 +20,8 @@ public interface VehicleAdminManageService {
     AdminVehicleCredentialResponse createCredential(Long vehicleId);
 
     void disableCredential(Long credentialId);
+
+    long countMaintenanceRecords(Long vehicleId);
 
     List<AdminVehicleMaintenanceResponse> listMaintenanceRecords(Long vehicleId);
 

@@ -1,10 +1,6 @@
 package com.fsd.order.service;
 
-import com.fsd.order.entity.OrderEntity;
-
 public interface OrderStateService {
-
-    OrderEntity getOrder(Long orderId);
 
     void markDispatched(Long orderId, Long dispatchTaskId);
 

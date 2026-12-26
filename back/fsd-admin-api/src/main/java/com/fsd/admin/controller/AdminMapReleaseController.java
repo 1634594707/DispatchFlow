@@ -3,12 +3,12 @@ package com.fsd.admin.controller;
 import com.fsd.admin.auth.AdminAuthContext;
 import com.fsd.admin.auth.AdminAuthSupport;
 import com.fsd.common.model.ApiResponse;
-import com.fsd.dispatch.entity.MapDataVersionEntity;
 import com.fsd.dispatch.map.MapContentDigest;
 import com.fsd.dispatch.map.MapReleaseGuard;
 import com.fsd.dispatch.service.MapReleaseService;
 import com.fsd.dispatch.service.MapReleaseService.MapReleaseSnapshot;
 import com.fsd.dispatch.service.MapReleaseService.MapReleaseState;
+import com.fsd.dispatch.service.MapReleaseService.MapReleaseVersion;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -59,7 +59,7 @@ public class AdminMapReleaseController {
 
     @GetMapping("/history")
     @Operation(summary = "历史发布版本（按发布时间倒序）")
-    public ApiResponse<List<MapDataVersionEntity>> history(@RequestParam Long parkId, HttpServletRequest request) {
+    public ApiResponse<List<MapReleaseVersion>> history(@RequestParam Long parkId, HttpServletRequest request) {
         AdminAuthSupport.requireAuth(request);
         return ApiResponse.success(mapReleaseService.history(parkId));
     }

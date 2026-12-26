@@ -1,5 +1,6 @@
 package com.fsd.dispatch.vo;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import lombok.Builder;
 import lombok.Data;
@@ -9,6 +10,12 @@ import lombok.Data;
 public class ParkOrderSnapshotResponse {
 
     private Long orderId;
+
+    private BigDecimal weight;
+
+    private Long parkId;
+
+    private String failReasonMsg;
 
     private String orderNo;
 

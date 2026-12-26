@@ -777,16 +777,14 @@ function selectTrackedOrder(orderId: number) {
  * 只有服务端明确回答 ORDER_NOT_FOUND / PARK_SCOPE_DENIED 才放开钉子并提示用户重新选择。
  * 返回 false 表示这次响应已过期（用户已切换订单），调用方不得更新"最后更新时间"。
  */
-async function fetchTrack(): Promise<boolean> {
-  const requestedOrderId = trackedOrderId.value
-  const seq = ++trackedRequestSeq
+async function fetchTrack(requestSeq: number, requestedOrderId: number | null): Promise<boolean> {
   const response = await getParkTrack({
     silent: true,
     parkId: form.parkId,
     orderId: requestedOrderId,
     recentLimit: RECENT_ORDER_LIMIT,
   })
-  if (seq !== trackedRequestSeq || (requestedOrderId != null && trackedOrderId.value !== requestedOrderId)) {
+  if (requestSeq !== trackedRequestSeq || trackedOrderId.value !== requestedOrderId) {
     return false
   }
   const data = response.data
@@ -824,16 +822,16 @@ async function refreshTrackingSnapshot() {
     pollTimer = null
   }
   const requestedOrderId = trackedOrderId.value
-  const seqAtStart = trackedRequestSeq
+  const requestSeq = ++trackedRequestSeq
   try {
-    const applied = await fetchTrack()
+    const applied = await fetchTrack(requestSeq, requestedOrderId)
     if (applied) {
       trackingFailureCount.value = 0
       lastTrackingUpdatedAt.value = new Date()
     }
   } catch (error) {
     // 用户已经切换订单：这次失败属于上一单，不计数也不改提示。
-    if (seqAtStart !== trackedRequestSeq) return
+    if (requestSeq !== trackedRequestSeq || trackedOrderId.value !== requestedOrderId) return
     trackingFailureCount.value += 1
     const code = errorCodeOf(error)
     if (code === 'ORDER_NOT_FOUND' || code === 'PARK_SCOPE_DENIED') {

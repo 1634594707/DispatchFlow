@@ -158,7 +158,7 @@
       <aside class="decision-stack">
         <nav class="decision-tabs" role="tablist" aria-label="调度信息">
           <button type="button" role="tab" :aria-selected="activePanel === 'tasks'" :class="{ active: activePanel === 'tasks' }" @click="activePanel = 'tasks'">
-            任务 <b>{{ store.pendingCount }}</b>
+            任务 <b>{{ store.interventionTotal }}</b>
           </button>
           <button type="button" role="tab" :aria-selected="activePanel === 'vehicles'" :class="{ active: activePanel === 'vehicles' }" @click="activePanel = 'vehicles'">
             车辆 <b>{{ store.assignableVehicleCount }}</b>
@@ -176,10 +176,27 @@
               全部任务 →
             </button>
           </div>
+          <div class="task-queue-counts" aria-label="待处理任务数量">
+            <span>自动待派 <strong>{{ store.pendingCount }}</strong></span>
+            <span>人工待派 <strong>{{ store.manualPendingCount }}</strong></span>
+          </div>
+          <div class="task-filters" role="tablist" aria-label="任务筛选">
+            <button
+              v-for="filter in taskFilters"
+              :key="filter.value"
+              type="button"
+              role="tab"
+              :aria-selected="store.taskFilter === filter.value"
+              :class="{ active: store.taskFilter === filter.value }"
+              @click="store.setTaskFilter(filter.value)"
+            >
+              {{ filter.label }}
+            </button>
+          </div>
           <div v-if="store.poolLoading && taskCards.length === 0" class="panel-empty">
             正在同步任务池…
           </div>
-          <div v-else-if="taskCards.length === 0" class="panel-empty">当前没有待干预任务</div>
+          <div v-else-if="taskCards.length === 0" class="panel-empty">当前筛选下没有待处理任务</div>
           <div v-else class="task-list">
             <article
               v-for="task in taskCards"
@@ -188,11 +205,11 @@
               :class="{
                 selected: selectedTaskId === task.taskId,
                 'urgent-task':
-                  (task.waitMinutes ?? 0) > 15 ||
+                  (task.waitMinutes ?? 0) >= 15 ||
                   task.orderPriority === 'P0' ||
                   task.orderPriority === 'P1',
               }"
-              @click="selectedTaskId = task.taskId"
+              @click="selectTask(task.taskId, task.vehicleId)"
             >
               <div class="task-main">
                 <span
@@ -205,28 +222,43 @@
                 >
                 <div>
                   <strong>{{ task.taskNo }}</strong>
-                  <small :class="{ 'wait-warning': (task.waitMinutes ?? 0) > 15 }">
+                  <small :class="{ 'wait-warning': (task.waitMinutes ?? 0) >= 15 }">
                     等待 {{ task.waitMinutes ?? 0 }} 分钟 ·
                     {{ taskStatusLabel(task.status) }}
                   </small>
                   <div
-                    v-if="assignFailures[task.taskId]"
+                    v-if="assignFailures[task.taskId] || task.failReasonMsg"
                     class="task-dispatch-failure"
                     role="status"
                   >
-                    <span>{{ assignFailures[task.taskId].reasonMessage }}</span>
-                    <router-link
-                      v-for="link in assignFailures[task.taskId].links"
-                      :key="link.path"
-                      :to="link.path"
-                      @click.stop
-                      >{{ link.label }}</router-link
-                    >
+                    <span>
+                      <template v-if="!assignFailures[task.taskId] && task.failReasonCode">
+                        {{ task.failReasonCode }} ·
+                      </template>
+                      {{ assignFailures[task.taskId]?.reasonMessage || task.failReasonMsg }}
+                    </span>
+                    <template v-if="assignFailures[task.taskId]">
+                      <router-link
+                        v-for="link in assignFailures[task.taskId].links"
+                        :key="link.path"
+                        :to="link.path"
+                        @click.stop
+                        >{{ link.label }}</router-link
+                      >
+                    </template>
                     <router-link :to="`/tasks/${task.taskId}`" @click.stop>任务详情</router-link>
                   </div>
                 </div>
               </div>
               <div class="task-actions-inline">
+                <button
+                  v-if="task.vehicleId != null"
+                  type="button"
+                  class="text-link"
+                  @click.stop="selectTask(task.taskId, task.vehicleId)"
+                >
+                  地图定位
+                </button>
                 <button
                   v-if="authStore.canWrite"
                   type="button"
@@ -234,8 +266,30 @@
                   :disabled="dispatchingTaskId === task.taskId"
                   @click.stop="autoDispatch(task.taskId)"
                 >
-                  {{ dispatchingTaskId === task.taskId ? '派车中' : '自动派车' }}
+                  {{
+                    dispatchingTaskId === task.taskId
+                      ? '派车中'
+                      : task.status === 'MANUAL_PENDING'
+                        ? '自动重试'
+                        : '自动派车'
+                  }}
                 </button>
+                <button
+                  v-if="authStore.canWrite && task.status === 'MANUAL_PENDING'"
+                  type="button"
+                  class="dispatch-button"
+                  @click.stop="router.push(`/tasks/${task.taskId}`)"
+                >
+                  人工派车
+                </button>
+                <router-link
+                  v-if="!assignFailures[task.taskId] && !task.failReasonMsg"
+                  :to="`/tasks/${task.taskId}`"
+                  class="task-detail-link"
+                  @click.stop
+                >
+                  任务详情
+                </router-link>
               </div>
             </article>
           </div>
@@ -338,7 +392,7 @@ import GeoMap from '@/components/map/GeoMap.vue'
 import ParkDeliveryOrderModal from '@/components/park/ParkDeliveryOrderModal.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useParkScopeStore } from '@/stores/parkScope'
-import { useWorkbenchStore } from '@/stores/workbench'
+import { useWorkbenchStore, type WorkbenchTaskFilter } from '@/stores/workbench'
 import { getParkGeofences, getParkLayout, getParkStations } from '@/api/park'
 import { fetchEffectivePolicy } from '@/api/dispatchStrategy'
 import type { EffectivePolicy } from '@/types/dispatchStrategy'
@@ -398,16 +452,30 @@ const policyLastSuccessAt = ref<Date | null>(null)
 const parkMeta = useParkMetadata()
 /** 基地点使用 PARK-IDLE-01 的服务端坐标，画布锚点与基地相差约 2.8 km。 */
 const basePosition = computed(() => basePositionFromStations(parkStations.value))
-/** 工作台地图以实际调度基地为中心；园区画布锚点仅作为站点数据尚未载入时的回退。 */
-const mapCenter = computed<[number, number]>(() => basePosition.value ?? parkMeta.anchor())
 const sceneModes: Array<{ label: string; value: SceneMode }> = [
   { label: '配送', value: 'delivery' },
   { label: '补能', value: 'charging' },
   { label: '总览', value: 'all' },
 ]
+const taskFilters: Array<{ label: string; value: WorkbenchTaskFilter }> = [
+  { label: '全部', value: 'ALL' },
+  { label: '紧急', value: 'URGENT' },
+  { label: '等待超时', value: 'OVERDUE' },
+  { label: '人工介入', value: 'MANUAL_PENDING' },
+]
 
 // 工作台快照已经按当前园区过滤，显示所有接入模式的车辆。
 const operationalVehicles = computed(() => store.parkVehicles)
+/** 选择已派车任务时，将地图中心移到该车并只展示它的实时路线。 */
+const mapCenter = computed<[number, number]>(() => {
+  const selectedVehicle = operationalVehicles.value.find(
+    (vehicle) => String(vehicle.vehicleId) === selectedMapMarkerId.value,
+  )
+  if (selectedVehicle?.longitude != null && selectedVehicle.latitude != null) {
+    return [Number(selectedVehicle.longitude), Number(selectedVehicle.latitude)]
+  }
+  return basePosition.value ?? parkMeta.anchor()
+})
 const operationalSplit = computed(() =>
   splitVehiclesByBasePresence(operationalVehicles.value, basePosition.value),
 )
@@ -545,6 +613,12 @@ function taskStatusLabel(status: TaskStatus | string) {
   return labels[String(status)] || String(status)
 }
 
+function selectTask(taskId: number, vehicleId: number | null) {
+  selectedTaskId.value = taskId
+  selectedMapMarkerId.value = vehicleId == null ? null : String(vehicleId)
+  activeScene.value = vehicleId == null ? 'delivery' : 'all'
+}
+
 function exceptionSeverity(type: string) {
   return type === 'VEHICLE_OFFLINE' || type === 'TASK_EXECUTE_FAILED' ? 'critical' : 'warning'
 }
@@ -649,6 +723,8 @@ async function autoDispatch(taskId: number) {
 watch(
   () => parkScope.selectedParkId,
   () => {
+    selectedTaskId.value = null
+    selectedMapMarkerId.value = null
     // 派车失败原因是上一个园区任务上的读法，换园区后必须丢掉。
     assignFailures.value = {}
     // 生效阈值按园区解析；不能把 A 园区的值当成 B 园区的"最后成功值"继续显示。
@@ -656,6 +732,13 @@ watch(
     policyLastSuccessAt.value = null
     policyError.value = ''
     refresh()
+  },
+)
+watch(
+  () => store.taskFilter,
+  () => {
+    selectedTaskId.value = null
+    selectedMapMarkerId.value = null
   },
 )
 onMounted(() => refresh())
@@ -1068,6 +1151,41 @@ button {
   margin-top: var(--fsd-space-2);
   border-top: 1px solid var(--ops-border);
 }
+.task-queue-counts {
+  display: flex;
+  gap: var(--fsd-space-3);
+  margin-top: var(--fsd-space-3);
+  color: var(--ops-muted);
+  font-size: var(--fsd-text-xs);
+}
+.task-queue-counts strong {
+  margin-left: 4px;
+  color: var(--ops-text);
+  font-variant-numeric: tabular-nums;
+}
+.task-filters {
+  display: flex;
+  gap: var(--fsd-space-1);
+  overflow-x: auto;
+  margin-top: var(--fsd-space-2);
+  padding-bottom: var(--fsd-space-1);
+}
+.task-filters button {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--ops-border);
+  border-radius: var(--fsd-radius-sm);
+  background: var(--ops-panel);
+  color: var(--ops-muted);
+  font-size: var(--fsd-text-xs);
+  cursor: pointer;
+}
+.task-filters button.active {
+  border-color: var(--fsd-accent-border);
+  background: var(--fsd-accent-selected);
+  color: var(--fsd-accent-strong);
+}
 .task-card {
   display: flex;
   align-items: center;
@@ -1142,6 +1260,13 @@ button {
 .task-dispatch-failure a {
   color: var(--fsd-accent);
   text-decoration: underline;
+}
+.task-detail-link {
+  align-self: center;
+  color: var(--fsd-accent);
+  font-size: var(--fsd-text-xs);
+  text-decoration: underline;
+  white-space: nowrap;
 }
 .dispatch-button {
   flex: 0 0 auto;

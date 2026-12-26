@@ -1,17 +1,17 @@
 package com.fsd.vehicle.service;
 
 import com.fsd.vehicle.dto.VehicleReportRequest;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.vo.VehicleSummaryResponse;
 import java.util.List;
 
 public interface VehicleService {
 
-    VehicleEntity getById(Long vehicleId);
+    FleetVehicle getById(Long vehicleId);
 
-    VehicleEntity getByVehicleCode(String vehicleCode);
+    FleetVehicle getByVehicleCode(String vehicleCode);
 
-    List<VehicleEntity> listAssignableVehicles();
+    List<FleetVehicle> listAssignableVehicles();
 
     void occupyVehicle(Long vehicleId, Long taskId, Long orderId);
 
@@ -36,7 +36,11 @@ public interface VehicleService {
      */
     void markUnavailable(Long vehicleId);
 
-    VehicleEntity updateSnapshot(VehicleReportRequest request);
+    FleetVehicle updateSnapshot(VehicleReportRequest request);
+
+    Long registerSimulatedVehicle(FleetVehicle vehicle);
+
+    void updateSimulationState(FleetVehicle vehicle);
 
     VehicleSummaryResponse getSummary();
 

@@ -42,6 +42,7 @@ export interface TaskAdminListItem {
 }
 
 export interface TaskDetailResponse {
+  weight?: number | null
   taskId: number
   taskNo: string
   orderId: number

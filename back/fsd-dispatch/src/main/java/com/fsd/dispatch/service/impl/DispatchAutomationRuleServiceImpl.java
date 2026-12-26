@@ -14,7 +14,7 @@ import com.fsd.dispatch.service.DispatchAutomationRuleService;
 import com.fsd.dispatch.service.DispatchExceptionService;
 import com.fsd.dispatch.service.EnergyForecastService;
 import com.fsd.dispatch.service.PeakModeService;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
@@ -75,7 +75,7 @@ public class DispatchAutomationRuleServiceImpl implements DispatchAutomationRule
     }
 
     @Override
-    public void evaluateSimulationTick(Long parkId, VehicleEntity vehicle, SimulationMotionState state) {
+    public void evaluateSimulationTick(Long parkId, FleetVehicle vehicle, SimulationMotionState state) {
         if (vehicle == null || state == null) {
             return;
         }
@@ -98,7 +98,7 @@ public class DispatchAutomationRuleServiceImpl implements DispatchAutomationRule
     }
 
     @Override
-    public boolean evaluateFleetEnergyRules(Long parkId, VehicleEntity vehicle, String runtimeStage) {
+    public boolean evaluateFleetEnergyRules(Long parkId, FleetVehicle vehicle, String runtimeStage) {
         if (vehicle == null || !isIdleLike(runtimeStage)) {
             return false;
         }
@@ -137,7 +137,7 @@ public class DispatchAutomationRuleServiceImpl implements DispatchAutomationRule
      *
      * <p>换电不走这条路：换电站不等排队，推迟没有收益。
      */
-    private boolean deferChargeReturn(Long parkId, VehicleEntity vehicle, int soc, DispatchAutomationRuleEntity rule) {
+    private boolean deferChargeReturn(Long parkId, FleetVehicle vehicle, int soc, DispatchAutomationRuleEntity rule) {
         if (!energyForecastService.shouldDeferReturnToCharge(LocalDate.now(), parkId, soc)) {
             return false;
         }
@@ -148,7 +148,7 @@ public class DispatchAutomationRuleServiceImpl implements DispatchAutomationRule
     }
 
     @Override
-    public void evaluateGeofenceBreach(Long parkId, VehicleEntity vehicle, String geofenceCode, String breachType) {
+    public void evaluateGeofenceBreach(Long parkId, FleetVehicle vehicle, String geofenceCode, String breachType) {
         if (vehicle == null || geofenceCode == null || breachType == null) {
             return;
         }

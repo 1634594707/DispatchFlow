@@ -1,26 +1,24 @@
-package com.fsd.admin.service.impl;
+package com.fsd.vehicle.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.fsd.admin.dto.AdminVehicleMaintenanceUpsertRequest;
-import com.fsd.admin.dto.AdminVehicleUpsertRequest;
-import com.fsd.admin.service.VehicleAdminManageService;
-import com.fsd.admin.vo.AdminVehicleCredentialResponse;
-import com.fsd.admin.vo.AdminVehicleMaintenanceResponse;
 import com.fsd.common.enums.VehicleDispatchStatus;
 import com.fsd.common.enums.VehicleLinkMode;
 import com.fsd.common.enums.VehicleOnlineStatus;
 import com.fsd.common.exception.BusinessException;
-import com.fsd.dispatch.entity.ParkEntity;
-import com.fsd.dispatch.mapper.ParkMapper;
+import com.fsd.vehicle.dto.AdminVehicleMaintenanceUpsertRequest;
+import com.fsd.vehicle.dto.AdminVehicleUpsertRequest;
 import com.fsd.vehicle.entity.VehicleCredentialEntity;
 import com.fsd.vehicle.entity.VehicleEntity;
 import com.fsd.vehicle.entity.VehicleMaintenanceEntity;
 import com.fsd.vehicle.mapper.VehicleCredentialMapper;
 import com.fsd.vehicle.mapper.VehicleMaintenanceMapper;
 import com.fsd.vehicle.mapper.VehicleMapper;
+import com.fsd.vehicle.service.VehicleAdminManageService;
 import com.fsd.vehicle.service.VehicleAdminQueryService;
+import com.fsd.vehicle.service.VehicleParkLookup;
+import com.fsd.vehicle.vo.AdminVehicleCredentialResponse;
+import com.fsd.vehicle.vo.AdminVehicleMaintenanceResponse;
 import com.fsd.vehicle.vo.VehicleAdminDetailResponse;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -30,18 +28,18 @@ import org.springframework.transaction.annotation.Transactional;
 public class VehicleAdminManageServiceImpl implements VehicleAdminManageService {
 
     private final VehicleMapper vehicleMapper;
-    private final ParkMapper parkMapper;
+    private final VehicleParkLookup parkLookup;
     private final VehicleCredentialMapper vehicleCredentialMapper;
     private final VehicleMaintenanceMapper vehicleMaintenanceMapper;
     private final VehicleAdminQueryService vehicleAdminQueryService;
 
     public VehicleAdminManageServiceImpl(VehicleMapper vehicleMapper,
-                                         ParkMapper parkMapper,
+                                         VehicleParkLookup parkLookup,
                                          VehicleCredentialMapper vehicleCredentialMapper,
                                          VehicleMaintenanceMapper vehicleMaintenanceMapper,
                                          VehicleAdminQueryService vehicleAdminQueryService) {
         this.vehicleMapper = vehicleMapper;
-        this.parkMapper = parkMapper;
+        this.parkLookup = parkLookup;
         this.vehicleCredentialMapper = vehicleCredentialMapper;
         this.vehicleMaintenanceMapper = vehicleMaintenanceMapper;
         this.vehicleAdminQueryService = vehicleAdminQueryService;
@@ -117,6 +115,13 @@ public class VehicleAdminManageServiceImpl implements VehicleAdminManageService 
         }
         credential.setStatus("DISABLED");
         vehicleCredentialMapper.updateById(credential);
+    }
+
+    @Override
+    public long countMaintenanceRecords(Long vehicleId) {
+        return vehicleMaintenanceMapper.selectCount(new LambdaQueryWrapper<VehicleMaintenanceEntity>()
+                .eq(VehicleMaintenanceEntity::getVehicleId, vehicleId)
+                .eq(VehicleMaintenanceEntity::getDeleted, 0));
     }
 
     @Override
@@ -221,12 +226,10 @@ public class VehicleAdminManageServiceImpl implements VehicleAdminManageService 
         return vehicle;
     }
 
-    private ParkEntity requirePark(Long parkId) {
-        ParkEntity park = parkId == null ? null : parkMapper.selectById(parkId);
-        if (park == null || park.getDeleted() != null && park.getDeleted() != 0) {
+    private void requirePark(Long parkId) {
+        if (!parkLookup.exists(parkId)) {
             throw new BusinessException("PARK_NOT_FOUND", "园区不存在");
         }
-        return park;
     }
 
     private void validateMaintenanceType(String type) {

@@ -8,17 +8,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.fsd.common.exception.BusinessException;
-import com.fsd.dispatch.mapper.BatterySwapSessionMapper;
-import com.fsd.dispatch.mapper.ChargingPileMapper;
-import com.fsd.dispatch.mapper.ChargingSessionMapper;
-import com.fsd.dispatch.mapper.DispatchExceptionRecordMapper;
-import com.fsd.dispatch.mapper.DispatchTaskMapper;
-import com.fsd.dispatch.mapper.ParkMapper;
 import com.fsd.dispatch.fleet.service.FleetRuntimeService;
+import com.fsd.dispatch.service.ChargingAnalyticsService;
+import com.fsd.dispatch.service.DispatchAnalyticsQueryService;
 import com.fsd.admin.service.AdminParkScopeService;
 import com.fsd.order.vo.OrderAdminListItemResponse;
 import com.fsd.order.service.OrderAdminQueryService;
-import com.fsd.vehicle.mapper.VehicleMapper;
+import com.fsd.vehicle.service.FleetVehicleQueryService;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,14 +34,10 @@ class AnalyticsExportRowLimitTest {
         orderAdminQueryService = mock(OrderAdminQueryService.class);
         service = new AnalyticsAdminServiceImpl(
                 orderAdminQueryService,
-                mock(DispatchTaskMapper.class),
-                mock(DispatchExceptionRecordMapper.class),
-                mock(ChargingSessionMapper.class),
-                mock(BatterySwapSessionMapper.class),
-                mock(ChargingPileMapper.class),
-                mock(VehicleMapper.class),
+                mock(DispatchAnalyticsQueryService.class),
+                mock(ChargingAnalyticsService.class),
+                mock(FleetVehicleQueryService.class),
                 mock(FleetRuntimeService.class),
-                mock(ParkMapper.class),
                 mock(AdminParkScopeService.class),
                 new io.micrometer.core.instrument.simple.SimpleMeterRegistry(),
                 mock(com.fsd.dispatch.service.EnergyForecastService.class),

@@ -6,8 +6,8 @@ import com.fsd.dispatch.dispatch.DispatchVehicleAssignService;
 import com.fsd.dispatch.entity.DispatchTaskEntity;
 import com.fsd.dispatch.mapper.DispatchTaskMapper;
 import com.fsd.dispatch.vo.DispatchTaskListItemResponse;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.order.service.OrderStateService;
+import com.fsd.order.dto.OrderSnapshot;
+import com.fsd.order.service.OrderQueryService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,16 +19,16 @@ import org.springframework.stereotype.Service;
 public class DispatchPlanningService {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(DispatchPlanningService.class);
     private final DispatchTaskMapper dispatchTaskMapper;
-    private final OrderStateService orderStateService;
+    private final OrderQueryService orderQueryService;
     private final DispatchBatchAssignService batchAssignService;
     private final DispatchPolicyProperties policyProperties;
     private final DispatchVehicleAssignService vehicleAssignService;
 
-    public DispatchPlanningService(DispatchTaskMapper dispatchTaskMapper, OrderStateService orderStateService,
+    public DispatchPlanningService(DispatchTaskMapper dispatchTaskMapper, OrderQueryService orderQueryService,
                                    DispatchBatchAssignService batchAssignService, DispatchPolicyProperties policyProperties,
                                    DispatchVehicleAssignService vehicleAssignService) {
         this.dispatchTaskMapper = dispatchTaskMapper;
-        this.orderStateService = orderStateService;
+        this.orderQueryService = orderQueryService;
         this.batchAssignService = batchAssignService;
         this.policyProperties = policyProperties;
         this.vehicleAssignService = vehicleAssignService;
@@ -49,16 +49,16 @@ public class DispatchPlanningService {
 
     /** Candidate scoring performs no route reservations or assignment writes. Missing orders are skipped. */
     public OrderPreview previewOrder(Long orderId) {
-        OrderEntity order;
+        OrderSnapshot order;
         try {
-            order = orderStateService.getOrder(orderId);
+            order = orderQueryService.getOrder(orderId);
         } catch (com.fsd.common.exception.BusinessException ex) {
             if ("ORDER_NOT_FOUND".equals(ex.getCode())) {
                 return null;
             }
             throw ex;
         }
-        if (order == null || Integer.valueOf(1).equals(order.getDeleted())) {
+        if (order == null) {
             return null;
         }
         var candidates = vehicleAssignService.rankCandidatesForBatch(order);
@@ -80,13 +80,13 @@ public class DispatchPlanningService {
         }
         try {
             Map<Long, Long> orderIdByTaskId = new LinkedHashMap<>();
-            List<OrderEntity> pool = new ArrayList<>();
+            List<OrderSnapshot> pool = new ArrayList<>();
             for (Long taskId : taskIds) {
                 DispatchTaskEntity task = dispatchTaskMapper.selectById(taskId);
                 if (task == null || task.getOrderId() == null) {
                     continue;
                 }
-                OrderEntity order = orderStateService.getOrder(task.getOrderId());
+                OrderSnapshot order = orderQueryService.getOrder(task.getOrderId());
                 if (order == null) {
                     continue;
                 }

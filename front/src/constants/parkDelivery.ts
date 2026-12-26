@@ -17,6 +17,7 @@ export const parkDeliveryStageLabelMap: Record<string, string> = {
   UNLOADING: '卸货中',
   COMPLETED: '已完成',
   FAILED: '失败',
+  CANCELLED: '已取消',
   MANUAL_PENDING: '人工介入',
   EMERGENCY_PARKING: '危急电量驻车',
   WAIT_CHARGING: '等待充电位',

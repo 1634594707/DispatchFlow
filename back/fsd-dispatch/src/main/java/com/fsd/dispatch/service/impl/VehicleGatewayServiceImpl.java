@@ -9,7 +9,7 @@ import com.fsd.dispatch.infra.VehicleTelemetryIdempotencyService;
 import com.fsd.dispatch.geo.ParkGeoTransformService;
 import com.fsd.dispatch.service.VehicleGatewayService;
 import com.fsd.vehicle.dto.VehicleReportRequest;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.service.VehicleReportService;
 import com.fsd.vehicle.service.VehicleService;
 import com.fsd.vehicle.vo.VehicleReportResponse;
@@ -44,7 +44,7 @@ public class VehicleGatewayServiceImpl implements VehicleGatewayService {
         if (!telemetryIdempotencyService.markIfFirstTelemetry(request)) {
             return;
         }
-        VehicleEntity vehicle = vehicleService.getByVehicleCode(request.getVehicleCode());
+        FleetVehicle vehicle = vehicleService.getByVehicleCode(request.getVehicleCode());
         assertRealVehicle(vehicle);
         RealFleetAdapter adapter = fleetAdapterRegistry.require(VehicleLinkMode.REAL, RealFleetAdapter.class);
         if (!adapter.ingestTelemetry(vehicle, request)) {
@@ -81,12 +81,12 @@ public class VehicleGatewayServiceImpl implements VehicleGatewayService {
     @Override
     @Transactional
     public VehicleReportResponse handleReport(VehicleReportRequest request) {
-        VehicleEntity vehicle = vehicleService.getByVehicleCode(request.getVehicleCode());
+        FleetVehicle vehicle = vehicleService.getByVehicleCode(request.getVehicleCode());
         assertRealVehicle(vehicle);
         return vehicleReportService.handleReport(request);
     }
 
-    private void assertRealVehicle(VehicleEntity vehicle) {
+    private void assertRealVehicle(FleetVehicle vehicle) {
         String linkMode = vehicle.getLinkMode() == null || vehicle.getLinkMode().isBlank()
                 ? VehicleLinkMode.SIM.name()
                 : vehicle.getLinkMode();
@@ -95,7 +95,7 @@ public class VehicleGatewayServiceImpl implements VehicleGatewayService {
         }
     }
 
-    private VehicleReportRequest buildSnapshotRequest(VehicleEntity vehicle, VehicleTelemetryRequest request,
+    private VehicleReportRequest buildSnapshotRequest(FleetVehicle vehicle, VehicleTelemetryRequest request,
                                                       BigDecimal longitude, BigDecimal latitude) {
         VehicleReportRequest snapshot = new VehicleReportRequest();
         snapshot.setVehicleCode(vehicle.getVehicleCode());

@@ -13,9 +13,10 @@ import com.fsd.dispatch.service.DispatchExceptionService;
 import com.fsd.dispatch.service.DispatchTaskOperateLogService;
 import com.fsd.dispatch.service.DispatchTaskStateService;
 import com.fsd.dispatch.service.PeakModeService;
+import com.fsd.order.service.OrderQueryService;
 import com.fsd.order.service.OrderStateService;
 import com.fsd.vehicle.dto.VehicleReportRequest;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.service.VehicleReportService;
 import com.fsd.vehicle.service.VehicleService;
 import com.fsd.vehicle.vo.VehicleReportResponse;
@@ -32,6 +33,7 @@ public class VehicleReportServiceImpl implements VehicleReportService {
     private final DispatchTaskStateService dispatchTaskStateService;
     private final DispatchTaskOperateLogService operateLogService;
     private final DispatchExceptionService dispatchExceptionService;
+    private final OrderQueryService orderQueryService;
     private final OrderStateService orderStateService;
     private final DispatchReportIdempotencyService reportIdempotencyService;
     private final DispatchEventPublisher eventPublisher;
@@ -42,6 +44,7 @@ public class VehicleReportServiceImpl implements VehicleReportService {
                                     DispatchTaskStateService dispatchTaskStateService,
                                     DispatchTaskOperateLogService operateLogService,
                                     DispatchExceptionService dispatchExceptionService,
+                                    OrderQueryService orderQueryService,
                                     OrderStateService orderStateService,
                                     DispatchReportIdempotencyService reportIdempotencyService,
                                     DispatchEventPublisher eventPublisher,
@@ -51,6 +54,7 @@ public class VehicleReportServiceImpl implements VehicleReportService {
         this.dispatchTaskStateService = dispatchTaskStateService;
         this.operateLogService = operateLogService;
         this.dispatchExceptionService = dispatchExceptionService;
+        this.orderQueryService = orderQueryService;
         this.orderStateService = orderStateService;
         this.reportIdempotencyService = reportIdempotencyService;
         this.eventPublisher = eventPublisher;
@@ -77,7 +81,7 @@ public class VehicleReportServiceImpl implements VehicleReportService {
     }
 
     private VehicleReportResponse processReport(VehicleReportRequest request) {
-        VehicleEntity vehicleEntity = vehicleService.updateSnapshot(request);
+        FleetVehicle fleetVehicle = vehicleService.updateSnapshot(request);
 
         String taskStatus = null;
         String orderStatus = null;
@@ -105,7 +109,7 @@ public class VehicleReportServiceImpl implements VehicleReportService {
                     taskEntity.setPeakModeAtFinish(peakModeService.isPeakMode(resolveTaskParkId(taskEntity)) ? "PEAK" : "NORMAL");
                     updateIfStatusUnchanged(taskEntity, beforeStatus);
                     orderStateService.markCompleted(taskEntity.getOrderId());
-                    vehicleService.releaseVehicle(vehicleEntity.getId(), VehicleDispatchStatus.IDLE.name());
+                    vehicleService.releaseVehicle(fleetVehicle.getId(), VehicleDispatchStatus.IDLE.name());
                     operateLogService.record(taskEntity.getId(), "FINISH_SUCCESS", beforeStatus, taskEntity.getStatus(),
                             "VEHICLE", request.getVehicleCode(), request.getVehicleCode(), request.getResultMessage());
                     eventPublisher.publish(DispatchEventType.TASK_SUCCESS, String.valueOf(taskEntity.getId()), buildTaskPayload(taskEntity));
@@ -125,13 +129,13 @@ public class VehicleReportServiceImpl implements VehicleReportService {
                         taskEntity.setVehicleId(null);
                         taskEntity.setAssignTime(null);
                         updateIfStatusUnchanged(taskEntity, beforeStatus);
-                        vehicleService.releaseVehicle(vehicleEntity.getId(), VehicleDispatchStatus.IDLE.name());
+                        vehicleService.releaseVehicle(fleetVehicle.getId(), VehicleDispatchStatus.IDLE.name());
                         try {
                             orderStateService.revertToWaitingDispatch(taskEntity.getOrderId());
                         } catch (RuntimeException ignored) {
                             // 订单可能已不在可回退状态，忽略以保证车辆释放成功
                         }
-                        dispatchExceptionService.recordException(taskEntity.getId(), taskEntity.getOrderId(), vehicleEntity.getId(),
+                        dispatchExceptionService.recordException(taskEntity.getId(), taskEntity.getOrderId(), fleetVehicle.getId(),
                                 "TASK_EXECUTE_FAILED_RETRY", request.getResultMessage());
                         operateLogService.record(taskEntity.getId(), "TASK_RETRY", beforeStatus, taskEntity.getStatus(),
                                 "VEHICLE", request.getVehicleCode(), request.getVehicleCode(),
@@ -147,8 +151,8 @@ public class VehicleReportServiceImpl implements VehicleReportService {
                         taskEntity.setFailReasonMsg(request.getResultMessage());
                         updateIfStatusUnchanged(taskEntity, beforeStatus);
                         orderStateService.markFailed(taskEntity.getOrderId(), request.getResultMessage());
-                        vehicleService.releaseVehicle(vehicleEntity.getId(), VehicleDispatchStatus.IDLE.name());
-                        dispatchExceptionService.recordException(taskEntity.getId(), taskEntity.getOrderId(), vehicleEntity.getId(),
+                        vehicleService.releaseVehicle(fleetVehicle.getId(), VehicleDispatchStatus.IDLE.name());
+                        dispatchExceptionService.recordException(taskEntity.getId(), taskEntity.getOrderId(), fleetVehicle.getId(),
                                 "TASK_EXECUTE_FAILED", request.getResultMessage());
                         operateLogService.record(taskEntity.getId(), "FINISH_FAILED", beforeStatus, taskEntity.getStatus(),
                                 "VEHICLE", request.getVehicleCode(), request.getVehicleCode(), request.getResultMessage());
@@ -159,7 +163,7 @@ public class VehicleReportServiceImpl implements VehicleReportService {
                 }
                 case "OFFLINE" -> {
                     if (taskEntity.getVehicleId() != null) {
-                        dispatchExceptionService.recordException(taskEntity.getId(), taskEntity.getOrderId(), vehicleEntity.getId(),
+                        dispatchExceptionService.recordException(taskEntity.getId(), taskEntity.getOrderId(), fleetVehicle.getId(),
                                 "VEHICLE_OFFLINE", "Vehicle went offline during task");
                     }
                     taskStatus = taskEntity.getStatus();
@@ -169,7 +173,7 @@ public class VehicleReportServiceImpl implements VehicleReportService {
         }
 
         return VehicleReportResponse.builder()
-                .vehicleCode(vehicleEntity.getVehicleCode())
+                .vehicleCode(fleetVehicle.getVehicleCode())
                 .taskStatus(taskStatus)
                 .orderStatus(orderStatus)
                 .vehicleDispatchStatus(request.getDispatchStatus())
@@ -213,7 +217,7 @@ public class VehicleReportServiceImpl implements VehicleReportService {
             return null;
         }
         try {
-            return orderStateService.getOrder(taskEntity.getOrderId()).getParkId();
+            return orderQueryService.findParkId(taskEntity.getOrderId());
         } catch (Exception ex) {
             return null;
         }

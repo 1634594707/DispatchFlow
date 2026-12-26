@@ -46,6 +46,9 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
+      - name: Check backend module and layer dependencies
+        run: python3 scripts/architecture/check-module-dependencies.py --check-layers
+
       - name: Run Maven tests
         working-directory: back
         run: mvn -pl fsd-bootstrap -am test -B

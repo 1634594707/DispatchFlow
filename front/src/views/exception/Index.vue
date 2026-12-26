@@ -4,11 +4,13 @@
       <a-button @click="handleRefresh"> <ReloadOutlined /> 刷新 </a-button>
       <a-button @click="handleExport"> <DownloadOutlined /> 导出 </a-button>
       <a-divider type="vertical" />
-      <a-button v-if="selectedRowKeys.length > 0" type="primary" @click="handleBatchClose">
+      <a-button v-if="authStore.canWrite && selectedRowKeys.length > 0" :loading="batchResolveLoading" type="primary" @click="handleBatchClose">
         批量关闭 ({{ selectedRowKeys.length }})
       </a-button>
     </template>
 
+    <a-alert v-if="batchSummary" :type="batchIssues ? 'warning' : 'success'" show-icon
+      :message="batchSummary" :description="batchIssues || undefined" closable @close="batchSummary = ''" />
     <QueryToolbar
       title="筛选条件"
       :result-summary="`共 ${store.total} 条结果`"
@@ -64,6 +66,9 @@
       size="middle"
       :row-selection="{
         selectedRowKeys,
+        getCheckboxProps: (row: ExceptionAdminListItem) => ({
+          disabled: batchResolveLoading || !authStore.canWrite || row.exceptionStatus !== 'OPEN',
+        }),
         onChange: onSelectionChange,
         selections: [
           { key: 'all', text: '全选' },
@@ -286,6 +291,8 @@ const columns = [
   { title: '发生时间', dataIndex: 'occurTime', width: 180 },
   { title: '处理状态', dataIndex: 'exceptionStatus', width: 100 },
   { title: '处理人', dataIndex: 'resolverId', width: 100 },
+  { title: '处理时间', dataIndex: 'resolvedTime', width: 180, customRender: ({ text }: { text: string }) => text ? formatTime(text) : '-' },
+  { title: '处理说明', dataIndex: 'resolveRemark', width: 220, ellipsis: true },
   { title: '操作', dataIndex: 'action', width: 160, fixed: 'right' as const },
 ]
 
@@ -386,6 +393,8 @@ const resolveForm = reactive<{
 
 const selectedRowKeys = ref<number[]>([])
 const batchResolveLoading = ref(false)
+const batchSummary = ref('')
+const batchIssues = ref('')
 
 function onSelectionChange(keys: Key[]) {
   selectedRowKeys.value = keys as number[]
@@ -418,7 +427,8 @@ function resolverIdentity(): { resolverId: string; resolverName: string } | null
 }
 
 async function handleBatchClose() {
-  if (selectedRowKeys.value.length === 0) return
+  if (!selectedRowKeys.value.length || batchResolveLoading.value) return
+  const version = parkScope.scopeVersion
   const resolver = resolverIdentity()
   if (!resolver) {
     message.error('未获取到登录身份，无法记录处置人，请重新登录后再试')
@@ -427,16 +437,20 @@ async function handleBatchClose() {
   const confirmed = await window.confirm(
     `确定要批量关闭 ${selectedRowKeys.value.length} 个异常吗？`,
   )
-  if (!confirmed) return
+  if (!confirmed || version !== parkScope.scopeVersion) return
   batchResolveLoading.value = true
   try {
-    await store.handleBatchResolve(selectedRowKeys.value, {
+    const result = await store.handleBatchResolve([...selectedRowKeys.value], {
       ...resolver,
       action: 'CLOSE',
       remark: '批量关闭异常',
     })
-    message.success(`已批量关闭 ${selectedRowKeys.value.length} 个异常`)
-    selectedRowKeys.value = []
+    if (version !== parkScope.scopeVersion) return
+    const already = result.items.filter(item => item.status === 'ALREADY_RESOLVED')
+    const issues = result.items.filter(item => !['CLOSED', 'ALREADY_RESOLVED'].includes(item.status))
+    batchSummary.value = `关闭 ${result.successCount} 条，已处理 ${already.length} 条`
+    batchIssues.value = issues.map(item => `#${item.exceptionId} ${item.message}`).join('，')
+    selectedRowKeys.value = issues.filter(item => item.status === 'FAILED').map(item => item.exceptionId)
     fetchData()
     store.fetchOpenCount()
   } catch {

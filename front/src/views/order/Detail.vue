@@ -70,6 +70,9 @@
               <a-descriptions-item label="外部单号">
                 {{ store.detail.externalOrderNo || '-' }}
               </a-descriptions-item>
+              <a-descriptions-item label="货物重量">
+                {{ store.detail.weight == null ? '重量未记录' : `${store.detail.weight} kg` }}
+              </a-descriptions-item>
               <a-descriptions-item label="状态">
                 <StatusBadge :status="store.detail.status" type="order" />
               </a-descriptions-item>

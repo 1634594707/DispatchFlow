@@ -1,6 +1,5 @@
 package com.fsd.admin.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fsd.admin.metrics.ApiRequestMetrics;
 import com.fsd.admin.service.AdminDispatchStreamService;
 import com.fsd.admin.service.SystemHealthAdminService;
@@ -8,8 +7,7 @@ import com.fsd.admin.vo.AdminDetailedMetricsResponse;
 import com.fsd.admin.vo.AdminSystemComponentHealth;
 import com.fsd.admin.vo.AdminSystemHealthResponse;
 import com.fsd.dispatch.config.DispatchMessagingConfig;
-import com.fsd.dispatch.entity.DispatchEventOutboxEntity;
-import com.fsd.dispatch.mapper.DispatchEventOutboxMapper;
+import com.fsd.dispatch.service.DispatchOutboxHealthService;
 import com.fsd.dispatch.metrics.DispatchLockMetrics;
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryMXBean;
@@ -36,7 +34,7 @@ public class SystemHealthAdminServiceImpl implements SystemHealthAdminService {
     private final ObjectProvider<RedisConnectionFactory> redisConnectionFactoryProvider;
     private final ObjectProvider<ConnectionFactory> rabbitConnectionFactoryProvider;
     private final ObjectProvider<RabbitAdmin> rabbitAdminProvider;
-    private final DispatchEventOutboxMapper outboxMapper;
+    private final DispatchOutboxHealthService outboxHealthService;
     private final ApiRequestMetrics apiRequestMetrics;
     private final AdminDispatchStreamService dispatchStreamService;
     private final DispatchLockMetrics dispatchLockMetrics;
@@ -48,7 +46,7 @@ public class SystemHealthAdminServiceImpl implements SystemHealthAdminService {
                                         ObjectProvider<RedisConnectionFactory> redisConnectionFactoryProvider,
                                         ObjectProvider<ConnectionFactory> rabbitConnectionFactoryProvider,
                                         ObjectProvider<RabbitAdmin> rabbitAdminProvider,
-                                        DispatchEventOutboxMapper outboxMapper,
+                                        DispatchOutboxHealthService outboxHealthService,
                                         ApiRequestMetrics apiRequestMetrics,
                                         AdminDispatchStreamService dispatchStreamService,
                                         DispatchLockMetrics dispatchLockMetrics,
@@ -57,7 +55,7 @@ public class SystemHealthAdminServiceImpl implements SystemHealthAdminService {
         this.redisConnectionFactoryProvider = redisConnectionFactoryProvider;
         this.rabbitConnectionFactoryProvider = rabbitConnectionFactoryProvider;
         this.rabbitAdminProvider = rabbitAdminProvider;
-        this.outboxMapper = outboxMapper;
+        this.outboxHealthService = outboxHealthService;
         this.apiRequestMetrics = apiRequestMetrics;
         this.dispatchStreamService = dispatchStreamService;
         this.dispatchLockMetrics = dispatchLockMetrics;
@@ -270,13 +268,10 @@ public class SystemHealthAdminServiceImpl implements SystemHealthAdminService {
     }
 
     private AdminSystemComponentHealth checkOutbox() {
-        long pending = outboxMapper.selectCount(new LambdaQueryWrapper<DispatchEventOutboxEntity>()
-                .eq(DispatchEventOutboxEntity::getStatus, "PENDING"));
-        long failed = outboxMapper.selectCount(new LambdaQueryWrapper<DispatchEventOutboxEntity>()
-                .eq(DispatchEventOutboxEntity::getStatus, "FAILED"));
-        String status = failed > 20 || pending > 100 ? "DEGRADED" : "UP";
+        DispatchOutboxHealthService.OutboxCounts counts = outboxHealthService.counts();
+        String status = counts.failed() > 20 || counts.pending() > 100 ? "DEGRADED" : "UP";
         return component("event-outbox", status, "事件 Outbox 状态",
-                Map.of("pending", pending, "failed", failed));
+                Map.of("pending", counts.pending(), "failed", counts.failed()));
     }
 
     private AdminSystemComponentHealth checkApiMetrics() {

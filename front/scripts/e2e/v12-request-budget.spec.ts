@@ -255,6 +255,70 @@ test('追踪请求失败后保留原单并继续查询同一订单', async ({ pa
   await expect(page.getByText('MO-5001')).toBeVisible()
 })
 
+test('连续追踪失败显示最后更新时间，恢复后清除断线提示', async ({ page }) => {
+  test.setTimeout(60_000)
+  await seed(page)
+  await mockTrackingPage(page)
+  let calls = 0
+  await page.route(api('/admin/park/track**'), (route) => {
+    calls += 1
+    if (calls >= 2 && calls <= 4) {
+      return route.fulfill({ status: 503, json: { success: false, code: 'TRACK_DOWN', message: 'track unavailable' } })
+    }
+    return route.fulfill({ json: ok({ order: trackingOrder(5001, 'MO-5001'), vehicle: null, recentOrders: [], activeCount: 1 }) })
+  })
+
+  await page.goto('/mobile/order?orderId=5001', { waitUntil: 'domcontentloaded' })
+  const freshness = page.locator('.tracking-freshness')
+  await expect(freshness).toContainText('追踪信息最近更新于', { timeout: 15_000 })
+  const lastSuccessfulUpdate = await freshness.innerText()
+
+  await expect(page.getByText('追踪连接中断')).toBeVisible({ timeout: 25_000 })
+  await expect(freshness).toHaveText(lastSuccessfulUpdate)
+  await expect(page.locator('.panel-title')).toHaveText('已接单，正在安排车辆')
+
+  await expect(page.getByText('追踪连接中断')).toBeHidden({ timeout: 20_000 })
+  await expect(freshness).not.toHaveText(lastSuccessfulUpdate)
+  expect(calls).toBeGreaterThanOrEqual(5)
+})
+
+test('失败、取消和完成订单显示各自的终态说明与操作', async ({ page }) => {
+  await seed(page)
+  await mockTrackingPage(page)
+  let stage = 'FAILED'
+  await page.route(api('/admin/park/track**'), (route) => {
+    const order = {
+      ...trackingOrder(5001, 'MO-5001'),
+      orderStatus: stage,
+      runtimeStage: stage,
+      failReasonMsg: stage === 'FAILED' ? '取货点暂不可用' : null,
+      finishTime: stage === 'COMPLETED' ? '2026-12-25T10:30:00' : null,
+    }
+    return route.fulfill({ json: ok({ order, vehicle: null, recentOrders: [], activeCount: 0 }) })
+  })
+
+  await page.goto('/mobile/order?orderId=5001', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.panel-title')).toHaveText('配送失败')
+  await expect(page.getByText('配送未能完成。取货点暂不可用')).toBeVisible()
+  await expect(page.getByRole('button', { name: '重新下单' })).toBeVisible()
+  await expect(page.locator('.timeline')).toHaveCount(0)
+  await expect(page.locator('.map-shell')).toHaveCount(0)
+
+  stage = 'CANCELLED'
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.panel-title')).toHaveText('订单已取消')
+  await expect(page.getByText('此订单已取消，如仍需配送，可重新下单。')).toBeVisible()
+  await expect(page.getByText('已取消', { exact: true })).toBeVisible()
+  await expect(page.locator('.timeline')).toHaveCount(0)
+
+  stage = 'COMPLETED'
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.panel-title')).toHaveText('配送已完成')
+  await expect(page.getByText(/完成时间.*10:30/)).toBeVisible()
+  await expect(page.getByRole('button', { name: '再下一单' })).toBeVisible()
+  await expect(page.locator('.timeline')).toHaveCount(1)
+})
+
 /** 快速 A→B 切换时，A 的迟到响应不能覆盖 B（P0-02）。 */
 test('迟到的旧订单响应不会覆盖刚切换的新订单', async ({ page }) => {
   test.setTimeout(60_000)

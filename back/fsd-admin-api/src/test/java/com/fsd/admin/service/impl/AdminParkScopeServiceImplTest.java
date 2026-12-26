@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
-import com.fsd.dispatch.mapper.DispatchTaskMapper;
+import com.fsd.dispatch.service.DispatchAdminQueryService;
 import com.fsd.dispatch.service.ParkStationService;
 import com.fsd.order.service.OrderQueryService;
 import com.fsd.vehicle.vo.VehicleAdminListItemResponse;
@@ -16,7 +16,7 @@ class AdminParkScopeServiceImplTest {
     void explicitVehicleParkShouldTakePrecedenceOverCurrentOrderInference() {
         AdminParkScopeServiceImpl service = new AdminParkScopeServiceImpl(
                 mock(OrderQueryService.class),
-                mock(DispatchTaskMapper.class),
+                mock(DispatchAdminQueryService.class),
                 mock(ParkStationService.class)
         );
         VehicleAdminListItemResponse vehicle = VehicleAdminListItemResponse.builder()

@@ -1,10 +1,17 @@
-# OS / editor
+# ============================================================
+# 操作系统 / 编辑器
+# ============================================================
 .DS_Store
 Thumbs.db
 .idea/
 .vscode/
+*.swp
+*.swo
+*~
 
-# Local agent / workspace metadata
+# ============================================================
+# 本地 Agent / 会话元数据
+# ============================================================
 .agents/
 .claude/
 .workbuddy/
@@ -15,7 +22,100 @@ project/
 DISPATCHFLOW/
 README.original.md
 
-# Local deployment / debug scratch files
+# ============================================================
+# 环境变量与本地临时文件
+# ============================================================
+.env
+.env.local
+.env.*.local
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+
+# ============================================================
+# 前端构建与测试产物
+# ============================================================
+dist/
+front/node_modules/
+front/dist/
+front/public/runtime-config.js
+front/scripts/perf/.auth/
+front/test-results/
+# `npx playwright test` 在仓库根跑时的落点（error-context.md 等）
+/test-results/
+/playwright-report/
+
+# ============================================================
+# 后端构建与运行产物
+# ============================================================
+back/.m2/
+back/**/target/
+back/boot.out.log
+back/boot.err.log
+
+# ============================================================
+# Python 环境与缓存
+# ============================================================
+__pycache__/
+*.pyc
+.venv-ml/
+geo-py/.venv/
+geo-py/.pytest_cache/
+geo-py/.ruff_cache/
+geo-py/**/*.egg-info/
+
+# 临时目录及根目录下的 scratch 目录（如 tmp9y80xf2t）
+tmp/
+/tmp*/
+
+# ============================================================
+# 日志
+# ============================================================
+*.log
+
+# ============================================================
+# 一次性数据快照 / 压测夹具
+# ============================================================
+# 改图/改围栏前拍的快照，只用于当场回滚，不作为基线入库
+# scripts/pack-deploy-tree.sh 的反证清单也排除了它们
+data/backup/*.pre-*.sql
+data/backup/*.sql.gz
+# k6 的 OD 坐标是 run-perf.sh 从当轮 seed 库现取的快照，换库即失效
+deploy/k8s/k6/od-pairs.json
+
+# ============================================================
+# 报告：默认仅版本化脱敏结论与可复现的机器可读证据
+# ============================================================
+reports/**
+!reports/**/
+!reports/**/*.md
+# P0-01 / P0-03 要求「用相同输入复现测算结果」，只放行这类按日期命名的证据文件
+!reports/service-area-baseline-*.json
+
+# 内部运营资料：含真实地址、门点台账与失败订单明细，不随公开仓库分发
+# 通用工具与脱敏后的结论可以提交，原始台账只留在运营环境
+docs/ops/
+docs/DispatchFlow_园区配送运营范围与履约优化方案_*.md
+docs/DispatchFlow_运营范围与履约优化任务路线图_*.md
+reports/P0-*.md
+reports/P1-02-*.md
+reports/door-pair-check-*.md
+reports/door-pair-check-*.json
+reports/deliverable-matrix-*.md
+reports/deliverable-matrix-*.json
+reports/service-area-baseline-*.md
+reports/service-area-baseline-*.json
+
+# 运营侧审计工具依赖内部门点台账，不随公开仓库分发
+scripts/geo/amap_link_audit.py
+scripts/geo/deliverable_matrix.py
+scripts/geo/door_pair_check.py
+
+# ============================================================
+# 本地部署 / 调试脚本
+# ============================================================
 /check_amap.py
 /debug_issues.py
 /deploy*.py
@@ -29,82 +129,3 @@ README.original.md
 /scripts/test_ssh.py
 /scripts/upload_*.py
 /scripts/verify_*.py
-
-# Release build output
-dist/
-
-# Frontend
-front/node_modules/
-front/dist/
-front/.env.local
-front/public/runtime-config.js
-front/scripts/perf/.auth/
-front/test-results/
-# 根目录这份是 `npx playwright test` 在仓库根跑时的落点（error-context.md 等），同样只是产物
-/test-results/
-/playwright-report/
-# 改图/改围栏前拍的快照。它们和 `road_network_v44_grid.sql` 那种"被文档引用的基线"不是一类东西：
-# 只用于当场回滚，`scripts/pack-deploy-tree.sh` 的反证清单也排除了它们 —— 别进版本库。
-data/backup/*.pre-*.sql
-data/backup/*.sql.gz
-
-# Backend
-back/.m2/
-back/**/target/
-back/boot.out.log
-back/boot.err.log
-
-# 压测数据：k6 的 OD 坐标是 run-perf.sh 每次从**当轮那套 seed 灌出来的库**里现取的快照。
-# 进版本库就等于把"某一天的库"当成了夹具，下次换库它反而变成一份看不出来的旧数据。
-deploy/k8s/k6/od-pairs.json
-
-# Python bytecode
-__pycache__/
-*.pyc
-
-# Python 训练环境与预测产物（ALG-FC，见 scripts/ml/README.md）
-.venv-ml/
-reports/**
-!reports/**/
-!reports/**/*.md
-# P0-01 / P0-03 的机器可读证据：路线图要求「用相同输入复现测算结果」，
-# 只有结论没有输入摘要就复现不了。只放行这两类按日期命名的证据文件，不放行整个目录。
-!reports/service-area-baseline-*.json
-!reports/door-pair-check-*.json
-!reports/deliverable-matrix-*.json
-
-# Logs
-*.log
-
-# Env / temp
-.env
-*.tmp
-*.temp
-
-
-# 部署与算法结论的证据文件必须可追溯（路线图 §13.x 直接引用这些路径）。
-geo-py/.venv/
-geo-py/.pytest_cache/
-geo-py/.ruff_cache/
-geo-py/**/*.egg-info/
-geo-py/**/__pycache__/
-tmp/
-
-# 内部运营资料：含真实地址、门点台账与失败订单明细，不随公开仓库分发。
-# 通用工具与脱敏后的结论可以提交，原始台账只留在运营环境。
-docs/ops/
-docs/DispatchFlow_园区配送运营范围与履约优化方案_*.md
-docs/DispatchFlow_运营范围与履约优化任务路线图_*.md
-reports/P0-*.md
-reports/P1-02-*.md
-reports/door-pair-check-*.md
-reports/door-pair-check-*.json
-reports/deliverable-matrix-*.md
-reports/deliverable-matrix-*.json
-reports/service-area-baseline-*.md
-reports/service-area-baseline-*.json
-
-# 运营侧审计工具依赖内部门点台账，不随公开仓库分发。
-scripts/geo/amap_link_audit.py
-scripts/geo/deliverable_matrix.py
-scripts/geo/door_pair_check.py

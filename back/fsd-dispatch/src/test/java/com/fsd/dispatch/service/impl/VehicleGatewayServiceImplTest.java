@@ -17,7 +17,7 @@ import com.fsd.dispatch.geo.ParkGeoTransformService;
 import com.fsd.dispatch.geo.ParkGeoTransformService.GeoPoint;
 import com.fsd.dispatch.infra.VehicleTelemetryIdempotencyService;
 import com.fsd.vehicle.dto.VehicleReportRequest;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.service.VehicleReportService;
 import com.fsd.vehicle.service.VehicleService;
 import java.math.BigDecimal;
@@ -44,7 +44,7 @@ class VehicleGatewayServiceImplTest {
     private FleetAdapterRegistry fleetAdapterRegistry;
     private ParkGeoTransformService parkGeoTransformService;
     private VehicleGatewayServiceImpl gateway;
-    private VehicleEntity vehicle;
+    private FleetVehicle vehicle;
 
     @BeforeEach
     void setUp() {
@@ -56,7 +56,7 @@ class VehicleGatewayServiceImplTest {
         gateway = new VehicleGatewayServiceImpl(vehicleService, mock(VehicleReportService.class),
                 fleetAdapterRegistry, idempotency, parkGeoTransformService);
 
-        vehicle = new VehicleEntity();
+        vehicle = new FleetVehicle();
         vehicle.setVehicleCode("PARK-AV-01");
         vehicle.setLinkMode(VehicleLinkMode.REAL.name());
         when(idempotency.markIfFirstTelemetry(any())).thenReturn(true);

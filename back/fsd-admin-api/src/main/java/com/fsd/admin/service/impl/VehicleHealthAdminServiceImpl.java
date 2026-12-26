@@ -1,17 +1,12 @@
 package com.fsd.admin.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fsd.admin.service.VehicleHealthAdminService;
 import com.fsd.admin.vo.AdminVehicleHealthResponse;
 import com.fsd.common.exception.BusinessException;
-import com.fsd.dispatch.entity.DispatchExceptionRecordEntity;
-import com.fsd.dispatch.entity.DispatchTaskEntity;
-import com.fsd.dispatch.mapper.DispatchExceptionRecordMapper;
-import com.fsd.dispatch.mapper.DispatchTaskMapper;
-import com.fsd.vehicle.entity.VehicleEntity;
-import com.fsd.vehicle.entity.VehicleMaintenanceEntity;
-import com.fsd.vehicle.mapper.VehicleMaintenanceMapper;
-import com.fsd.vehicle.mapper.VehicleMapper;
+import com.fsd.dispatch.service.DispatchAdminQueryService;
+import com.fsd.vehicle.dto.FleetVehicle;
+import com.fsd.vehicle.service.FleetVehicleQueryService;
+import com.fsd.vehicle.service.VehicleAdminManageService;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -19,37 +14,28 @@ import org.springframework.stereotype.Service;
 @Service
 public class VehicleHealthAdminServiceImpl implements VehicleHealthAdminService {
 
-    private final VehicleMapper vehicleMapper;
-    private final DispatchTaskMapper dispatchTaskMapper;
-    private final DispatchExceptionRecordMapper exceptionRecordMapper;
-    private final VehicleMaintenanceMapper maintenanceMapper;
+    private final FleetVehicleQueryService fleetQueryService;
+    private final DispatchAdminQueryService dispatchQueryService;
+    private final VehicleAdminManageService vehicleManagement;
 
-    public VehicleHealthAdminServiceImpl(VehicleMapper vehicleMapper,
-                                         DispatchTaskMapper dispatchTaskMapper,
-                                         DispatchExceptionRecordMapper exceptionRecordMapper,
-                                         VehicleMaintenanceMapper maintenanceMapper) {
-        this.vehicleMapper = vehicleMapper;
-        this.dispatchTaskMapper = dispatchTaskMapper;
-        this.exceptionRecordMapper = exceptionRecordMapper;
-        this.maintenanceMapper = maintenanceMapper;
+    public VehicleHealthAdminServiceImpl(FleetVehicleQueryService fleetQueryService,
+                                         DispatchAdminQueryService dispatchQueryService,
+                                         VehicleAdminManageService vehicleManagement) {
+        this.fleetQueryService = fleetQueryService;
+        this.dispatchQueryService = dispatchQueryService;
+        this.vehicleManagement = vehicleManagement;
     }
 
     @Override
     public AdminVehicleHealthResponse getHealth(Long vehicleId) {
-        VehicleEntity vehicle = vehicleMapper.selectById(vehicleId);
-        if (vehicle == null || vehicle.getDeleted() != null && vehicle.getDeleted() != 0) {
+        FleetVehicle vehicle = fleetQueryService.findMonitored(vehicleId);
+        if (vehicle == null) {
             throw new BusinessException("VEHICLE_NOT_FOUND", "车辆不存在");
         }
-        long openExceptions = exceptionRecordMapper.selectCount(new LambdaQueryWrapper<DispatchExceptionRecordEntity>()
-                .eq(DispatchExceptionRecordEntity::getVehicleId, vehicleId)
-                .eq(DispatchExceptionRecordEntity::getExceptionStatus, "OPEN"));
-        long failedTasks = dispatchTaskMapper.selectCount(new LambdaQueryWrapper<DispatchTaskEntity>()
-                .eq(DispatchTaskEntity::getVehicleId, vehicleId)
-                .eq(DispatchTaskEntity::getDeleted, 0)
-                .eq(DispatchTaskEntity::getStatus, "FAILED"));
-        long maintenanceCount = maintenanceMapper.selectCount(new LambdaQueryWrapper<VehicleMaintenanceEntity>()
-                .eq(VehicleMaintenanceEntity::getVehicleId, vehicleId)
-                .eq(VehicleMaintenanceEntity::getDeleted, 0));
+        var incidents = dispatchQueryService.vehicleIncidents(vehicleId);
+        long openExceptions = incidents.openExceptions();
+        long failedTasks = incidents.failedTasks();
+        long maintenanceCount = vehicleManagement.countMaintenanceRecords(vehicleId);
 
         int score = 100;
         score -= Math.min(40, (int) openExceptions * 10);

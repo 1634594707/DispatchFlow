@@ -5,21 +5,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.fsd.dispatch.config.FleetEnergyProperties;
-import com.fsd.dispatch.entity.ParkingSlotEntity;
 import com.fsd.dispatch.fleet.model.FleetRuntime;
 import com.fsd.dispatch.fleet.policy.FleetChargePolicy;
 import com.fsd.dispatch.fleet.policy.FleetChargePolicyImpl;
 import com.fsd.dispatch.fleet.policy.FleetEnergyThresholdResolver;
 import com.fsd.dispatch.fleet.service.FleetRuntimeService;
-import com.fsd.dispatch.mapper.BatterySwapSessionMapper;
-import com.fsd.dispatch.mapper.ChargingPileMapper;
-import com.fsd.dispatch.mapper.ChargingSessionMapper;
-import com.fsd.dispatch.mapper.ParkingSlotMapper;
+import com.fsd.dispatch.service.ChargingAnalyticsService;
+import com.fsd.dispatch.service.DispatchAnalyticsQueryService;
 import com.fsd.dispatch.service.EnergyForecastService;
-import com.fsd.dispatch.service.ParkRoutePlannerService;
 import com.fsd.order.service.OrderAdminQueryService;
-import com.fsd.vehicle.mapper.VehicleMapper;
-import com.fsd.vehicle.service.VehicleService;
+import com.fsd.vehicle.service.FleetVehicleQueryService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Map;
@@ -37,25 +32,20 @@ class AnalyticsAdminServiceImplDispatchMetricsTest {
     private AnalyticsAdminServiceImpl service;
     private FleetRuntimeService fleetRuntimeService;
     private OrderAdminQueryService orderAdminQueryService;
-    private com.fsd.dispatch.mapper.DispatchTaskMapper dispatchTaskMapper;
 
     @BeforeEach
     void setUp() {
         fleetRuntimeService = mock(FleetRuntimeService.class);
         orderAdminQueryService = mock(OrderAdminQueryService.class);
-        dispatchTaskMapper = Mockito.mock(com.fsd.dispatch.mapper.DispatchTaskMapper.class);
         FleetEnergyProperties energyProperties = new FleetEnergyProperties();
         FleetChargePolicy chargePolicy = new FleetChargePolicyImpl(energyProperties,
                 new FleetEnergyThresholdResolver(null, energyProperties));
         service = new AnalyticsAdminServiceImpl(
-                orderAdminQueryService, dispatchTaskMapper,
-                mock(com.fsd.dispatch.mapper.DispatchExceptionRecordMapper.class),
-                mock(ChargingSessionMapper.class),
-                mock(BatterySwapSessionMapper.class),
-                mock(ChargingPileMapper.class),
-                mock(VehicleMapper.class),
+                orderAdminQueryService,
+                mock(DispatchAnalyticsQueryService.class),
+                mock(ChargingAnalyticsService.class),
+                mock(FleetVehicleQueryService.class),
                 fleetRuntimeService,
-                mock(com.fsd.dispatch.mapper.ParkMapper.class),
                 mock(com.fsd.admin.service.AdminParkScopeService.class),
                 new SimpleMeterRegistry(),
                 mock(EnergyForecastService.class),
@@ -66,9 +56,9 @@ class AnalyticsAdminServiceImplDispatchMetricsTest {
     @Test
     @DisplayName("口径逐格核对：可用/忙碌/充电/手动/低SOC/backlog/供需比")
     void dispatchMetricsFollowTheDeclaredSemantics() {
-        com.fsd.vehicle.entity.VehicleEntity v1 = vehicle(1L, "IDLE", 80);
-        com.fsd.vehicle.entity.VehicleEntity v2 = vehicle(2L, "BUSY", 25);
-        com.fsd.vehicle.entity.VehicleEntity v3 = vehicle(3L, "IDLE", 28);
+        com.fsd.vehicle.dto.FleetVehicle v1 = vehicle(1L, "IDLE", 80);
+        com.fsd.vehicle.dto.FleetVehicle v2 = vehicle(2L, "BUSY", 25);
+        com.fsd.vehicle.dto.FleetVehicle v3 = vehicle(3L, "IDLE", 28);
         Map<Long, FleetRuntime> runtimes = Map.of(
                 1L, runtime("STANDBY"),
                 2L, runtime("CHARGING"),
@@ -115,8 +105,8 @@ class AnalyticsAdminServiceImplDispatchMetricsTest {
         assertEquals(1L, rows.get(2).getOrders());
     }
 
-    private com.fsd.vehicle.entity.VehicleEntity vehicle(Long id, String dispatchStatus, Integer soc) {
-        com.fsd.vehicle.entity.VehicleEntity vehicle = new com.fsd.vehicle.entity.VehicleEntity();
+    private com.fsd.vehicle.dto.FleetVehicle vehicle(Long id, String dispatchStatus, Integer soc) {
+        com.fsd.vehicle.dto.FleetVehicle vehicle = new com.fsd.vehicle.dto.FleetVehicle();
         vehicle.setId(id);
         vehicle.setVehicleCode("SIM-" + id);
         vehicle.setOnlineStatus("ONLINE");
@@ -126,8 +116,6 @@ class AnalyticsAdminServiceImplDispatchMetricsTest {
     }
 
     private FleetRuntime runtime(String stage) {
-        ParkingSlotEntity ignored = new ParkingSlotEntity();
-        ignored.setSlotCode("X");
         FleetRuntime runtime = new FleetRuntime();
         runtime.setRuntimeStage(stage);
         return runtime;

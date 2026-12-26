@@ -1,38 +1,24 @@
 package com.fsd.dispatch.fleet.vda5050;
 
-import com.fsd.common.enums.VehicleLinkMode;
-import com.fsd.vehicle.entity.VehicleEntity;
-import com.fsd.vehicle.mapper.VehicleMapper;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import java.util.List;
+import com.fsd.vehicle.dto.FleetVehicle;
+import com.fsd.vehicle.service.FleetVehicleQueryService;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 @Component
 public class Vda5050VehicleRegistry {
 
-    private final VehicleMapper vehicleMapper;
+    private final FleetVehicleQueryService fleetQueryService;
 
-    public Vda5050VehicleRegistry(VehicleMapper vehicleMapper) {
-        this.vehicleMapper = vehicleMapper;
+    public Vda5050VehicleRegistry(FleetVehicleQueryService fleetQueryService) {
+        this.fleetQueryService = fleetQueryService;
     }
 
-    public Optional<VehicleEntity> findByIdentity(String manufacturer, String serialNumber) {
-        if (manufacturer == null || manufacturer.isBlank() || serialNumber == null || serialNumber.isBlank()) {
-            return Optional.empty();
-        }
-        Page<VehicleEntity> vehiclePage = vehicleMapper.selectPage(new Page<>(1, 1, false), new LambdaQueryWrapper<VehicleEntity>()
-                .eq(VehicleEntity::getDeleted, 0)
-                .eq(VehicleEntity::getLinkMode, VehicleLinkMode.VDA5050.name())
-                .eq(VehicleEntity::getVdaManufacturer, manufacturer.trim())
-                .eq(VehicleEntity::getVdaSerialNumber, serialNumber.trim()));
-        List<VehicleEntity> vehicleRecords = vehiclePage.getRecords();
-        VehicleEntity vehicle = vehicleRecords.isEmpty() ? null : vehicleRecords.get(0);
-        return Optional.ofNullable(vehicle);
+    public Optional<FleetVehicle> findByIdentity(String manufacturer, String serialNumber) {
+        return fleetQueryService.findVda5050(manufacturer, serialNumber);
     }
 
-    public String resolveInterfaceName(VehicleEntity vehicle) {
+    public String resolveInterfaceName(FleetVehicle vehicle) {
         if (vehicle.getVdaInterfaceName() != null && !vehicle.getVdaInterfaceName().isBlank()) {
             return vehicle.getVdaInterfaceName().trim();
         }

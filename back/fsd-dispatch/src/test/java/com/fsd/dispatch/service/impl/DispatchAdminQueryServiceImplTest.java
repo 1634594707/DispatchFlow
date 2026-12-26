@@ -2,6 +2,7 @@ package com.fsd.dispatch.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
@@ -9,6 +10,7 @@ import org.mockito.stubbing.Answer;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fsd.common.enums.DispatchTaskStatus;
+import com.fsd.common.exception.BusinessException;
 import com.fsd.dispatch.dto.DispatchTaskQueryRequest;
 import com.fsd.dispatch.entity.DispatchExceptionRecordEntity;
 import com.fsd.dispatch.entity.DispatchTaskEntity;
@@ -17,10 +19,11 @@ import com.fsd.dispatch.mapper.DispatchTaskMapper;
 import com.fsd.dispatch.service.DispatchExceptionService;
 import com.fsd.dispatch.service.DispatchTaskService;
 import com.fsd.dispatch.vo.DispatchTaskDetailResponse;
-import com.fsd.dispatch.vo.DispatchTaskListItemResponse;
-import com.fsd.order.entity.OrderEntity;
+import com.fsd.order.service.OrderQueryService;
+import com.fsd.order.service.OrderQueryService.DispatchOrder;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -48,7 +51,7 @@ class DispatchAdminQueryServiceImplTest {
     @Mock
     private com.fsd.dispatch.fleet.policy.FleetChargePolicy fleetChargePolicy;
     @Mock
-    private com.fsd.order.mapper.OrderMapper orderMapper;
+    private OrderQueryService orderQueryService;
     @Mock
     private com.fsd.dispatch.service.DispatchRouteService dispatchRouteService;
 
@@ -59,13 +62,16 @@ class DispatchAdminQueryServiceImplTest {
     void listTasksShouldAttachOpenExceptions() {
         DispatchTaskEntity task = buildTask(10L, "TSK-10", DispatchTaskStatus.MANUAL_PENDING.name());
         DispatchExceptionRecordEntity openException = buildOpenException(1L, 10L, "NO_VEHICLE");
-        when(dispatchTaskMapper.selectPage(any(), any())).thenAnswer(fillPage(List.of(task), 1));
-        when(dispatchExceptionService.listOpenExceptions()).thenReturn(List.of(openException));
-        when(orderMapper.selectList(any())).thenReturn(List.of(buildOrder(110L, 1L)));
+        when(dispatchTaskMapper.selectTaskPage(any(), any(), any())).thenAnswer(fillPage(List.of(task), 1));
+        when(exceptionRecordMapper.selectList(any())).thenReturn(List.of(openException));
+        when(orderQueryService.findDispatchOrders(List.of(110L)))
+                .thenReturn(Map.of(110L, new DispatchOrder(1L, "P1", 8L)));
 
         var tasks = dispatchAdminQueryService.listTasks();
 
         assertEquals(1, tasks.size());
+        assertEquals("P1", tasks.getFirst().getOrderPriority());
+        assertEquals(8L, tasks.getFirst().getRouteId());
         assertEquals(1, tasks.getFirst().getOpenExceptionCount());
         assertNotNull(tasks.getFirst().getPrimaryOpenException());
         assertEquals("NO_VEHICLE", tasks.getFirst().getPrimaryOpenException().getExceptionType());
@@ -100,19 +106,42 @@ class DispatchAdminQueryServiceImplTest {
     }
 
     @Test
+    void exceptionListAndDetailShouldUseTheSameOrderScope() {
+        var inPark = buildOpenException(1L, 10L, "NO_VEHICLE");
+        inPark.setOrderId(110L);
+        var outsidePark = buildOpenException(2L, 11L, "LOW_SOC");
+        outsidePark.setOrderId(111L);
+        var noOrder = buildOpenException(3L, 12L, "NO_VEHICLE");
+        when(exceptionRecordMapper.selectList(any())).thenReturn(List.of(inPark, outsidePark, noOrder));
+        var otherOrder = new DispatchOrder(2L, "P2", null);
+        when(orderQueryService.findDispatchOrders(List.of(110L, 111L)))
+                .thenReturn(Map.of(110L, new DispatchOrder(1L, "P1", null), 111L, otherOrder));
+
+        var exceptions = dispatchAdminQueryService.listExceptions(1L);
+        assertEquals(1, exceptions.size());
+        assertEquals(1L, exceptions.getFirst().getId());
+        verify(orderQueryService).findDispatchOrders(List.of(110L, 111L));
+
+        when(exceptionRecordMapper.selectById(2L)).thenReturn(outsidePark);
+        when(orderQueryService.findDispatchOrders(List.of(111L))).thenReturn(Map.of(111L, otherOrder));
+        BusinessException denied = assertThrows(BusinessException.class,
+                () -> dispatchAdminQueryService.getException(2L, 1L));
+        assertEquals("PARK_SCOPE_DENIED", denied.getCode());
+    }
+
+    @Test
     void getInterventionQueueShouldReturnManualPendingAndOpenExceptions() {
         DispatchTaskEntity manualTask = buildTask(20L, "TSK-20", DispatchTaskStatus.MANUAL_PENDING.name());
         DispatchExceptionRecordEntity openException = buildOpenException(4L, 20L, "NO_VEHICLE");
 
-        when(dispatchTaskMapper.selectCount(any())).thenReturn(0L, 1L);
-        when(dispatchTaskMapper.selectPage(any(), any()))
+        when(dispatchTaskMapper.countPoolTasks(null)).thenReturn(Map.of("manual_pending_count", 1L));
+        when(dispatchTaskMapper.selectTaskPoolPage(any(), any(), any()))
                 .thenAnswer(fillPage(List.of(), 0))
                 .thenAnswer(fillPage(List.of(manualTask), 1));
         when(dispatchExceptionService.countOpenExceptions(null)).thenReturn(1L);
         when(dispatchExceptionService.listOpenExceptions(null, 20)).thenReturn(List.of(openException));
-        when(dispatchExceptionService.listOpenExceptions()).thenReturn(List.of(openException));
+        when(exceptionRecordMapper.selectList(any())).thenReturn(List.of(openException));
         when(dispatchTaskMapper.selectList(any())).thenReturn(List.of(manualTask));
-        when(orderMapper.selectList(any())).thenReturn(List.of());
         when(dispatchTaskMapper.selectOne(any())).thenReturn(manualTask);
 
         var queue = dispatchAdminQueryService.getInterventionQueue();
@@ -126,9 +155,10 @@ class DispatchAdminQueryServiceImplTest {
     @Test
     void queryTasksShouldUseDatabasePagination() {
         DispatchTaskEntity task = buildTask(30L, "TSK-30", DispatchTaskStatus.PENDING.name());
-        when(dispatchTaskMapper.selectPage(any(), any())).thenAnswer(fillPage(List.of(task), 1));
-        when(dispatchExceptionService.listOpenExceptions()).thenReturn(List.of());
-        when(orderMapper.selectList(any())).thenReturn(List.of(buildOrder(130L, 1L)));
+        when(dispatchTaskMapper.selectTaskPoolPage(any(), any(), any())).thenAnswer(fillPage(List.of(task), 1));
+        when(exceptionRecordMapper.selectList(any())).thenReturn(List.of());
+        when(orderQueryService.findDispatchOrders(List.of(130L)))
+                .thenReturn(Map.of(130L, new DispatchOrder(1L, "P2", null)));
 
         DispatchTaskQueryRequest request = new DispatchTaskQueryRequest();
         request.setPoolStatus("PENDING");
@@ -140,6 +170,7 @@ class DispatchAdminQueryServiceImplTest {
         assertEquals(1, result.getTotal());
         assertEquals(1, result.getRecords().size());
         assertEquals("TSK-30", result.getRecords().getFirst().getTaskNo());
+        verify(dispatchTaskMapper).selectTaskPoolPage(any(), any(), any());
     }
 
     @Test
@@ -179,15 +210,6 @@ class DispatchAdminQueryServiceImplTest {
         task.setStatus(status);
         task.setDeleted(0);
         return task;
-    }
-
-    private OrderEntity buildOrder(Long orderId, Long parkId) {
-        OrderEntity order = new OrderEntity();
-        order.setId(orderId);
-        order.setParkId(parkId);
-        order.setPriority("P2");
-        order.setDeleted(0);
-        return order;
     }
 
     private DispatchExceptionRecordEntity buildOpenException(Long exceptionId, Long taskId, String type) {

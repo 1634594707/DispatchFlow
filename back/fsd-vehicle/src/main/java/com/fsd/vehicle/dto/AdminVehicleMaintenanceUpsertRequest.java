@@ -1,4 +1,4 @@
-package com.fsd.admin.dto;
+package com.fsd.vehicle.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;

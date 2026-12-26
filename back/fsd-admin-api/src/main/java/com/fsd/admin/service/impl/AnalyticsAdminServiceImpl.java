@@ -1,7 +1,5 @@
 package com.fsd.admin.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fsd.admin.service.AnalyticsAdminService;
 import com.fsd.common.exception.BusinessException;
 import com.fsd.admin.service.AdminParkScopeService;
@@ -19,27 +17,19 @@ import com.fsd.admin.vo.AdminAnalyticsHourlyPoint;
 import com.fsd.admin.vo.AdminAnalyticsTrendPoint;
 import com.fsd.admin.vo.AdminAnalyticsParkCompareItem;
 import com.fsd.admin.vo.AdminAnalyticsTypeCount;
-import com.fsd.dispatch.config.EnergyForecastProperties;
-import com.fsd.dispatch.entity.ParkEntity;
-import com.fsd.dispatch.mapper.ParkMapper;
-import com.fsd.dispatch.service.EnergyForecastService;
-import com.fsd.common.enums.ChargingSessionStatus;
 import com.fsd.admin.vo.AdminPeakCompareResponse;
-import com.fsd.dispatch.entity.BatterySwapSessionEntity;
-import com.fsd.dispatch.mapper.BatterySwapSessionMapper;
-import com.fsd.dispatch.entity.ChargingPileEntity;
-import com.fsd.dispatch.entity.ChargingSessionEntity;
-import com.fsd.dispatch.entity.DispatchExceptionRecordEntity;
-import com.fsd.dispatch.entity.DispatchTaskEntity;
+import com.fsd.dispatch.config.EnergyForecastProperties;
 import com.fsd.dispatch.fleet.service.FleetRuntimeService;
-import com.fsd.dispatch.mapper.ChargingPileMapper;
-import com.fsd.dispatch.mapper.ChargingSessionMapper;
-import com.fsd.dispatch.mapper.DispatchExceptionRecordMapper;
-import com.fsd.dispatch.mapper.DispatchTaskMapper;
+import com.fsd.dispatch.service.ChargingAnalyticsService;
+import com.fsd.dispatch.service.DispatchAnalyticsQueryService;
+import com.fsd.dispatch.service.DispatchAnalyticsQueryService.ExceptionSample;
+import com.fsd.dispatch.service.DispatchAnalyticsQueryService.TaskSample;
+import com.fsd.dispatch.service.DispatchAnalyticsQueryService.TimeOrder;
+import com.fsd.dispatch.service.EnergyForecastService;
 import com.fsd.order.service.OrderAdminQueryService;
 import com.fsd.order.vo.OrderAdminListItemResponse;
-import com.fsd.vehicle.entity.VehicleEntity;
-import com.fsd.vehicle.mapper.VehicleMapper;
+import com.fsd.vehicle.dto.FleetVehicle;
+import com.fsd.vehicle.service.FleetVehicleQueryService;
 import com.fsd.vehicle.vo.VehicleAdminListItemResponse;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -77,14 +67,10 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
     private int exportMaxRows;
 
     private final OrderAdminQueryService orderAdminQueryService;
-    private final DispatchTaskMapper dispatchTaskMapper;
-    private final DispatchExceptionRecordMapper exceptionRecordMapper;
-    private final ChargingSessionMapper chargingSessionMapper;
-    private final BatterySwapSessionMapper batterySwapSessionMapper;
-    private final ChargingPileMapper chargingPileMapper;
-    private final VehicleMapper vehicleMapper;
+    private final DispatchAnalyticsQueryService analytics;
+    private final ChargingAnalyticsService chargingAnalytics;
+    private final FleetVehicleQueryService fleetQueryService;
     private final FleetRuntimeService fleetRuntimeService;
-    private final ParkMapper parkMapper;
     private final AdminParkScopeService adminParkScopeService;
     private final MeterRegistry meterRegistry;
     private final EnergyForecastService energyForecastService;
@@ -93,28 +79,20 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
     private final com.fsd.dispatch.fleet.policy.FleetChargePolicy fleetChargePolicy;
 
     public AnalyticsAdminServiceImpl(OrderAdminQueryService orderAdminQueryService,
-                                     DispatchTaskMapper dispatchTaskMapper,
-                                     DispatchExceptionRecordMapper exceptionRecordMapper,
-                                     ChargingSessionMapper chargingSessionMapper,
-                                     BatterySwapSessionMapper batterySwapSessionMapper,
-                                     ChargingPileMapper chargingPileMapper,
-                                     VehicleMapper vehicleMapper,
+                                     DispatchAnalyticsQueryService analytics,
+                                     ChargingAnalyticsService chargingAnalytics,
+                                     FleetVehicleQueryService fleetQueryService,
                                      FleetRuntimeService fleetRuntimeService,
-                                     ParkMapper parkMapper,
                                      AdminParkScopeService adminParkScopeService,
                                      MeterRegistry meterRegistry,
                                      EnergyForecastService energyForecastService,
                                      EnergyForecastProperties energyForecastProperties,
                                      com.fsd.dispatch.fleet.policy.FleetChargePolicy fleetChargePolicy) {
         this.orderAdminQueryService = orderAdminQueryService;
-        this.dispatchTaskMapper = dispatchTaskMapper;
-        this.exceptionRecordMapper = exceptionRecordMapper;
-        this.chargingSessionMapper = chargingSessionMapper;
-        this.batterySwapSessionMapper = batterySwapSessionMapper;
-        this.chargingPileMapper = chargingPileMapper;
-        this.vehicleMapper = vehicleMapper;
+        this.analytics = analytics;
+        this.chargingAnalytics = chargingAnalytics;
+        this.fleetQueryService = fleetQueryService;
         this.fleetRuntimeService = fleetRuntimeService;
-        this.parkMapper = parkMapper;
         this.adminParkScopeService = adminParkScopeService;
         this.meterRegistry = meterRegistry;
         this.energyForecastService = energyForecastService;
@@ -126,23 +104,21 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
     public AdminAnalyticsEfficiencyResponse getEfficiency(String period, Long parkId) {
         String normalized = normalizePeriod(period);
         LocalDateTime start = rangeStart(normalized);
-        List<OrderAdminListItemResponse> orders = filterOrdersByPark(loadOrdersSince(start), parkId);
-        List<DispatchTaskEntity> tasks = filterTasksByPark(loadTasksSince(start), parkId);
+        List<OrderAdminListItemResponse> orders = orderAdminQueryService.listOrdersSince(start, parkId);
+        List<TaskSample> tasks = filterTasksByPark(analytics.tasks(start, null), parkId);
 
         List<AdminAnalyticsTrendPoint> trend = buildOrderTrend(orders, normalized, start);
         double avgDuration = tasks.stream()
-                .filter(task -> "SUCCESS".equals(task.getStatus()))
-                .filter(task -> task.getStartTime() != null && task.getFinishTime() != null)
-                .mapToLong(task -> Duration.between(task.getStartTime(), task.getFinishTime()).toMinutes())
+                .filter(task -> "SUCCESS".equals(task.status()))
+                .filter(task -> task.startTime() != null && task.finishTime() != null)
+                .mapToLong(task -> Duration.between(task.startTime(), task.finishTime()).toMinutes())
                 .average()
                 .orElse(0D);
 
-        long busyTasks = tasks.stream().filter(task -> "EXECUTING".equals(task.getStatus())).count();
-        List<VehicleEntity> onlineFleet = vehicleMapper.selectList(new LambdaQueryWrapper<VehicleEntity>()
-                        .eq(VehicleEntity::getDeleted, 0)
-                        .eq(VehicleEntity::getOnlineStatus, "ONLINE"))
+        long busyTasks = tasks.stream().filter(task -> "EXECUTING".equals(task.status())).count();
+        List<FleetVehicle> onlineFleet = fleetQueryService.listOnline()
                 .stream()
-                .filter(vehicle -> matchesVehicleEntityPark(vehicle, parkId))
+                .filter(vehicle -> matchesFleetVehiclePark(vehicle, parkId))
                 .toList();
         long onlineVehicles = onlineFleet.size();
         double utilization = onlineVehicles <= 0 ? 0D : (double) busyTasks / onlineVehicles;
@@ -164,7 +140,7 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
     @Override
     public com.fsd.admin.vo.AdminAnalyticsStationHourResponse getStationHourlyDemand(String period, Long parkId) {
         String normalized = normalizePeriod(period);
-        List<OrderAdminListItemResponse> orders = filterOrdersByPark(loadOrdersSince(rangeStart(normalized)), parkId);
+        List<OrderAdminListItemResponse> orders = orderAdminQueryService.listOrdersSince(rangeStart(normalized), parkId);
         return com.fsd.admin.vo.AdminAnalyticsStationHourResponse.builder()
                 .period(normalized)
                 .rows(buildStationHourRows(orders))
@@ -210,10 +186,10 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
      */
     /** 包级私有以便同包测试直测口径；页面与导出走同一方法，天然一致。 */
     com.fsd.admin.vo.AdminAnalyticsEfficiencyResponse.DispatchMetrics buildDispatchMetrics(
-            List<VehicleEntity> onlineFleet, List<OrderAdminListItemResponse> orders) {
+            List<FleetVehicle> onlineFleet, List<OrderAdminListItemResponse> orders) {
         int minAssignableSoc = fleetChargePolicy.minAssignableSoc();
         int lowSocLine = fleetChargePolicy.lowSocThreshold();
-        java.util.List<Long> vehicleIds = onlineFleet.stream().map(VehicleEntity::getId).toList();
+        java.util.List<Long> vehicleIds = onlineFleet.stream().map(FleetVehicle::getId).toList();
         java.util.Map<Long, com.fsd.dispatch.fleet.model.FleetRuntime> runtimes =
                 fleetRuntimeService.getBatch(vehicleIds);
 
@@ -222,7 +198,7 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
         long charging = 0L;
         long manual = 0L;
         long lowSoc = 0L;
-        for (VehicleEntity vehicle : onlineFleet) {
+        for (FleetVehicle vehicle : onlineFleet) {
             String dispatchStatus = vehicle.getDispatchStatus();
             Integer soc = vehicle.getBatteryLevel();
             if ("BUSY".equals(dispatchStatus)) {
@@ -265,17 +241,13 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
     public AdminAnalyticsExceptionResponse getExceptionAnalysis(String period, Long parkId) {
         String normalized = normalizePeriod(period);
         LocalDateTime start = rangeStart(normalized);
-        List<DispatchExceptionRecordEntity> exceptions = exceptionRecordMapper.selectList(
-                        new LambdaQueryWrapper<DispatchExceptionRecordEntity>()
-                                .ge(DispatchExceptionRecordEntity::getOccurTime, start)
-                                .orderByAsc(DispatchExceptionRecordEntity::getOccurTime))
-                .stream()
-                .filter(item -> adminParkScopeService.matchesOrder(item.getOrderId(), parkId))
+        List<ExceptionSample> exceptions = analytics.exceptions(start, null, TimeOrder.OLDEST_FIRST).stream()
+                .filter(item -> adminParkScopeService.matchesOrder(item.orderId(), parkId))
                 .toList();
 
         long total = exceptions.size();
         List<AdminAnalyticsTypeCount> typeDistribution = exceptions.stream()
-                .collect(Collectors.groupingBy(DispatchExceptionRecordEntity::getExceptionType, Collectors.counting()))
+                .collect(Collectors.groupingBy(ExceptionSample::exceptionType, Collectors.counting()))
                 .entrySet().stream()
                 .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
                 .map(entry -> AdminAnalyticsTypeCount.builder()
@@ -288,8 +260,8 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
         List<AdminAnalyticsTrendPoint> trend = buildExceptionTrend(exceptions, normalized, start);
 
         double avgResolution = exceptions.stream()
-                .filter(item -> item.getResolvedTime() != null && item.getOccurTime() != null)
-                .mapToLong(item -> Duration.between(item.getOccurTime(), item.getResolvedTime()).toMinutes())
+                .filter(item -> item.resolvedTime() != null && item.occurTime() != null)
+                .mapToLong(item -> Duration.between(item.occurTime(), item.resolvedTime()).toMinutes())
                 .average()
                 .orElse(0D);
 
@@ -313,20 +285,20 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
         LocalDateTime weekStart = target.minusDays(7).atStartOfDay();
         LocalDateTime weekEnd = target.minusDays(6).atStartOfDay();
 
-        List<OrderAdminListItemResponse> todayOrders = filterOrdersByPark(loadOrdersBetween(dayStart, dayEnd), parkId);
-        List<OrderAdminListItemResponse> yesterdayOrders = filterOrdersByPark(loadOrdersBetween(prevStart, dayStart), parkId);
-        List<OrderAdminListItemResponse> weekAgoOrders = filterOrdersByPark(loadOrdersBetween(weekStart, weekEnd), parkId);
+        List<OrderAdminListItemResponse> todayOrders = orderAdminQueryService.listOrdersBetween(dayStart, dayEnd, parkId);
+        List<OrderAdminListItemResponse> yesterdayOrders = orderAdminQueryService.listOrdersBetween(prevStart, dayStart, parkId);
+        List<OrderAdminListItemResponse> weekAgoOrders = orderAdminQueryService.listOrdersBetween(weekStart, weekEnd, parkId);
 
         long orderTotal = todayOrders.size();
         long orderCompleted = todayOrders.stream().filter(o -> "COMPLETED".equals(o.getStatus())).count();
-        List<DispatchTaskEntity> todayTasks = filterTasksByPark(loadTasksBetween(dayStart, dayEnd), parkId);
-        long taskSuccess = todayTasks.stream().filter(t -> "SUCCESS".equals(t.getStatus())).count();
+        List<TaskSample> todayTasks = filterTasksByPark(analytics.tasks(dayStart, dayEnd), parkId);
+        long taskSuccess = todayTasks.stream().filter(t -> "SUCCESS".equals(t.status())).count();
 
-        List<DispatchExceptionRecordEntity> todayExceptions = loadExceptionsBetween(dayStart, dayEnd).stream()
-                .filter(item -> adminParkScopeService.matchesOrder(item.getOrderId(), parkId))
+        List<ExceptionSample> todayExceptions = analytics.exceptions(dayStart, dayEnd, TimeOrder.OLDEST_FIRST).stream()
+                .filter(item -> adminParkScopeService.matchesOrder(item.orderId(), parkId))
                 .toList();
-        long openCount = todayExceptions.stream().filter(e -> "OPEN".equals(e.getExceptionStatus())).count();
-        long resolvedCount = todayExceptions.stream().filter(e -> !"OPEN".equals(e.getExceptionStatus())).count();
+        long openCount = todayExceptions.stream().filter(e -> "OPEN".equals(e.exceptionStatus())).count();
+        long resolvedCount = todayExceptions.stream().filter(e -> !"OPEN".equals(e.exceptionStatus())).count();
 
         double todayRate = orderTotal == 0 ? 0D : (double) orderCompleted / orderTotal;
         double yesterdayRate = yesterdayOrders.isEmpty() ? 0D
@@ -372,98 +344,38 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
 
     @Override
     public AdminAnalyticsChargingOverviewResponse getChargingOverview(Long parkId) {
-        List<ChargingSessionEntity> activeSessions = chargingSessionMapper.selectList(
-                new LambdaQueryWrapper<ChargingSessionEntity>()
-                        .eq(ChargingSessionEntity::getDeleted, 0)
-                        .eq(ChargingSessionEntity::getSessionStatus, ChargingSessionStatus.ACTIVE.name())
-                        .eq(parkId != null, ChargingSessionEntity::getParkId, parkId)
-                        .orderByDesc(ChargingSessionEntity::getStartTime));
-
-        Map<Long, VehicleEntity> vehicles = vehicleMapper.selectList(new LambdaQueryWrapper<VehicleEntity>()
-                        .eq(VehicleEntity::getDeleted, 0)
-                        .eq(parkId != null, VehicleEntity::getParkId, parkId))
-                .stream()
-                .collect(Collectors.toMap(VehicleEntity::getId, Function.identity(), (a, b) -> a));
-        Map<Long, ChargingPileEntity> piles = chargingPileMapper.selectList(new LambdaQueryWrapper<ChargingPileEntity>()
-                        .eq(ChargingPileEntity::getDeleted, 0)
-                        .eq(parkId != null, ChargingPileEntity::getParkId, parkId))
-                .stream()
-                .collect(Collectors.toMap(ChargingPileEntity::getId, Function.identity(), (a, b) -> a));
-
-        LocalDateTime now = LocalDateTime.now();
-        List<AdminAnalyticsChargingSessionItem> activeItems = activeSessions.stream()
-                .map(session -> {
-                    VehicleEntity vehicle = vehicles.get(session.getVehicleId());
-                    ChargingPileEntity pile = piles.get(session.getChargingPileId());
-                    Integer currentSoc = fleetRuntimeService.get(session.getVehicleId())
-                            .map(runtime -> runtime.getSoc())
-                            .orElse(session.getStartSoc());
-                    return AdminAnalyticsChargingSessionItem.builder()
-                            .sessionId(session.getId())
-                            .vehicleId(session.getVehicleId())
-                            .vehicleCode(vehicle == null ? String.valueOf(session.getVehicleId()) : vehicle.getVehicleCode())
-                            .chargingPileId(session.getChargingPileId())
-                            .pileCode(pile == null ? String.valueOf(session.getChargingPileId()) : pile.getPileCode())
-                            .startSoc(session.getStartSoc())
-                            .currentSoc(currentSoc)
-                            .startTime(session.getStartTime())
-                            .elapsedMinutes(Math.max(0, Duration.between(session.getStartTime(), now).toMinutes()))
-                            .build();
-                })
-                .toList();
-
-        long totalPiles = piles.size();
-        long occupied = activeSessions.stream().map(ChargingSessionEntity::getChargingPileId).distinct().count();
-
-        Page<ChargingSessionEntity> recentCompletedPage = chargingSessionMapper.selectPage(
-                new Page<>(1, 20, false),
-                new LambdaQueryWrapper<ChargingSessionEntity>()
-                        .eq(ChargingSessionEntity::getDeleted, 0)
-                        .eq(ChargingSessionEntity::getSessionStatus, ChargingSessionStatus.COMPLETED.name())
-                        .eq(parkId != null, ChargingSessionEntity::getParkId, parkId)
-                        .orderByDesc(ChargingSessionEntity::getEndTime));
-        List<ChargingSessionEntity> recentCompleted = recentCompletedPage.getRecords();
-
-        List<AdminAnalyticsChargingHistoryItem> history = recentCompleted.stream()
-                .map(session -> toHistoryItem(session, vehicles, piles))
-                .toList();
-
-        double avgSpeed = history.stream()
-                .map(AdminAnalyticsChargingHistoryItem::getChargeSpeedPerHour)
-                .filter(Objects::nonNull)
-                .mapToDouble(Double::doubleValue)
-                .average()
-                .orElse(0D);
-
-        List<BatterySwapSessionEntity> activeSwaps = batterySwapSessionMapper.selectList(
-                new LambdaQueryWrapper<BatterySwapSessionEntity>()
-                        .eq(BatterySwapSessionEntity::getStatus, "IN_PROGRESS"));
-        Page<BatterySwapSessionEntity> completedSwapsPage = batterySwapSessionMapper.selectPage(
-                new Page<>(1, 20, false),
-                new LambdaQueryWrapper<BatterySwapSessionEntity>()
-                        .eq(BatterySwapSessionEntity::getStatus, "COMPLETED")
-                        .orderByDesc(BatterySwapSessionEntity::getFinishedAt));
-        List<BatterySwapSessionEntity> completedSwaps = completedSwapsPage.getRecords();
-        double chargeDuration = history.stream()
-                .map(AdminAnalyticsChargingHistoryItem::getDurationMinutes)
-                .filter(Objects::nonNull)
-                .mapToLong(Long::longValue)
-                .sum();
-        double swapDuration = completedSwaps.stream()
-                .filter(s -> s.getStartedAt() != null && s.getFinishedAt() != null)
-                .mapToDouble(s -> Duration.between(s.getStartedAt(), s.getFinishedAt()).toMinutes())
-                .sum();
-
+        var overview = chargingAnalytics.overview(parkId);
         return AdminAnalyticsChargingOverviewResponse.builder()
-                .activeSessions(activeItems)
-                .activeSessionCount(activeItems.size())
-                .occupiedPileCount(occupied)
-                .totalPileCount(totalPiles)
-                .avgChargeSpeedPerHour(round1(avgSpeed))
-                .activeSwapSessionCount(activeSwaps.size())
-                .totalChargeDurationMinutes(round1(chargeDuration))
-                .totalSwapDurationMinutes(round1(swapDuration))
-                .recentHistory(history)
+                .activeSessions(overview.activeSessions().stream().map(session -> AdminAnalyticsChargingSessionItem.builder()
+                        .sessionId(session.sessionId())
+                        .vehicleId(session.vehicleId())
+                        .vehicleCode(session.vehicleCode())
+                        .chargingPileId(session.chargingPileId())
+                        .pileCode(session.pileCode())
+                        .startSoc(session.startSoc())
+                        .currentSoc(session.currentSoc())
+                        .startTime(session.startTime())
+                        .elapsedMinutes(session.elapsedMinutes())
+                        .build()).toList())
+                .activeSessionCount(overview.activeSessions().size())
+                .occupiedPileCount(overview.occupiedPileCount())
+                .totalPileCount(overview.totalPileCount())
+                .avgChargeSpeedPerHour(overview.avgChargeSpeedPerHour())
+                .activeSwapSessionCount(overview.activeSwapSessionCount())
+                .totalChargeDurationMinutes(overview.totalChargeDurationMinutes())
+                .totalSwapDurationMinutes(overview.totalSwapDurationMinutes())
+                .recentHistory(overview.recentHistory().stream().map(session -> AdminAnalyticsChargingHistoryItem.builder()
+                        .sessionId(session.sessionId())
+                        .vehicleId(session.vehicleId())
+                        .vehicleCode(session.vehicleCode())
+                        .pileCode(session.pileCode())
+                        .startSoc(session.startSoc())
+                        .endSoc(session.endSoc())
+                        .startTime(session.startTime())
+                        .endTime(session.endTime())
+                        .durationMinutes(session.durationMinutes())
+                        .chargeSpeedPerHour(session.chargeSpeedPerHour())
+                        .build()).toList())
                 .build();
     }
 
@@ -497,7 +409,7 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
         switch (dataset == null ? "" : dataset.toLowerCase(Locale.ROOT)) {
             case "orders" -> {
                 sb.append("orderNo,status,priority,createdAt\n");
-                filterOrdersByPark(loadOrdersSince(rangeStart(normalized)), parkId).forEach(order ->
+                orderAdminQueryService.listOrdersSince(rangeStart(normalized), parkId).forEach(order ->
                         appendRow(sb, rows, () -> sb.append(csv(order.getOrderNo())).append(',')
                                 .append(csv(order.getStatus())).append(',')
                                 .append(csv(order.getPriority())).append(',')
@@ -505,34 +417,29 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
             }
             case "tasks" -> {
                 sb.append("taskNo,status,orderId,vehicleId,createdAt,finishTime\n");
-                filterTasksByPark(loadTasksSince(rangeStart(normalized)), parkId).forEach(task ->
-                        appendRow(sb, rows, () -> sb.append(csv(task.getTaskNo())).append(',')
-                                .append(csv(task.getStatus())).append(',')
-                                .append(task.getOrderId()).append(',')
-                                .append(task.getVehicleId()).append(',')
-                                .append(task.getCreatedAt()).append(',')
-                                .append(task.getFinishTime()).append('\n')));
+                filterTasksByPark(analytics.tasks(rangeStart(normalized), null), parkId).forEach(task ->
+                        appendRow(sb, rows, () -> sb.append(csv(task.taskNo())).append(',')
+                                .append(csv(task.status())).append(',')
+                                .append(task.orderId()).append(',')
+                                .append(task.vehicleId()).append(',')
+                                .append(task.createdAt()).append(',')
+                                .append(task.finishTime()).append('\n')));
             }
             case "exceptions" -> {
                 sb.append("exceptionType,status,severity,occurTime,resolvedTime\n");
-                exceptionRecordMapper.selectList(new LambdaQueryWrapper<DispatchExceptionRecordEntity>()
-                                .ge(DispatchExceptionRecordEntity::getOccurTime, rangeStart(normalized))
-                                .orderByDesc(DispatchExceptionRecordEntity::getOccurTime))
-                        .stream()
-                        .filter(item -> adminParkScopeService.matchesOrder(item.getOrderId(), parkId))
-                        .forEach(item -> appendRow(sb, rows, () -> sb.append(csv(item.getExceptionType())).append(',')
-                                .append(csv(item.getExceptionStatus())).append(',')
-                                .append(csv(item.getSeverity())).append(',')
-                                .append(item.getOccurTime()).append(',')
-                                .append(item.getResolvedTime()).append('\n')));
+                analytics.exceptions(rangeStart(normalized), null, TimeOrder.NEWEST_FIRST).stream()
+                        .filter(item -> adminParkScopeService.matchesOrder(item.orderId(), parkId))
+                        .forEach(item -> appendRow(sb, rows, () -> sb.append(csv(item.exceptionType())).append(',')
+                                .append(csv(item.exceptionStatus())).append(',')
+                                .append(csv(item.severity())).append(',')
+                                .append(item.occurTime()).append(',')
+                                .append(item.resolvedTime()).append('\n')));
             }
             case "vehicles" -> {
                 sb.append("vehicleCode,vehicleName,onlineStatus,dispatchStatus,batteryLevel\n");
-                vehicleMapper.selectList(new LambdaQueryWrapper<VehicleEntity>()
-                                .eq(VehicleEntity::getDeleted, 0)
-                                .orderByAsc(VehicleEntity::getVehicleCode))
+                fleetQueryService.listActiveByCode()
                         .stream()
-                        .filter(vehicle -> matchesVehicleEntityPark(vehicle, parkId))
+                        .filter(vehicle -> matchesFleetVehiclePark(vehicle, parkId))
                         .forEach(vehicle -> appendRow(sb, rows, () -> sb.append(csv(vehicle.getVehicleCode())).append(',')
                                 .append(csv(vehicle.getVehicleName())).append(',')
                                 .append(csv(vehicle.getOnlineStatus())).append(',')
@@ -542,14 +449,12 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
             case "dispatch-metrics" -> {
                 // P1-1：与 getEfficiency 的 dispatchMetrics 共用 buildDispatchMetrics——页面与导出同口径
                 String normalizedPeriod = normalized;
-                List<VehicleEntity> fleet = vehicleMapper.selectList(new LambdaQueryWrapper<VehicleEntity>()
-                                .eq(VehicleEntity::getDeleted, 0)
-                                .eq(VehicleEntity::getOnlineStatus, "ONLINE"))
+                List<FleetVehicle> fleet = fleetQueryService.listOnline()
                         .stream()
-                        .filter(vehicle -> matchesVehicleEntityPark(vehicle, parkId))
+                        .filter(vehicle -> matchesFleetVehiclePark(vehicle, parkId))
                         .toList();
                 var metrics = buildDispatchMetrics(fleet,
-                        filterOrdersByPark(loadOrdersSince(rangeStart(normalizedPeriod)), parkId));
+                        orderAdminQueryService.listOrdersSince(rangeStart(normalizedPeriod), parkId));
                 sb.append("metric,value\n");
                 appendRow(sb, rows, () -> sb.append("availableVehicles,").append(metrics.getAvailableVehicles()).append('\n'));
                 appendRow(sb, rows, () -> sb.append("busyVehicles,").append(metrics.getBusyVehicles()).append('\n'));
@@ -584,32 +489,6 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
         appender.run();
     }
 
-    private AdminAnalyticsChargingHistoryItem toHistoryItem(ChargingSessionEntity session,
-                                                              Map<Long, VehicleEntity> vehicles,
-                                                              Map<Long, ChargingPileEntity> piles) {
-        VehicleEntity vehicle = vehicles.get(session.getVehicleId());
-        ChargingPileEntity pile = piles.get(session.getChargingPileId());
-        long minutes = session.getStartTime() != null && session.getEndTime() != null
-                ? Duration.between(session.getStartTime(), session.getEndTime()).toMinutes()
-                : 0L;
-        Double speed = null;
-        if (minutes > 0 && session.getStartSoc() != null && session.getEndSoc() != null) {
-            speed = round1((session.getEndSoc() - session.getStartSoc()) * 60.0 / minutes);
-        }
-        return AdminAnalyticsChargingHistoryItem.builder()
-                .sessionId(session.getId())
-                .vehicleId(session.getVehicleId())
-                .vehicleCode(vehicle == null ? String.valueOf(session.getVehicleId()) : vehicle.getVehicleCode())
-                .pileCode(pile == null ? String.valueOf(session.getChargingPileId()) : pile.getPileCode())
-                .startSoc(session.getStartSoc())
-                .endSoc(session.getEndSoc())
-                .startTime(session.getStartTime())
-                .endTime(session.getEndTime())
-                .durationMinutes(minutes)
-                .chargeSpeedPerHour(speed)
-                .build();
-    }
-
     private List<AdminAnalyticsTrendPoint> buildOrderTrend(List<OrderAdminListItemResponse> orders, String period, LocalDateTime start) {
         Map<String, List<OrderAdminListItemResponse>> grouped = groupByBucket(orders, OrderAdminListItemResponse::getCreatedAt, period, start);
         List<AdminAnalyticsTrendPoint> trend = new ArrayList<>();
@@ -626,22 +505,22 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
         return trend;
     }
 
-    private List<AdminAnalyticsTrendPoint> buildExceptionTrend(List<DispatchExceptionRecordEntity> exceptions,
+    private List<AdminAnalyticsTrendPoint> buildExceptionTrend(List<ExceptionSample> exceptions,
                                                                  String period,
                                                                  LocalDateTime start) {
-        Map<String, List<DispatchExceptionRecordEntity>> grouped = groupByBucket(
-                exceptions, DispatchExceptionRecordEntity::getOccurTime, period, start);
+        Map<String, List<ExceptionSample>> grouped = groupByBucket(
+                exceptions, ExceptionSample::occurTime, period, start);
         List<AdminAnalyticsTrendPoint> trend = new ArrayList<>();
         grouped.forEach((label, bucket) -> trend.add(AdminAnalyticsTrendPoint.builder()
                 .label(label)
                 .totalCount(bucket.size())
-                .completedCount(bucket.stream().filter(e -> !"OPEN".equals(e.getExceptionStatus())).count())
+                .completedCount(bucket.stream().filter(e -> !"OPEN".equals(e.exceptionStatus())).count())
                 .completionRate(0D)
                 .build()));
         return trend;
     }
 
-    private List<AdminAnalyticsHourlyPoint> buildPeakHours(List<OrderAdminListItemResponse> orders, List<DispatchTaskEntity> tasks) {
+    private List<AdminAnalyticsHourlyPoint> buildPeakHours(List<OrderAdminListItemResponse> orders, List<TaskSample> tasks) {
         Map<Integer, AdminAnalyticsHourlyPoint> points = new LinkedHashMap<>();
         for (int hour = 0; hour < 24; hour++) {
             points.put(hour, AdminAnalyticsHourlyPoint.builder().hour(hour).orderCount(0).taskCount(0).build());
@@ -655,10 +534,10 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
             point.setOrderCount(point.getOrderCount() + 1);
         });
         tasks.forEach(task -> {
-            if (task.getCreatedAt() == null) {
+            if (task.createdAt() == null) {
                 return;
             }
-            int hour = task.getCreatedAt().getHour();
+            int hour = task.createdAt().getHour();
             AdminAnalyticsHourlyPoint point = points.get(hour);
             point.setTaskCount(point.getTaskCount() + 1);
         });
@@ -692,34 +571,6 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
         return grouped;
     }
 
-    private List<OrderAdminListItemResponse> loadOrdersSince(LocalDateTime start) {
-        return orderAdminQueryService.listOrdersSince(start, null);
-    }
-
-    private List<OrderAdminListItemResponse> loadOrdersBetween(LocalDateTime start, LocalDateTime end) {
-        return orderAdminQueryService.listOrdersBetween(start, end, null);
-    }
-
-    private List<DispatchTaskEntity> loadTasksSince(LocalDateTime start) {
-        return dispatchTaskMapper.selectList(new LambdaQueryWrapper<DispatchTaskEntity>()
-                .eq(DispatchTaskEntity::getDeleted, 0)
-                .ge(DispatchTaskEntity::getCreatedAt, start)
-                .orderByAsc(DispatchTaskEntity::getCreatedAt));
-    }
-
-    private List<DispatchTaskEntity> loadTasksBetween(LocalDateTime start, LocalDateTime end) {
-        return dispatchTaskMapper.selectList(new LambdaQueryWrapper<DispatchTaskEntity>()
-                .eq(DispatchTaskEntity::getDeleted, 0)
-                .ge(DispatchTaskEntity::getCreatedAt, start)
-                .lt(DispatchTaskEntity::getCreatedAt, end));
-    }
-
-    private List<DispatchExceptionRecordEntity> loadExceptionsBetween(LocalDateTime start, LocalDateTime end) {
-        return exceptionRecordMapper.selectList(new LambdaQueryWrapper<DispatchExceptionRecordEntity>()
-                .ge(DispatchExceptionRecordEntity::getOccurTime, start)
-                .lt(DispatchExceptionRecordEntity::getOccurTime, end));
-    }
-
     private String normalizePeriod(String period) {
         if (period == null || period.isBlank()) {
             return "week";
@@ -743,72 +594,27 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
     @Override
     public List<AdminAnalyticsParkCompareItem> getParkComparison(String period) {
         LocalDateTime start = rangeStart(normalizePeriod(period));
-        List<OrderAdminListItemResponse> orders = loadOrdersSince(start);
-        List<DispatchTaskEntity> tasks = loadTasksSince(start);
-        List<DispatchExceptionRecordEntity> exceptions = exceptionRecordMapper.selectList(
-                new LambdaQueryWrapper<DispatchExceptionRecordEntity>()
-                        .ge(DispatchExceptionRecordEntity::getCreatedAt, start));
-
-        List<ParkEntity> parks = parkMapper.selectList(new LambdaQueryWrapper<ParkEntity>()
-                .eq(ParkEntity::getDeleted, 0)
-                .eq(ParkEntity::getStatus, "ACTIVE"));
-
-        return parks.stream()
+        return analytics.compareParks(start).stream()
                 .map(park -> AdminAnalyticsParkCompareItem.builder()
-                        .parkId(park.getId())
-                        .parkName(park.getParkName())
-                        .orderCount(orders.stream()
-                                .filter(o -> park.getId().equals(o.getParkId()))
-                                .count())
-                        .taskSuccessCount(tasks.stream()
-                                .filter(t -> park.getId().equals(resolveTaskParkId(t, orders)))
-                                .filter(t -> "SUCCESS".equals(t.getStatus()))
-                                .count())
-                        .openExceptionCount(exceptions.stream()
-                                .filter(ex -> "OPEN".equalsIgnoreCase(ex.getExceptionStatus()))
-                                .filter(ex -> {
-                                    OrderAdminListItemResponse order = orders.stream()
-                                            .filter(o -> o.getOrderId().equals(ex.getOrderId()))
-                                            .findFirst()
-                                            .orElse(null);
-                                    return order != null && park.getId().equals(order.getParkId());
-                                })
-                                .count())
+                        .parkId(park.parkId())
+                        .parkName(park.parkName())
+                        .orderCount(park.orderCount())
+                        .taskSuccessCount(park.taskSuccessCount())
+                        .openExceptionCount(park.openExceptionCount())
                         .build())
-                .sorted(Comparator.comparingLong(AdminAnalyticsParkCompareItem::getOrderCount).reversed())
                 .toList();
     }
 
-    private Long resolveTaskParkId(DispatchTaskEntity task, List<OrderAdminListItemResponse> orders) {
-        if (task.getOrderId() == null) {
-            return null;
-        }
-        return orders.stream()
-                .filter(o -> o.getOrderId().equals(task.getOrderId()))
-                .map(OrderAdminListItemResponse::getParkId)
-                .findFirst()
-                .orElse(null);
-    }
-
-    private List<OrderAdminListItemResponse> filterOrdersByPark(List<OrderAdminListItemResponse> orders, Long parkId) {
-        if (parkId == null) {
-            return orders;
-        }
-        return orders.stream()
-                .filter(order -> parkId.equals(order.getParkId()))
-                .toList();
-    }
-
-    private List<DispatchTaskEntity> filterTasksByPark(List<DispatchTaskEntity> tasks, Long parkId) {
+    private List<TaskSample> filterTasksByPark(List<TaskSample> tasks, Long parkId) {
         if (parkId == null) {
             return tasks;
         }
         return tasks.stream()
-                .filter(task -> adminParkScopeService.matchesOrder(task.getOrderId(), parkId))
+                .filter(task -> adminParkScopeService.matchesOrder(task.orderId(), parkId))
                 .toList();
     }
 
-    private boolean matchesVehicleEntityPark(VehicleEntity vehicle, Long parkId) {
+    private boolean matchesFleetVehiclePark(FleetVehicle vehicle, Long parkId) {
         if (parkId == null) {
             return true;
         }
@@ -838,27 +644,26 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
     public AdminAnalyticsChainKpiResponse getChainKpi(String period, Long parkId) {
         String normalized = normalizePeriod(period);
         LocalDateTime start = rangeStart(normalized);
-        List<DispatchTaskEntity> tasks = filterTasksByPark(loadTasksSince(start), parkId);
-        List<DispatchTaskEntity> success = tasks.stream()
-                .filter(t -> "SUCCESS".equals(t.getStatus()))
-                .filter(t -> t.getStartTime() != null && t.getFinishTime() != null)
+        List<TaskSample> tasks = filterTasksByPark(analytics.tasks(start, null), parkId);
+        List<TaskSample> success = tasks.stream()
+                .filter(t -> "SUCCESS".equals(t.status()))
+                .filter(t -> t.startTime() != null && t.finishTime() != null)
                 .toList();
         double avgCompletion = success.stream()
-                .mapToLong(t -> Duration.between(t.getStartTime(), t.getFinishTime()).toMinutes())
+                .mapToLong(t -> Duration.between(t.startTime(), t.finishTime()).toMinutes())
                 .average()
                 .orElse(0D);
         List<Long> waitMinutes = tasks.stream()
-                .filter(t -> t.getCreatedAt() != null && t.getAssignTime() != null)
-                .map(t -> Duration.between(t.getCreatedAt(), t.getAssignTime()).toMinutes())
+                .filter(t -> t.createdAt() != null && t.assignTime() != null)
+                .map(t -> Duration.between(t.createdAt(), t.assignTime()).toMinutes())
                 .sorted()
                 .toList();
         double p50 = percentile(waitMinutes, 50);
         double p90 = percentile(waitMinutes, 90);
         long days = Math.max(1, java.time.temporal.ChronoUnit.DAYS.between(start.toLocalDate(), LocalDate.now()) + 1);
-        long vehicleCount = vehicleMapper.selectList(new LambdaQueryWrapper<VehicleEntity>()
-                        .eq(VehicleEntity::getDeleted, 0))
+        long vehicleCount = fleetQueryService.listActive(null)
                 .stream()
-                .filter(v -> matchesVehicleEntityPark(v, parkId))
+                .filter(v -> matchesFleetVehiclePark(v, parkId))
                 .count();
         long successCount = success.size();
         double tasksPerVehiclePerDay = vehicleCount <= 0 ? 0D : (double) successCount / vehicleCount / days;
@@ -876,36 +681,35 @@ public class AnalyticsAdminServiceImpl implements AnalyticsAdminService {
     public AdminPeakCompareResponse getPeakCompare(String period, Long parkId) {
         String normalized = normalizePeriod(period);
         LocalDateTime start = rangeStart(normalized);
-        List<DispatchTaskEntity> tasks = filterTasksByPark(loadTasksSince(start), parkId);
+        List<TaskSample> tasks = filterTasksByPark(analytics.tasks(start, null), parkId);
         return AdminPeakCompareResponse.builder()
                 .normalMode(buildChainKpiFromTasks(tasks, normalized, parkId, "NORMAL"))
                 .peakMode(buildChainKpiFromTasks(tasks, normalized, parkId, "PEAK"))
                 .build();
     }
 
-    private AdminAnalyticsChainKpiResponse buildChainKpiFromTasks(List<DispatchTaskEntity> tasks,
+    private AdminAnalyticsChainKpiResponse buildChainKpiFromTasks(List<TaskSample> tasks,
                                                                   String period,
                                                                   Long parkId,
                                                                   String peakMode) {
-        List<DispatchTaskEntity> filtered = tasks.stream()
-                .filter(t -> peakMode.equalsIgnoreCase(t.getPeakModeAtFinish()))
-                .filter(t -> "SUCCESS".equals(t.getStatus()))
+        List<TaskSample> filtered = tasks.stream()
+                .filter(t -> peakMode.equalsIgnoreCase(t.peakModeAtFinish()))
+                .filter(t -> "SUCCESS".equals(t.status()))
                 .toList();
         double avgCompletion = filtered.stream()
-                .filter(t -> t.getStartTime() != null && t.getFinishTime() != null)
-                .mapToLong(t -> Duration.between(t.getStartTime(), t.getFinishTime()).toMinutes())
+                .filter(t -> t.startTime() != null && t.finishTime() != null)
+                .mapToLong(t -> Duration.between(t.startTime(), t.finishTime()).toMinutes())
                 .average()
                 .orElse(0D);
         List<Long> waitMinutes = tasks.stream()
-                .filter(t -> peakMode.equalsIgnoreCase(t.getPeakModeAtFinish()))
-                .filter(t -> t.getCreatedAt() != null && t.getAssignTime() != null)
-                .map(t -> Duration.between(t.getCreatedAt(), t.getAssignTime()).toMinutes())
+                .filter(t -> peakMode.equalsIgnoreCase(t.peakModeAtFinish()))
+                .filter(t -> t.createdAt() != null && t.assignTime() != null)
+                .map(t -> Duration.between(t.createdAt(), t.assignTime()).toMinutes())
                 .sorted()
                 .toList();
-        long vehicleCount = vehicleMapper.selectList(new LambdaQueryWrapper<VehicleEntity>()
-                        .eq(VehicleEntity::getDeleted, 0))
+        long vehicleCount = fleetQueryService.listActive(null)
                 .stream()
-                .filter(v -> matchesVehicleEntityPark(v, parkId))
+                .filter(v -> matchesFleetVehiclePark(v, parkId))
                 .count();
         long days = Math.max(1, java.time.temporal.ChronoUnit.DAYS.between(rangeStart(period).toLocalDate(), LocalDate.now()) + 1);
         double tasksPerVehiclePerDay = vehicleCount <= 0 ? 0D : (double) filtered.size() / vehicleCount / days;

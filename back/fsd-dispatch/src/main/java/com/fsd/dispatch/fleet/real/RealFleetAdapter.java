@@ -14,7 +14,7 @@ import com.fsd.dispatch.service.ParkStationService;
 import com.fsd.dispatch.vo.ParkStationResponse;
 import com.fsd.dispatch.service.FleetTelemetryPersistenceService;
 import com.fsd.dispatch.service.GeofenceBreachService;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -69,7 +69,7 @@ public class RealFleetAdapter implements FleetAdapter {
         return VehicleLinkMode.REAL;
     }
 
-    public boolean ingestTelemetry(VehicleEntity vehicle, VehicleTelemetryRequest request) {
+    public boolean ingestTelemetry(FleetVehicle vehicle, VehicleTelemetryRequest request) {
         FleetRuntime existing = fleetRuntimeService.get(vehicle.getId()).orElse(null);
         if (isDelayed(existing, request)) {
             return false;
@@ -116,7 +116,7 @@ public class RealFleetAdapter implements FleetAdapter {
         return true;
     }
 
-    private RouteSnapshot resolvePlannedRoute(VehicleEntity vehicle, VehicleTelemetryRequest request,
+    private RouteSnapshot resolvePlannedRoute(FleetVehicle vehicle, VehicleTelemetryRequest request,
                                               FleetRuntime existing, GeoPoint current) {
         String targetCode = request.getTargetCode();
         if (current == null || targetCode == null || targetCode.isBlank()

@@ -146,6 +146,8 @@ export interface ParkOverviewItem {
 }
 
 export interface ParkOrderSnapshot {
+  parkId?: number | null
+  failReasonMsg?: string | null
   orderId: number
   orderNo: string
   orderStatus: string

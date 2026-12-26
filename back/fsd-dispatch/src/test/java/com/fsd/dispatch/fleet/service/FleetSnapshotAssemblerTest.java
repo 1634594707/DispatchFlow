@@ -9,7 +9,7 @@ import com.fsd.dispatch.fleet.model.FleetRuntime;
 import com.fsd.dispatch.fleet.policy.FleetChargePolicy;
 import com.fsd.dispatch.fleet.policy.TelemetryFreshnessPolicy;
 import com.fsd.dispatch.geo.ParkGeoTransformService;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
@@ -26,7 +26,7 @@ class FleetSnapshotAssemblerTest {
 
     @Test
     void shouldPreferRedisGeoOverParkTransform() {
-        VehicleEntity vehicle = new VehicleEntity();
+        FleetVehicle vehicle = new FleetVehicle();
         vehicle.setId(1L);
         vehicle.setVehicleCode("REAL-001");
         vehicle.setOnlineStatus("ONLINE");
@@ -52,7 +52,7 @@ class FleetSnapshotAssemblerTest {
 
     @Test
     void shouldDeriveGeoFromParkXYWhenRedisGeoMissing() {
-        VehicleEntity vehicle = new VehicleEntity();
+        FleetVehicle vehicle = new FleetVehicle();
         vehicle.setId(2L);
         vehicle.setVehicleCode("PARK-001");
         vehicle.setOnlineStatus("ONLINE");

@@ -41,11 +41,11 @@ import com.fsd.common.exception.BusinessException;
 import com.fsd.dispatch.vo.ParkPointResponse;
 import com.fsd.dispatch.vo.ParkStationResponse;
 import com.fsd.dispatch.vo.ParkVehicleSnapshotResponse;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.order.service.OrderStateService;
+import com.fsd.order.dto.OrderSnapshot;
+import com.fsd.order.service.OrderQueryService;
 import com.fsd.vehicle.dto.VehicleReportRequest;
-import com.fsd.vehicle.entity.VehicleEntity;
-import com.fsd.vehicle.mapper.VehicleMapper;
+import com.fsd.vehicle.dto.FleetVehicle;
+import com.fsd.vehicle.service.FleetVehicleQueryService;
 import com.fsd.vehicle.service.VehicleReportService;
 import com.fsd.vehicle.service.VehicleService;
 import java.math.BigDecimal;
@@ -92,10 +92,10 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
     private final ParkPilotProperties parkPilotProperties;
     private final FleetEnergyProperties fleetEnergyProperties;
     private final FleetChargePolicy fleetChargePolicy;
-    private final VehicleMapper vehicleMapper;
+    private final FleetVehicleQueryService fleetQueryService;
     private final VehicleService vehicleService;
     private final DispatchTaskMapper dispatchTaskMapper;
-    private final OrderStateService orderStateService;
+    private final OrderQueryService orderQueryService;
     private final VehicleReportService vehicleReportService;
     private final ParkRoutePlannerService parkRoutePlannerService;
     private final ParkStationService parkStationService;
@@ -130,10 +130,10 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
     public ParkPilotSimulationServiceImpl(ParkPilotProperties parkPilotProperties,
                                           FleetEnergyProperties fleetEnergyProperties,
                                           FleetChargePolicy fleetChargePolicy,
-                                          VehicleMapper vehicleMapper,
+                                          FleetVehicleQueryService fleetQueryService,
                                           VehicleService vehicleService,
                                           DispatchTaskMapper dispatchTaskMapper,
-                                          OrderStateService orderStateService,
+                                          OrderQueryService orderQueryService,
                                           VehicleReportService vehicleReportService,
                                           ParkRoutePlannerService parkRoutePlannerService,
                                           ParkStationService parkStationService,
@@ -155,10 +155,10 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         this.parkPilotProperties = parkPilotProperties;
         this.fleetEnergyProperties = fleetEnergyProperties;
         this.fleetChargePolicy = fleetChargePolicy;
-        this.vehicleMapper = vehicleMapper;
+        this.fleetQueryService = fleetQueryService;
         this.vehicleService = vehicleService;
         this.dispatchTaskMapper = dispatchTaskMapper;
-        this.orderStateService = orderStateService;
+        this.orderQueryService = orderQueryService;
         this.vehicleReportService = vehicleReportService;
         this.parkRoutePlannerService = parkRoutePlannerService;
         this.parkStationService = parkStationService;
@@ -201,11 +201,11 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
     }
 
     private void ensurePilotFleet(String prefix, int targetCount) {
-        List<VehicleEntity> existing = listPilotVehicles(prefix);
+        List<FleetVehicle> existing = listPilotVehicles(prefix);
         Long defaultParkId = parkStationService.requireDefaultPark().getId();
         for (int i = existing.size(); i < targetCount; i++) {
             ParkPointResponse spawn = getGeoStandbySpot(null, i);
-            VehicleEntity vehicle = new VehicleEntity();
+            FleetVehicle vehicle = new FleetVehicle();
             vehicle.setParkId(defaultParkId);
             vehicle.setVehicleCode(prefix + String.format(Locale.ROOT, "%02d", i + 1));
             vehicle.setVehicleName("短驳仿真车 " + (i + 1));
@@ -218,9 +218,8 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
             vehicle.setBatteryLevel(ThreadLocalRandom.current().nextInt(80, 101));
             vehicle.setLastReportTime(LocalDateTime.now());
             vehicle.setRemark("park-pilot-geo");
-            vehicle.setDeleted(0);
             try {
-                vehicleMapper.insert(vehicle);
+                vehicle.setId(vehicleService.registerSimulatedVehicle(vehicle));
             } catch (DuplicateKeyException ex) {
                 // 兜底：滚动升级/外部初始化可能已经插入同编码车辆。跳过即可，下一轮计数会自动对齐。
                 log.info("Simulation fleet already contains {}, skip insert", vehicle.getVehicleCode());
@@ -232,9 +231,9 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
     }
 
     @Override
-    public List<ParkVehicleSnapshotResponse> buildSnapshots(List<VehicleEntity> vehicles) {
+    public List<ParkVehicleSnapshotResponse> buildSnapshots(List<FleetVehicle> vehicles) {
         return vehicles.stream()
-                .sorted(Comparator.comparing(VehicleEntity::getVehicleCode))
+                .sorted(Comparator.comparing(FleetVehicle::getVehicleCode))
                 .map(vehicle -> {
                     SimulationMotionState motion = simulationMotionStore.get(vehicle.getId());
                     if (motion != null && simulationOwner) {
@@ -273,7 +272,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         try {
             initializeVehiclesIfNeeded();
             dispatchDemandActive = hasDispatchDemand();
-            for (VehicleEntity vehicle : listPilotVehicles()) {
+            for (FleetVehicle vehicle : listPilotVehicles()) {
                 try {
                     tickVehicle(vehicle);
                 } catch (RuntimeException e) {
@@ -292,7 +291,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         }
     }
 
-    private void tickVehicle(VehicleEntity vehicle) {
+    private void tickVehicle(FleetVehicle vehicle) {
         reconcileStaleVehicleAssignment(vehicle);
         SimulationMotionState state = simulationMotionStore.getOrCreate(vehicle.getId(),
                 () -> createIdleState(vehicle, extractVehicleIndex(vehicle)));
@@ -312,7 +311,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         if (state.offlineUntil != null && state.offlineUntil.isAfter(LocalDateTime.now())) {
             vehicle.setOnlineStatus(VehicleOnlineStatus.OFFLINE.name());
             vehicle.setLastReportTime(LocalDateTime.now());
-            vehicleMapper.updateById(vehicle);
+            vehicleService.updateSimulationState(vehicle);
             recordPoint(state, vehicle);
             publishTelemetry(vehicle, state);
             return;
@@ -322,11 +321,11 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         publishTelemetry(vehicle, state);
     }
 
-    private void publishTelemetry(VehicleEntity vehicle, SimulationMotionState state) {
+    private void publishTelemetry(FleetVehicle vehicle, SimulationMotionState state) {
         simulationFleetAdapter.publishTelemetry(vehicle, state);
     }
 
-    private void processIdleVehicle(VehicleEntity vehicle, SimulationMotionState state) {
+    private void processIdleVehicle(FleetVehicle vehicle, SimulationMotionState state) {
         if (hasActiveAssignment(vehicle)) {
             vehicle.setDispatchStatus(VehicleDispatchStatus.BUSY.name());
             syncBusyStateIfNeeded(vehicle, state);
@@ -342,11 +341,11 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
             processIdleStage(vehicle, state);
         }
         vehicle.setLastReportTime(LocalDateTime.now());
-        vehicleMapper.updateById(vehicle);
+        vehicleService.updateSimulationState(vehicle);
         recordPoint(state, vehicle);
     }
 
-    private void processBusyVehicle(VehicleEntity vehicle, SimulationMotionState state) {
+    private void processBusyVehicle(FleetVehicle vehicle, SimulationMotionState state) {
         vehicle.setOnlineStatus(VehicleOnlineStatus.ONLINE.name());
         vehicle.setDispatchStatus(VehicleDispatchStatus.BUSY.name());
         switch (state.stage) {
@@ -379,7 +378,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
             case "UNLOADING" -> {
                 if (state.holdUntil != null && !LocalDateTime.now().isBefore(state.holdUntil)) {
                     submitVehicleReport(vehicle, "TASK_SUCCESS", "Delivery completed");
-                    VehicleEntity latest = vehicleMapper.selectById(vehicle.getId());
+                    FleetVehicle latest = fleetQueryService.findIncludingDeleted(vehicle.getId());
                     vehicle.setDispatchStatus(latest.getDispatchStatus());
                     vehicle.setCurrentTaskId(latest.getCurrentTaskId());
                     vehicle.setCurrentOrderId(latest.getCurrentOrderId());
@@ -396,11 +395,11 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         }
         reduceBattery(vehicle, true, state);
         vehicle.setLastReportTime(LocalDateTime.now());
-        vehicleMapper.updateById(vehicle);
+        vehicleService.updateSimulationState(vehicle);
         recordPoint(state, vehicle);
     }
 
-    private boolean advanceDeliveryLeg(VehicleEntity vehicle, SimulationMotionState state) {
+    private boolean advanceDeliveryLeg(FleetVehicle vehicle, SimulationMotionState state) {
         if (!PilotFleetSupport.isGeoPilotVehicle(vehicle)) {
             moveVehicleAlongRoute(vehicle, state);
             return state.routeIndex >= state.route.size();
@@ -417,9 +416,9 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         return state.geoFollower.isComplete();
     }
 
-    private void failDelivery(VehicleEntity vehicle, SimulationMotionState state, String message) {
+    private void failDelivery(FleetVehicle vehicle, SimulationMotionState state, String message) {
         submitVehicleReport(vehicle, "TASK_FAILED", message);
-        VehicleEntity latest = vehicleMapper.selectById(vehicle.getId());
+        FleetVehicle latest = fleetQueryService.findIncludingDeleted(vehicle.getId());
         vehicle.setDispatchStatus(latest.getDispatchStatus());
         vehicle.setCurrentTaskId(latest.getCurrentTaskId());
         vehicle.setCurrentOrderId(latest.getCurrentOrderId());
@@ -445,11 +444,11 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         return LocalDateTime.now().isAfter(state.stageStartedAt.plusSeconds(timeoutSeconds));
     }
 
-    private boolean hasActiveAssignment(VehicleEntity vehicle) {
+    private boolean hasActiveAssignment(FleetVehicle vehicle) {
         return vehicle.getCurrentTaskId() != null && vehicle.getCurrentOrderId() != null;
     }
 
-    private void clearStaleAssignmentRefs(VehicleEntity vehicle) {
+    private void clearStaleAssignmentRefs(FleetVehicle vehicle) {
         if (vehicle.getCurrentTaskId() != null || vehicle.getCurrentOrderId() != null) {
             vehicle.setCurrentTaskId(null);
             vehicle.setCurrentOrderId(null);
@@ -459,12 +458,12 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
     /**
      * 任务已结束/人工待处理但车辆仍占用 currentTaskId 时，释放为 IDLE，避免可派车长期为 0。
      */
-    private void reconcileStaleVehicleAssignment(VehicleEntity vehicle) {
+    private void reconcileStaleVehicleAssignment(FleetVehicle vehicle) {
         Long taskId = vehicle.getCurrentTaskId();
         if (taskId == null) {
             if (vehicle.getCurrentOrderId() != null) {
                 vehicle.setCurrentOrderId(null);
-                vehicleMapper.updateById(vehicle);
+                vehicleService.updateSimulationState(vehicle);
             }
             return;
         }
@@ -476,7 +475,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
             return;
         }
         vehicleService.releaseVehicle(vehicle.getId(), VehicleDispatchStatus.IDLE.name());
-        VehicleEntity refreshed = vehicleMapper.selectById(vehicle.getId());
+        FleetVehicle refreshed = fleetQueryService.findIncludingDeleted(vehicle.getId());
         if (refreshed != null) {
             vehicle.setDispatchStatus(refreshed.getDispatchStatus());
             vehicle.setCurrentTaskId(refreshed.getCurrentTaskId());
@@ -492,6 +491,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
     private boolean fleetHasAssignableVehicle(String prefix) {
         return vehicleService.listAssignableVehicles().stream()
                 .filter(vehicle -> vehicle.getVehicleCode() != null && vehicle.getVehicleCode().startsWith(prefix))
+                .map(FleetVehicle::getBatteryLevel)
                 .anyMatch(fleetChargePolicy::isAssignable);
     }
 
@@ -518,14 +518,14 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
     /** 派单积压且无可派车时，仿真车快速恢复至可派单 SOC 并退出 WAIT_CHARGING。 */
     private void recoverFleetUnderDispatchPressure(String prefix) {
         int targetSoc = fleetChargePolicy.minAssignableSoc();
-        for (VehicleEntity vehicle : listPilotVehicles(prefix)) {
+        for (FleetVehicle vehicle : listPilotVehicles(prefix)) {
             if (!VehicleOnlineStatus.ONLINE.name().equals(vehicle.getOnlineStatus())
                     || !VehicleDispatchStatus.IDLE.name().equals(vehicle.getDispatchStatus())) {
                 continue;
             }
             int soc = normalizeBattery(vehicle.getBatteryLevel());
             SimulationMotionState state = simulationMotionStore.get(vehicle.getId());
-            if (soc >= targetSoc && fleetChargePolicy.isAssignable(vehicle)) {
+            if (soc >= targetSoc && fleetChargePolicy.isAssignable(vehicle.getBatteryLevel())) {
                 continue;
             }
             if (state != null) {
@@ -545,17 +545,17 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
             vehicle.setBatteryLevel(Math.min(
                     fleetEnergyProperties.getFullSoc(),
                     Math.max(targetSoc, soc + fleetEnergyProperties.getChargeRatePerTick() * 2)));
-            vehicleMapper.updateById(vehicle);
+            vehicleService.updateSimulationState(vehicle);
         }
     }
 
-    private void syncBusyStateIfNeeded(VehicleEntity vehicle, SimulationMotionState state) {
+    private void syncBusyStateIfNeeded(FleetVehicle vehicle, SimulationMotionState state) {
         if (needsBusyResync(vehicle, state)) {
             syncBusyState(vehicle, state);
         }
     }
 
-    private boolean needsBusyResync(VehicleEntity vehicle, SimulationMotionState state) {
+    private boolean needsBusyResync(FleetVehicle vehicle, SimulationMotionState state) {
         if (!Objects.equals(state.taskId, vehicle.getCurrentTaskId())
                 || !Objects.equals(state.orderId, vehicle.getCurrentOrderId())) {
             return true;
@@ -576,8 +576,8 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
                 || "EMERGENCY_PARKING".equals(stage);
     }
 
-    private void syncBusyState(VehicleEntity vehicle, SimulationMotionState state) {
-        OrderEntity order = orderStateService.getOrder(vehicle.getCurrentOrderId());
+    private void syncBusyState(FleetVehicle vehicle, SimulationMotionState state) {
+        OrderSnapshot order = orderQueryService.getOrder(vehicle.getCurrentOrderId());
         ParkStationResponse pickup = getStation(order.getPickupPointId());
         ParkStationResponse dropoff = getStation(order.getDropoffPointId());
         DispatchTaskEntity task = vehicle.getCurrentTaskId() == null
@@ -599,12 +599,12 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         parkingFacilityService.releaseByVehicle(vehicle.getId());
     }
 
-    private void rotateDropoffTarget(SimulationMotionState state, VehicleEntity vehicle) {
+    private void rotateDropoffTarget(SimulationMotionState state, FleetVehicle vehicle) {
         setDeliveryTarget(vehicle, state, state.nextDeliveryStation, "DROPOFF");
         state.nextDeliveryStation = null;
     }
 
-    private void setDeliveryTarget(VehicleEntity vehicle, SimulationMotionState state,
+    private void setDeliveryTarget(FleetVehicle vehicle, SimulationMotionState state,
                                    ParkStationResponse station, String targetType) {
         state.targetX = station.getX();
         state.targetY = station.getY();
@@ -623,7 +623,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         }
     }
 
-    private void routeAfterDelivery(VehicleEntity vehicle, SimulationMotionState state) {
+    private void routeAfterDelivery(FleetVehicle vehicle, SimulationMotionState state) {
         if (shouldReturnToCharge(vehicle)) {
             routeToEnergyRecovery(vehicle, state);
             return;
@@ -666,7 +666,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         }
     }
 
-    private void processIdleStage(VehicleEntity vehicle, SimulationMotionState state) {
+    private void processIdleStage(FleetVehicle vehicle, SimulationMotionState state) {
         redirectIdleVehicleIfNeeded(vehicle, state);
         switch (state.stage) {
             case "WAIT_CHARGING" -> routeToCharging(vehicle, state);
@@ -682,7 +682,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
             }
             case "CHARGING" -> {
                 recoverBattery(vehicle);
-                if (dispatchDemandActive && !fleetChargePolicy.isAssignable(vehicle)) {
+                if (dispatchDemandActive && !fleetChargePolicy.isAssignable(vehicle.getBatteryLevel())) {
                     recoverBattery(vehicle);
                 }
                 if (isChargeSessionComplete(vehicle)) {
@@ -748,7 +748,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         }
     }
 
-    private void redirectIdleVehicleIfNeeded(VehicleEntity vehicle, SimulationMotionState state) {
+    private void redirectIdleVehicleIfNeeded(FleetVehicle vehicle, SimulationMotionState state) {
         if (isChargingStage(state.stage) || "RETURNING_TO_STANDBY".equals(state.stage)) {
             return;
         }
@@ -760,7 +760,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         }
     }
 
-    private void routeToEnergyRecovery(VehicleEntity vehicle, SimulationMotionState state) {
+    private void routeToEnergyRecovery(FleetVehicle vehicle, SimulationMotionState state) {
         String mode = resolveEnergyRecoveryMode();
         if ("SWAP".equalsIgnoreCase(mode) || ("AUTO".equalsIgnoreCase(mode) && vehicle.getId() % 2 == 0)) {
             routeToSwap(vehicle, state);
@@ -776,7 +776,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         return energy.getEnergyRecoveryMode() == null ? "CHARGE" : energy.getEnergyRecoveryMode();
     }
 
-    private void routeToSwap(VehicleEntity vehicle, SimulationMotionState state) {
+    private void routeToSwap(FleetVehicle vehicle, SimulationMotionState state) {
         ensureStandbyLocation(vehicle, state);
         state.busyMoveTicks = 0;
         state.pluggedIn = false;
@@ -861,7 +861,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         return records.isEmpty() ? null : records.get(0);
     }
 
-    private void bindSwap(VehicleEntity vehicle, SimulationMotionState state) {
+    private void bindSwap(FleetVehicle vehicle, SimulationMotionState state) {
         if (state.swapPoint == null) {
             return;
         }
@@ -875,14 +875,14 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
                 vehicle.getBatteryLevel() == null ? 0 : vehicle.getBatteryLevel());
     }
 
-    private void completeSwap(VehicleEntity vehicle, SimulationMotionState state) {
+    private void completeSwap(FleetVehicle vehicle, SimulationMotionState state) {
         batterySwapSessionService.completeActiveSession(vehicle.getId());
         vehicle.setBatteryLevel(fleetEnergyProperties.getFullSoc());
         state.stage = "STANDBY";
         state.swapTicks = 0;
     }
 
-    private boolean needsCharging(VehicleEntity vehicle, SimulationMotionState state) {
+    private boolean needsCharging(FleetVehicle vehicle, SimulationMotionState state) {
         if (shouldReturnToCharge(vehicle)) {
             return true;
         }
@@ -892,11 +892,11 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         return !isChargeSessionComplete(vehicle) || !state.pluggedIn;
     }
 
-    private boolean isPluggedInStandby(VehicleEntity vehicle, SimulationMotionState state) {
+    private boolean isPluggedInStandby(FleetVehicle vehicle, SimulationMotionState state) {
         return state.pluggedIn && isFullyCharged(vehicle) && "STANDBY".equals(state.stage);
     }
 
-    private void enterPluggedInStandby(VehicleEntity vehicle, SimulationMotionState state) {
+    private void enterPluggedInStandby(FleetVehicle vehicle, SimulationMotionState state) {
         ensureStandbyLocation(vehicle, state);
         state.pluggedIn = true;
         state.stage = "STANDBY";
@@ -912,7 +912,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         bindPluggedStandby(vehicle, state);
     }
 
-    private void holdPluggedInStandby(VehicleEntity vehicle, SimulationMotionState state) {
+    private void holdPluggedInStandby(FleetVehicle vehicle, SimulationMotionState state) {
         ensureStandbyLocation(vehicle, state);
         vehicle.setCurrentLongitude(state.chargingPoint.getX());
         vehicle.setCurrentLatitude(state.chargingPoint.getY());
@@ -930,7 +930,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
      * 在此基础上叠加"补能高峰错峰"：站点/园区预测到站压力达到阈值、且 SOC 距临界值仍有安全余量时，
      * 暂缓返充、等待压力回落后再充。预测缺失/超期时该方法返回 false，行为与接入前完全一致。
      */
-    private boolean shouldReturnToCharge(VehicleEntity vehicle) {
+    private boolean shouldReturnToCharge(FleetVehicle vehicle) {
         if (!fleetChargePolicy.shouldReturnToCharge(vehicle.getBatteryLevel())) {
             return false;
         }
@@ -945,15 +945,15 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         return !defer;
     }
 
-    private boolean isChargeSessionComplete(VehicleEntity vehicle) {
+    private boolean isChargeSessionComplete(FleetVehicle vehicle) {
         return fleetChargePolicy.isChargeSessionComplete(vehicle.getBatteryLevel());
     }
 
-    private boolean isFullyCharged(VehicleEntity vehicle) {
+    private boolean isFullyCharged(FleetVehicle vehicle) {
         return fleetChargePolicy.isFullyCharged(vehicle.getBatteryLevel());
     }
 
-    private boolean handleCriticalBattery(VehicleEntity vehicle, SimulationMotionState state) {
+    private boolean handleCriticalBattery(FleetVehicle vehicle, SimulationMotionState state) {
         if (!fleetChargePolicy.isCriticalSoc(vehicle.getBatteryLevel())) {
             return false;
         }
@@ -967,7 +967,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         vehicle.setOnlineStatus(VehicleOnlineStatus.ONLINE.name());
         vehicle.setDispatchStatus(VehicleDispatchStatus.IDLE.name());
         vehicle.setLastReportTime(LocalDateTime.now());
-        vehicleMapper.updateById(vehicle);
+        vehicleService.updateSimulationState(vehicle);
         recordPoint(state, vehicle);
         return true;
     }
@@ -976,7 +976,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         return fleetChargePolicy.isActivelyCharging(stage) || fleetChargePolicy.isActivelySwapping(stage);
     }
 
-    private void submitVehicleReport(VehicleEntity vehicle, String reportType, String message) {
+    private void submitVehicleReport(FleetVehicle vehicle, String reportType, String message) {
         VehicleReportRequest request = new VehicleReportRequest();
         request.setVehicleCode(vehicle.getVehicleCode());
         request.setOnlineStatus(vehicle.getOnlineStatus());
@@ -992,7 +992,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         vehicleReportService.handleReport(request);
     }
 
-    private void moveVehicle(VehicleEntity vehicle, BigDecimal targetX, BigDecimal targetY, BigDecimal maxStep) {
+    private void moveVehicle(FleetVehicle vehicle, BigDecimal targetX, BigDecimal targetY, BigDecimal maxStep) {
         if (targetX == null || targetY == null || vehicle.getCurrentLongitude() == null || vehicle.getCurrentLatitude() == null) {
             return;
         }
@@ -1011,7 +1011,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         vehicle.setCurrentLatitude(BigDecimal.valueOf(currentY + dy * ratio).setScale(3, RoundingMode.HALF_UP));
     }
 
-    private void moveVehicleAlongRoute(VehicleEntity vehicle, SimulationMotionState state) {
+    private void moveVehicleAlongRoute(FleetVehicle vehicle, SimulationMotionState state) {
         if (state.geoFollower != null && !state.geoFollower.isEmpty()) {
             advanceGeoAlongRoute(state);
             syncParkCoordsFromGeo(vehicle, state);
@@ -1032,7 +1032,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         }
     }
 
-    private void finishRouteSegment(VehicleEntity vehicle, SimulationMotionState state) {
+    private void finishRouteSegment(FleetVehicle vehicle, SimulationMotionState state) {
         if (state.route != null && !state.route.isEmpty()) {
             ParkPointResponse end = state.route.get(state.route.size() - 1);
             vehicle.setCurrentLongitude(end.getX());
@@ -1043,7 +1043,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         syncParkCoordsFromGeo(vehicle, state);
     }
 
-    private void syncParkCoordsFromGeo(VehicleEntity vehicle, SimulationMotionState state) {
+    private void syncParkCoordsFromGeo(FleetVehicle vehicle, SimulationMotionState state) {
         if (state.geoLongitude == null || state.geoLatitude == null) {
             return;
         }
@@ -1053,7 +1053,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         });
     }
 
-    private void reduceBattery(VehicleEntity vehicle, boolean busy, SimulationMotionState state) {
+    private void reduceBattery(FleetVehicle vehicle, boolean busy, SimulationMotionState state) {
         if (isChargingStage(state.stage) || isPluggedInStandby(vehicle, state)
                 || "WAIT_CHARGING".equals(state.stage)) {
             return;
@@ -1079,7 +1079,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         vehicle.setBatteryLevel(current);
     }
 
-    private void drainBatteryByGeoDistance(VehicleEntity vehicle, SimulationMotionState state, int current, int floor) {
+    private void drainBatteryByGeoDistance(FleetVehicle vehicle, SimulationMotionState state, int current, int floor) {
         double traveled = state.geoFollower.traveledMeters();
         double metersPerPercent = Math.max(50D, fleetEnergyProperties.getBusyDrainMetersPerPercent());
         double delta = traveled - state.geoTraveledAtLastDrain;
@@ -1092,7 +1092,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         state.geoTraveledAtLastDrain += steps * metersPerPercent;
     }
 
-    private void recoverBattery(VehicleEntity vehicle) {
+    private void recoverBattery(FleetVehicle vehicle) {
         int current = normalizeBattery(vehicle.getBatteryLevel());
         int fullLevel = fleetEnergyProperties.getFullSoc();
         vehicle.setBatteryLevel(Math.min(fullLevel, current + fleetEnergyProperties.getChargeRatePerTick()));
@@ -1110,7 +1110,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
                 currentY.doubleValue() - targetY.doubleValue()) <= parkPilotProperties.getVehicleSpeedPxPerSecond().doubleValue();
     }
 
-    private void recordPoint(SimulationMotionState state, VehicleEntity vehicle) {
+    private void recordPoint(SimulationMotionState state, FleetVehicle vehicle) {
         state.lastX = vehicle.getCurrentLongitude();
         state.lastY = vehicle.getCurrentLatitude();
         ParkPointResponse.ParkPointResponseBuilder trailPoint = ParkPointResponse.builder()
@@ -1130,7 +1130,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         }
     }
 
-    private void beginGeoRoute(VehicleEntity vehicle, SimulationMotionState state, GeoPoint from, GeoPoint to) {
+    private void beginGeoRoute(FleetVehicle vehicle, SimulationMotionState state, GeoPoint from, GeoPoint to) {
         if (from == null || to == null) {
             beginGeoRouteForTarget(state, vehicle.getCurrentLongitude(), vehicle.getCurrentLatitude(),
                     state.targetX, state.targetY);
@@ -1219,7 +1219,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         return parkGeoTransformService.toGcj02(station.getX(), station.getY()).orElse(null);
     }
 
-    private void planDeliveryLeg(VehicleEntity vehicle, SimulationMotionState state, GeoPoint to) {
+    private void planDeliveryLeg(FleetVehicle vehicle, SimulationMotionState state, GeoPoint to) {
         state.route = List.of();
         state.routeIndex = 0;
         state.geoFollower = null;
@@ -1264,7 +1264,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         return stationRoadSnapService.snapToNearestRoad(point).orElse(point);
     }
 
-    private SimulationMotionState createIdleState(VehicleEntity vehicle, int index) {
+    private SimulationMotionState createIdleState(FleetVehicle vehicle, int index) {
         SimulationMotionState state = new SimulationMotionState();
         if (hasActiveAssignment(vehicle)) {
             parkGeoTransformService.toGcj02(vehicle.getCurrentLongitude(), vehicle.getCurrentLatitude())
@@ -1321,7 +1321,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         return standbySpots.get(index % standbySpots.size());
     }
 
-    private ParkPointResponse getChargingSpot(VehicleEntity vehicle, int index) {
+    private ParkPointResponse getChargingSpot(FleetVehicle vehicle, int index) {
         List<ParkPointResponse> chargingSpots = listParkChargingSpots();
         if (!chargingSpots.isEmpty()) {
             return selectNearestChargingSpot(vehicle, chargingSpots)
@@ -1330,7 +1330,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         return getStandbySpot(index);
     }
 
-    private Optional<ParkPointResponse> selectNearestChargingSpot(VehicleEntity vehicle,
+    private Optional<ParkPointResponse> selectNearestChargingSpot(FleetVehicle vehicle,
                                                                   List<ParkPointResponse> chargingSpots) {
         GeoPoint position = resolveVehicleGeoPoint(vehicle);
         if (position == null) {
@@ -1352,7 +1352,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         return Optional.ofNullable(nearest);
     }
 
-    private GeoPoint resolveVehicleGeoPoint(VehicleEntity vehicle) {
+    private GeoPoint resolveVehicleGeoPoint(FleetVehicle vehicle) {
         Optional<FleetRuntime> runtime = fleetRuntimeService.get(vehicle.getId());
         if (runtime.isPresent()
                 && runtime.get().getLongitude() != null
@@ -1380,7 +1380,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
      * 是**老示意图的像素坐标**，对现役 1600×1854 画布没有意义。实测后果：20 台车被分到 6 个凭空点，
      * 3 台因此落在服务围栏外并且叠在同一个坐标上（就是本人截图里"车随便停在路边"）。
      */
-    private ParkPointResponse getGeoStandbySpot(VehicleEntity vehicle, int index) {
+    private ParkPointResponse getGeoStandbySpot(FleetVehicle vehicle, int index) {
         try {
             Long parkId = defaultParkId();
             Optional<ParkPointResponse> reserved = vehicle == null
@@ -1451,7 +1451,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         return parkChargingSpots;
     }
 
-    private void routeToStandby(VehicleEntity vehicle, SimulationMotionState state) {
+    private void routeToStandby(FleetVehicle vehicle, SimulationMotionState state) {
         if (shouldPreferCharging() && !state.pluggedIn) {
             // 走 `routeToEnergyRecovery` 而不是直接 `routeToCharging`：这里是"空闲车去补能"的入口，
             // 直接调充电会让 `energy_recovery_mode` 形同虚设 —— 实测 AUTO 档下 4 台低电车全部
@@ -1468,7 +1468,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         }
     }
 
-    private void routeToCharging(VehicleEntity vehicle, SimulationMotionState state) {
+    private void routeToCharging(FleetVehicle vehicle, SimulationMotionState state) {
         ensureStandbyLocation(vehicle, state);
         state.busyMoveTicks = 0;
         state.pluggedIn = false;
@@ -1516,7 +1516,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         return sameX && sameY;
     }
 
-    private void ensureStandbyLocation(VehicleEntity vehicle, SimulationMotionState state) {
+    private void ensureStandbyLocation(FleetVehicle vehicle, SimulationMotionState state) {
         if (state.standbyPoint == null) {
             state.standbyPoint = getGeoStandbySpot(vehicle, 0);
         }
@@ -1525,7 +1525,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         }
     }
 
-    private void routeToTarget(VehicleEntity vehicle, SimulationMotionState state, ParkPointResponse point, String targetType) {
+    private void routeToTarget(FleetVehicle vehicle, SimulationMotionState state, ParkPointResponse point, String targetType) {
         state.targetCode = point.getCode();
         state.targetType = targetType;
         state.targetX = point.getX();
@@ -1590,7 +1590,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         return parkStationService.requireDefaultPark().getId();
     }
 
-    private void bindCharging(VehicleEntity vehicle, SimulationMotionState state) {
+    private void bindCharging(FleetVehicle vehicle, SimulationMotionState state) {
         ensureStandbyLocation(vehicle, state);
         if (state.chargingPoint == null || state.chargingPoint.getCode() == null) {
             return;
@@ -1598,7 +1598,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         parkingFacilityService.markCharging(defaultParkId(), vehicle.getId(), state.chargingPoint.getCode());
     }
 
-    private void bindPluggedStandby(VehicleEntity vehicle, SimulationMotionState state) {
+    private void bindPluggedStandby(FleetVehicle vehicle, SimulationMotionState state) {
         ensureStandbyLocation(vehicle, state);
         if (state.chargingPoint == null || state.chargingPoint.getCode() == null) {
             return;
@@ -1606,7 +1606,7 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         parkingFacilityService.occupyPluggedStandby(defaultParkId(), vehicle.getId(), state.chargingPoint.getCode());
     }
 
-    private int extractVehicleIndex(VehicleEntity vehicle) {
+    private int extractVehicleIndex(FleetVehicle vehicle) {
         String code = vehicle.getVehicleCode();
         if (code == null) {
             return 0;
@@ -1625,23 +1625,21 @@ public class ParkPilotSimulationServiceImpl implements ParkPilotSimulationServic
         }
     }
 
-    private List<VehicleEntity> listPilotVehicles() {
-        return vehicleMapper.selectList(new LambdaQueryWrapper<VehicleEntity>()
-                        .eq(VehicleEntity::getDeleted, 0))
-                .stream()
+    private List<FleetVehicle> listPilotVehicles() {
+        return fleetQueryService.listActive(null).stream()
                 .filter(vehicle -> PilotFleetSupport.isPilotSimVehicleCode(vehicle.getVehicleCode()))
                 .filter(this::isSimulationVehicle)
-                .sorted(Comparator.comparing(VehicleEntity::getVehicleCode))
+                .sorted(Comparator.comparing(FleetVehicle::getVehicleCode))
                 .toList();
     }
 
-    private List<VehicleEntity> listPilotVehicles(String prefix) {
+    private List<FleetVehicle> listPilotVehicles(String prefix) {
         return listPilotVehicles().stream()
                 .filter(vehicle -> vehicle.getVehicleCode() != null && vehicle.getVehicleCode().startsWith(prefix))
                 .toList();
     }
 
-    private boolean isSimulationVehicle(VehicleEntity vehicle) {
+    private boolean isSimulationVehicle(FleetVehicle vehicle) {
         return VehicleLinkMode.isSimulated(vehicle.getLinkMode());
     }
 }

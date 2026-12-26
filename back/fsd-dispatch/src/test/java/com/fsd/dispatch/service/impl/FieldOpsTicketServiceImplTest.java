@@ -1,4 +1,4 @@
-package com.fsd.admin.service.impl;
+package com.fsd.dispatch.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -6,36 +6,35 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.fsd.admin.entity.AdminUserEntity;
-import com.fsd.admin.service.FieldOpsTicketAdminService;
 import com.fsd.common.exception.BusinessException;
 import com.fsd.dispatch.entity.DispatchExceptionRecordEntity;
 import com.fsd.dispatch.entity.FieldOpsTicketEntity;
 import com.fsd.dispatch.mapper.DispatchExceptionRecordMapper;
 import com.fsd.dispatch.mapper.FieldOpsTicketMapper;
 import com.fsd.dispatch.service.DispatchExceptionService;
+import com.fsd.dispatch.service.FieldOpsAssigneeDirectory;
+import com.fsd.dispatch.service.FieldOpsTicketService;
 import com.fsd.order.service.OrderQueryService;
-import com.fsd.admin.mapper.AdminUserMapper;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-class FieldOpsTicketAdminServiceImplTest {
+class FieldOpsTicketServiceImplTest {
 
     private FieldOpsTicketMapper ticketMapper;
     private DispatchExceptionRecordMapper exceptionRecordMapper;
-    private AdminUserMapper adminUserMapper;
+    private FieldOpsAssigneeDirectory assigneeDirectory;
     private OrderQueryService orderQueryService;
-    private FieldOpsTicketAdminService service;
+    private FieldOpsTicketService service;
 
     @BeforeEach
     void setUp() {
         ticketMapper = mock(FieldOpsTicketMapper.class);
         exceptionRecordMapper = mock(DispatchExceptionRecordMapper.class);
-        adminUserMapper = mock(AdminUserMapper.class);
+        assigneeDirectory = mock(FieldOpsAssigneeDirectory.class);
         orderQueryService = mock(OrderQueryService.class);
-        service = new FieldOpsTicketAdminServiceImpl(
-                ticketMapper, exceptionRecordMapper, adminUserMapper,
+        service = new FieldOpsTicketServiceImpl(
+                ticketMapper, exceptionRecordMapper, assigneeDirectory,
                 mock(DispatchExceptionService.class), orderQueryService);
     }
 
@@ -48,10 +47,10 @@ class FieldOpsTicketAdminServiceImplTest {
         when(exceptionRecordMapper.selectById(102L)).thenReturn(exception(102L, 1002L));
         when(orderQueryService.findParkId(1001L)).thenReturn(7L);
         when(orderQueryService.findParkId(1002L)).thenReturn(8L);
-        when(adminUserMapper.selectById(1L)).thenReturn(user(1L));
+        when(assigneeDirectory.displayName(1L)).thenReturn("Operator");
 
         assertEquals(List.of(11L), service.listTickets(null, null, 7L).stream()
-                .map(response -> response.getId()).toList());
+                .map(response -> response.id()).toList());
     }
 
     @Test
@@ -94,12 +93,5 @@ class FieldOpsTicketAdminServiceImplTest {
         exception.setExceptionType("TEST");
         exception.setExceptionMsg("test");
         return exception;
-    }
-
-    private AdminUserEntity user(Long id) {
-        AdminUserEntity user = new AdminUserEntity();
-        user.setId(id);
-        user.setDisplayName("Operator");
-        return user;
     }
 }

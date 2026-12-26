@@ -13,6 +13,18 @@ export default tseslint.config(
     ignores: ['dist/**', 'node_modules/**', 'scripts/**', 'test-results/**', 'src/types/api.gen.ts'],
   },
   {
+    files: ['src/utils/request.ts', 'src/api/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          group: ['@/stores', '@/stores/**', '@/router', '@/router/**', '@/views/**', '@/requestEffects',
+            '**/stores/**', '**/router', '**/router/**', '**/views/**', '**/requestEffects', 'pinia', 'vue-router'],
+          message: '请求层的状态和路由副作用由 main.ts 注册。',
+        }],
+      }],
+    },
+  },
+  {
     files: ['**/*.vue'],
     languageOptions: {
       parser: vueParser,

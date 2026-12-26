@@ -145,6 +145,10 @@ public class ParkOrderIdempotencyServiceImpl implements ParkOrderIdempotencyServ
                 String.valueOf(request.getRouteId()),
                 safe(normalizePriority(request.getPriority())),
                 safe(request.getRemark() == null ? null : request.getRemark().trim()));
+        // 无重量的旧请求沿用原指纹。带重量时用独立前缀，避免与备注内容混淆。
+        if (request.getWeight() != null) {
+            canonical = "kg=" + request.getWeight().stripTrailingZeros().toPlainString() + "\u001f" + canonical;
+        }
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(digest.digest(canonical.getBytes(StandardCharsets.UTF_8)));

@@ -2,7 +2,7 @@ package com.fsd.dispatch.fleet.vda5050;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fsd.dispatch.dto.VehicleTelemetryRequest;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
@@ -14,7 +14,7 @@ public final class Vda5050StateMapper {
     private Vda5050StateMapper() {
     }
 
-    public static VehicleTelemetryRequest toTelemetry(VehicleEntity vehicle, JsonNode state, long fallbackSeq) {
+    public static VehicleTelemetryRequest toTelemetry(FleetVehicle vehicle, JsonNode state, long fallbackSeq) {
         VehicleTelemetryRequest request = new VehicleTelemetryRequest();
         request.setVehicleCode(vehicle.getVehicleCode());
         request.setRuntimeStage(resolveRuntimeStage(state));

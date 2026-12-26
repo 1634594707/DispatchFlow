@@ -7,7 +7,7 @@ import com.fsd.common.enums.VehicleOnlineStatus;
 import com.fsd.dispatch.dto.VehicleTelemetryRequest;
 import com.fsd.dispatch.fleet.FleetAdapterRegistry;
 import com.fsd.vehicle.dto.VehicleReportRequest;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.service.VehicleService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,7 +45,7 @@ public class Vda5050StateIngestService {
     }
 
     @Transactional
-    public void ingestState(VehicleEntity vehicle, String payload) {
+    public void ingestState(FleetVehicle vehicle, String payload) {
         if (!VehicleLinkMode.VDA5050.name().equals(vehicle.getLinkMode())) {
             return;
         }

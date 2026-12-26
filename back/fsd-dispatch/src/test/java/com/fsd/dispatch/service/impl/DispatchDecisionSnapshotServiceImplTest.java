@@ -15,8 +15,8 @@ import com.fsd.dispatch.core.RankedCandidate;
 import com.fsd.dispatch.dispatch.DispatchAssignResult;
 import com.fsd.dispatch.entity.DispatchDecisionSnapshotEntity;
 import com.fsd.dispatch.mapper.DispatchDecisionSnapshotMapper;
-import com.fsd.order.entity.OrderEntity;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.dispatch.service.DispatchDecisionSnapshotService.DecisionOrder;
+import com.fsd.vehicle.dto.FleetVehicle;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
@@ -38,8 +38,8 @@ class DispatchDecisionSnapshotServiceImplTest {
         return counter == null ? 0D : counter.count();
     }
 
-    private static VehicleEntity vehicle(long id, String code) {
-        VehicleEntity entity = new VehicleEntity();
+    private static FleetVehicle vehicle(long id, String code) {
+        FleetVehicle entity = new FleetVehicle();
         entity.setId(id);
         entity.setVehicleCode(code);
         return entity;
@@ -63,12 +63,8 @@ class DispatchDecisionSnapshotServiceImplTest {
         return trace;
     }
 
-    private static OrderEntity order() {
-        OrderEntity order = new OrderEntity();
-        order.setId(1001L);
-        order.setOrderNo("SO-1001");
-        order.setDispatchTaskId(55L);
-        return order;
+    private static DecisionOrder order() {
+        return new DecisionOrder(1001L, "SO-1001", 55L);
     }
 
     private DispatchDecisionSnapshotEntity capture() {
@@ -87,7 +83,7 @@ class DispatchDecisionSnapshotServiceImplTest {
         DispatchAssignResult result = DispatchAssignResult.success(
                 vehicle(1L, "PARK-AV-01"), "Selected PARK-AV-01", 10.0D, 8.0D, 2.0D, 0D);
 
-        service.record(order(), 1L, trace(ranked), result, 4321L);
+        service.record(order(), trace(ranked), result, 4321L);
 
         DispatchDecisionSnapshotEntity saved = capture();
         assertEquals(55L, saved.getTaskId());
@@ -112,7 +108,7 @@ class DispatchDecisionSnapshotServiceImplTest {
         DispatchAssignResult result = DispatchAssignResult.success(
                 vehicle(2L, "PARK-AV-02"), "Selected PARK-AV-02", 14.5D, 12.0D, 2.5D, 0D);
 
-        service.record(order(), 1L, trace(ranked), result, 100L);
+        service.record(order(), trace(ranked), result, 100L);
 
         DispatchDecisionSnapshotEntity saved = capture();
         // 为避时空冲突放弃更优候选时，分差为负 —— 这是可证明性要保留的信息，不是脏数据
@@ -129,7 +125,7 @@ class DispatchDecisionSnapshotServiceImplTest {
         DispatchAssignResult result = DispatchAssignResult.success(
                 vehicle(1L, "PARK-AV-01"), "Selected PARK-AV-01", 10.0D, 8.0D, 2.0D, 0D);
 
-        service.record(order(), 1L, trace(ranked), result, 100L);
+        service.record(order(), trace(ranked), result, 100L);
 
         DispatchDecisionSnapshotEntity saved = capture();
         assertEquals(2, saved.getTieCount());
@@ -144,7 +140,7 @@ class DispatchDecisionSnapshotServiceImplTest {
         DispatchAssignResult result = DispatchAssignResult.failure(
                 DispatchAssignFailReason.UNREACHABLE, "Pickup station is not reachable");
 
-        service.record(order(), 1L, trace, result, 50L);
+        service.record(order(), trace, result, 50L);
 
         DispatchDecisionSnapshotEntity saved = capture();
         assertEquals("UNREACHABLE", saved.getFailReason());
@@ -161,7 +157,7 @@ class DispatchDecisionSnapshotServiceImplTest {
         DispatchAssignResult result = DispatchAssignResult.success(
                 vehicle(1L, "PARK-AV-01"), "Selected PARK-AV-01", 10.0D, 8.0D, 2.0D, 0D);
 
-        service.record(order(), 1L, trace(ranked), result, 100L);
+        service.record(order(), trace(ranked), result, 100L);
 
         assertEquals(1D, snapshotCount("failed"), 1e-9,
                 "写失败必须留下指标点：只有 WARN 日志的降级，事后无法被告警发现（同 §13.15 那条教训）");
@@ -174,7 +170,7 @@ class DispatchDecisionSnapshotServiceImplTest {
         DispatchAssignResult result = DispatchAssignResult.success(
                 vehicle(1L, "PARK-AV-01"), "Selected PARK-AV-01", 10.0D, 8.0D, 2.0D, 0D);
 
-        service.record(order(), 1L, trace(ranked), result, 100L);
+        service.record(order(), trace(ranked), result, 100L);
 
         assertEquals(1D, snapshotCount("ok"), 1e-9, "有分母才能算失败率");
         assertEquals(0D, snapshotCount("failed"), 1e-9);

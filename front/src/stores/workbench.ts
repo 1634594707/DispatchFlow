@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { getDispatchWorkbench, queryTaskPool } from '@/api/dispatch'
 import { useParkScopeStore } from '@/stores/parkScope'
 import { autoAssignTask, manualAssignTask } from '@/api/task'
@@ -12,7 +12,7 @@ import { exceptionDedupKey } from '@/utils/notificationDisplay'
 
 const TASK_ORDER_KEY = 'fsd_workbench_task_order'
 
-export type WorkbenchTaskFilter = 'ALL' | 'PENDING' | 'MANUAL_PENDING'
+export type WorkbenchTaskFilter = 'ALL' | 'PENDING' | 'MANUAL_PENDING' | 'URGENT' | 'OVERDUE'
 
 export const useWorkbenchStore = defineStore('workbench', () => {
   const parkScope = useParkScopeStore()
@@ -45,6 +45,19 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   const selectedExceptionId = ref<number | null>(null)
   const taskFilter = ref<WorkbenchTaskFilter>('ALL')
   const manualTaskOrder = ref<number[]>(loadManualTaskOrder())
+
+  watch(() => parkScope.scopeVersion, () => {
+    selectedTaskId.value = selectedExceptionId.value = null
+    parkLayout.value = lastQueueAt.value = null
+    parkVehicles.value = []
+    poolTasks.value = []
+    openExceptions.value = []
+    loading.value = poolLoading.value = false
+    queueError.value = poolError.value = null
+    poolPageNo.value = 1
+    poolTotal.value = pendingCount.value = manualPendingCount.value = openExceptionCount.value = 0
+    assignableVehicleCount.value = pluggedStandbyCount.value = chargingCount.value = onlineVehicleCount.value = 0
+  }, { flush: 'sync' })
 
   function loadManualTaskOrder(): number[] {
     try {
@@ -98,7 +111,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
 
   /** 当前园区范围键：请求合并与过期响应判定都以"发起时"的这个值为准（P0-04）。 */
   function scopeKey() {
-    return String(parkScope.selectedParkId ?? 'ALL')
+    return `${parkScope.scopeVersion}:${parkScope.selectedParkId ?? 'ALL'}`
   }
 
   /**
@@ -155,7 +168,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       console.error('Failed to fetch task pool', e)
       poolError.value = e instanceof Error ? e.message : String(e)
     } finally {
-      if (!context.silent) {
+      if (!context.silent && scopeKey() === context.parkKey && mapPoolFilter() === context.filter) {
         poolLoading.value = false
       }
     }
@@ -210,7 +223,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       console.error('Failed to fetch intervention queue', e)
       queueError.value = e instanceof Error ? e.message : String(e)
     } finally {
-      if (!options?.silent) {
+      if (!options?.silent && scopeKey() === key) {
         loading.value = false
       }
     }
@@ -219,6 +232,16 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   async function loadMoreTasks() {
     if (!poolHasMore.value || poolLoading.value) return
     await fetchTaskPool({ append: true })
+  }
+
+  async function setTaskFilter(filter: WorkbenchTaskFilter) {
+    if (taskFilter.value === filter) return
+    taskFilter.value = filter
+    selectedTaskId.value = null
+    poolTasks.value = []
+    poolTotal.value = 0
+    poolPageNo.value = 1
+    await fetchTaskPool({ force: true })
   }
 
   async function dispatchAuto(taskId: number) {
@@ -234,7 +257,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   }
 
   async function resolveOpenException(exceptionId: number, payload: ResolveExceptionRequest) {
-    await resolveException(exceptionId, payload)
+    await resolveException(exceptionId, { ...payload, parkId: parkScope.selectedParkId })
     await fetchQueue({ force: true })
   }
 
@@ -315,6 +338,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     fetchQueue,
     fetchTaskPool,
     loadMoreTasks,
+    setTaskFilter,
     dispatchAuto,
     dispatchManual,
     resolveOpenException,

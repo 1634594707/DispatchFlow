@@ -15,7 +15,7 @@ import com.fsd.dispatch.mapper.ParkingSlotMapper;
 import com.fsd.dispatch.service.ChargingSessionService;
 import com.fsd.dispatch.service.ParkingFacilityService;
 import com.fsd.dispatch.vo.ParkPointResponse;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.service.VehicleService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -158,47 +158,25 @@ public class ParkingFacilityServiceImpl implements ParkingFacilityService {
                 .set("status", ParkingSlotStatus.FREE.name()));
     }
 
-    /** 像素坐标的"在场"容差（画布 1600×1854 对应约 4.2 km 宽，2 px ≈ 2.6 m）。 */
-    private static final double PRESENT_TOLERANCE_PX = 2.0D;
-    /** GCJ 坐标的"在场"容差 ≈ 2 m。SIM 行的 current_longitude 存像素、真车行存经纬度，所以两边都比一次。 */
-    private static final double PRESENT_TOLERANCE_DEG = 0.00002D;
-
     @Override
     @Transactional
     public int releaseOrphanEnergySlots() {
-        List<ParkingSlotEntity> orphans = parkingSlotMapper.selectList(new QueryWrapper<ParkingSlotEntity>()
-                .eq("deleted", 0)
-                .isNotNull("occupied_vehicle_id")
-                // ⚠ 只放 OCCUPIED / CHARGING，**绝不能碰 RESERVED**：`reserveSlot` 之后、车开到桩之前
-                // 那一段就是"RESERVED + 无会话 + 人不在位"，三条判据全都满足 —— 放掉它就是把正在
-                // 路上的车的桩位抽走，它到桩前 markCharging 必抛"occupied by another vehicle"
-                // （第 15 轮上线后 30 分钟内 26 条 ERROR 就是这么来的）。
-                // 生产那 22 个孤儿全是 OCCUPIED，所以不收 RESERVED 不影响这次要修的问题。
-                .in("status", ParkingSlotStatus.OCCUPIED.name(), ParkingSlotStatus.CHARGING.name())
-                // 只管补能位：待命位没有会话可查，按①判会把正常待命的车全放掉
-                .apply("EXISTS (SELECT 1 FROM t_charging_pile p"
-                        + " WHERE p.parking_slot_id = t_parking_slot.id AND p.deleted = 0)")
-                .apply("NOT EXISTS (SELECT 1 FROM t_charging_session cs"
-                        + " WHERE cs.deleted = 0 AND cs.session_status = 'ACTIVE'"
-                        + " AND cs.vehicle_id = t_parking_slot.occupied_vehicle_id)")
-                .apply("NOT EXISTS (SELECT 1 FROM t_vehicle v"
-                        + " WHERE v.id = t_parking_slot.occupied_vehicle_id AND v.deleted = 0"
-                        + " AND ((ABS(t_parking_slot.coord_x - v.current_longitude) < {0}"
-                        + " AND ABS(t_parking_slot.coord_y - v.current_latitude) < {1})"
-                        + " OR (ABS(t_parking_slot.coord_lng - v.current_longitude) < {2}"
-                        + " AND ABS(t_parking_slot.coord_lat - v.current_latitude) < {2})))",
-                        PRESENT_TOLERANCE_PX, PRESENT_TOLERANCE_PX, PRESENT_TOLERANCE_DEG));
-        for (ParkingSlotEntity slot : orphans) {
-            parkingSlotMapper.update(null, new UpdateWrapper<ParkingSlotEntity>()
-                    .eq("id", slot.getId())
-                    .set("occupied_vehicle_id", null)
-                    .set("status", ParkingSlotStatus.FREE.name()));
+        int released = 0;
+        for (ParkingSlotEntity slot : parkingSlotMapper.selectOrphanEnergySlots()) {
+            // 扫描后可能已改绑、到位或开始充电。更新时重验，通过后才同步释放关联桩。
+            if (parkingSlotMapper.releaseOrphanEnergySlot(slot.getId(), slot.getOccupiedVehicleId()) != 1) {
+                continue;
+            }
             chargingPileMapper.update(null, new UpdateWrapper<ChargingPileEntity>()
                     .eq("parking_slot_id", slot.getId())
+                    .eq("deleted", 0)
+                    .and(pile -> pile.eq("occupied_vehicle_id", slot.getOccupiedVehicleId())
+                            .or().isNull("occupied_vehicle_id"))
                     .set("occupied_vehicle_id", null)
                     .set("status", ParkingSlotStatus.FREE.name()));
+            released++;
         }
-        return orphans.size();
+        return released;
     }
 
     /** 释放这台车在**其它**位上的 RESERVED 绑定（保留刚占下的 `keepSlotId`）。 */
@@ -462,7 +440,7 @@ public class ParkingFacilityServiceImpl implements ParkingFacilityService {
     }
 
     private int resolveVehicleSoc(Long vehicleId) {
-        VehicleEntity vehicle = vehicleService.getById(vehicleId);
+        FleetVehicle vehicle = vehicleService.getById(vehicleId);
         return vehicle == null || vehicle.getBatteryLevel() == null ? 0 : vehicle.getBatteryLevel();
     }
 

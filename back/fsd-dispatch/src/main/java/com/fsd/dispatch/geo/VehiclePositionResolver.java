@@ -3,7 +3,7 @@ package com.fsd.dispatch.geo;
 import com.fsd.common.enums.VehicleLinkMode;
 import com.fsd.dispatch.geo.ParkGeoTransformService.GeoPoint;
 import com.fsd.dispatch.geo.ParkGeoTransformService.ParkPoint;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import java.math.BigDecimal;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
@@ -21,9 +21,9 @@ import org.springframework.stereotype.Service;
  *
  * <p>本类把这条规则收敛到一处，两个出口按<b>消费者所在的空间</b>命名：
  * <ul>
- *   <li>{@link #toPark(VehicleEntity)} —— 像素空间消费者（{@code nearestNode}/{@code buildRoute}/
+ *   <li>{@link #toPark(FleetVehicle)} —— 像素空间消费者（{@code nearestNode}/{@code buildRoute}/
  *       {@code isReachable}/MAPF/热力分桶/轨迹像素）；</li>
- *   <li>{@link #toGeo(VehicleEntity)} —— 经纬度空间消费者（haversine、快照对外位置、热力球）。</li>
+ *   <li>{@link #toGeo(FleetVehicle)} —— 经纬度空间消费者（haversine、快照对外位置、热力球）。</li>
  * </ul>
  * 换算域未配置（{@code reference-points} 缺失）时 {@code fromGcj02}/{@code toGcj02} 返回空，
  * 调用方按"位置未知"处理，而不是把另一种空间的数值当成自己的喂进路网。
@@ -38,12 +38,12 @@ public class VehiclePositionResolver {
     }
 
     /** 该车的坐标列是否存 schematic 像素（仿真链路），否则存 GCJ-02。 */
-    public boolean storesSchematicXy(VehicleEntity vehicle) {
+    public boolean storesSchematicXy(FleetVehicle vehicle) {
         return VehicleLinkMode.isSimulated(vehicle.getLinkMode());
     }
 
     /** 像素位（schematic x/y），供路由/吸附/渲染。列缺失或换算域不可用时返回空。 */
-    public Optional<ParkPoint> toPark(VehicleEntity vehicle) {
+    public Optional<ParkPoint> toPark(FleetVehicle vehicle) {
         return toPark(vehicle.getLinkMode(), vehicle.getCurrentLongitude(), vehicle.getCurrentLatitude());
     }
 
@@ -59,7 +59,7 @@ public class VehiclePositionResolver {
     }
 
     /** GCJ-02 位（真实经纬度），供 haversine 距离与对外位置。 */
-    public Optional<GeoPoint> toGeo(VehicleEntity vehicle) {
+    public Optional<GeoPoint> toGeo(FleetVehicle vehicle) {
         return toGeo(vehicle.getLinkMode(), vehicle.getCurrentLongitude(), vehicle.getCurrentLatitude());
     }
 

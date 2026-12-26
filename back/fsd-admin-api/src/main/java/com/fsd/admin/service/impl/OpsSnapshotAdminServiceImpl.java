@@ -1,6 +1,5 @@
 package com.fsd.admin.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fsd.admin.service.OpsSnapshotAdminService;
 import com.fsd.admin.service.VerticalAdminService;
 import com.fsd.admin.vo.AdminHubOverviewResponse;
@@ -10,8 +9,8 @@ import com.fsd.admin.vo.AdminOpsVehicleItem;
 import com.fsd.dispatch.config.FleetEnergyProperties;
 import com.fsd.dispatch.geo.ParkGeoTransformService.ParkPoint;
 import com.fsd.dispatch.geo.VehiclePositionResolver;
-import com.fsd.vehicle.entity.VehicleEntity;
-import com.fsd.vehicle.mapper.VehicleMapper;
+import com.fsd.vehicle.dto.FleetVehicle;
+import com.fsd.vehicle.service.FleetVehicleQueryService;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -24,16 +23,16 @@ import org.springframework.stereotype.Service;
 @Service
 public class OpsSnapshotAdminServiceImpl implements OpsSnapshotAdminService {
 
-    private final VehicleMapper vehicleMapper;
+    private final FleetVehicleQueryService fleetQueryService;
     private final VerticalAdminService verticalAdminService;
     private final FleetEnergyProperties fleetEnergyProperties;
     private final VehiclePositionResolver vehiclePositionResolver;
 
-    public OpsSnapshotAdminServiceImpl(VehicleMapper vehicleMapper,
+    public OpsSnapshotAdminServiceImpl(FleetVehicleQueryService fleetQueryService,
                                        VerticalAdminService verticalAdminService,
                                        FleetEnergyProperties fleetEnergyProperties,
                                        VehiclePositionResolver vehiclePositionResolver) {
-        this.vehicleMapper = vehicleMapper;
+        this.fleetQueryService = fleetQueryService;
         this.verticalAdminService = verticalAdminService;
         this.fleetEnergyProperties = fleetEnergyProperties;
         this.vehiclePositionResolver = vehiclePositionResolver;
@@ -41,11 +40,10 @@ public class OpsSnapshotAdminServiceImpl implements OpsSnapshotAdminService {
 
     @Override
     public AdminOpsSnapshotResponse getSnapshot(Long parkId) {
-        List<VehicleEntity> vehicles = vehicleMapper.selectList(new LambdaQueryWrapper<VehicleEntity>()
-                .eq(VehicleEntity::getDeleted, 0));
+        List<FleetVehicle> vehicles = fleetQueryService.listActive(null);
         Map<String, ClusterAcc> clusters = new HashMap<>();
         List<AdminOpsVehicleItem> offline = new ArrayList<>();
-        for (VehicleEntity vehicle : vehicles) {
+        for (FleetVehicle vehicle : vehicles) {
             if ("OFFLINE".equals(vehicle.getOnlineStatus())
                     && vehicle.getLastReportTime() != null
                     && Duration.between(vehicle.getLastReportTime(), LocalDateTime.now()).toMinutes() >= 5) {

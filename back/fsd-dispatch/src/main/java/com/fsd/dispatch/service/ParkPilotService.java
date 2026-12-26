@@ -8,7 +8,7 @@ import com.fsd.dispatch.vo.ParkResponse;
 import com.fsd.dispatch.vo.ParkStationResponse;
 import com.fsd.dispatch.vo.ParkTrackResponse;
 import com.fsd.dispatch.vo.ParkVehicleSnapshotResponse;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import java.util.List;
 
 public interface ParkPilotService {
@@ -25,7 +25,7 @@ public interface ParkPilotService {
 
     ParkStationResponse getStation(Long stationId);
 
-    VehicleEntity selectNearestVehicle(List<VehicleEntity> candidates, Long stationId);
+    FleetVehicle selectNearestVehicle(List<FleetVehicle> candidates, Long stationId);
 
     List<ParkVehicleSnapshotResponse> listVehicleSnapshots();
 

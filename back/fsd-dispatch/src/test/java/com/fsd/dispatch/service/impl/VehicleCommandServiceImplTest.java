@@ -19,9 +19,9 @@ import com.fsd.dispatch.service.DispatchTaskStateService;
 import com.fsd.dispatch.service.ParkStationService;
 import com.fsd.dispatch.fleet.vda5050.Vda5050DispatchPublisher;
 import com.fsd.dispatch.vo.ParkStationResponse;
-import com.fsd.order.entity.OrderEntity;
+import com.fsd.order.dto.OrderSnapshot;
 import com.fsd.order.service.OrderStateService;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.service.VehicleService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -71,7 +71,7 @@ class VehicleCommandServiceImplTest {
 
     @Test
     void issueDispatchCommandShouldPersistForRealVehicle() {
-        VehicleEntity vehicle = new VehicleEntity();
+        FleetVehicle vehicle = new FleetVehicle();
         vehicle.setId(11L);
         vehicle.setVehicleCode("REAL-001");
         vehicle.setLinkMode(VehicleLinkMode.REAL.name());
@@ -80,7 +80,7 @@ class VehicleCommandServiceImplTest {
         task.setId(21L);
         task.setStatus(DispatchTaskStatus.ASSIGNED.name());
 
-        OrderEntity order = new OrderEntity();
+        OrderSnapshot order = new OrderSnapshot();
         order.setId(31L);
         order.setPickupPointId(101L);
         order.setDropoffPointId(201L);
@@ -100,7 +100,7 @@ class VehicleCommandServiceImplTest {
 
     @Test
     void failCommandShouldMoveTaskToManualPendingAndRecordException() {
-        VehicleEntity vehicle = new VehicleEntity();
+        FleetVehicle vehicle = new FleetVehicle();
         vehicle.setId(11L);
         vehicle.setVehicleCode("REAL-001");
 

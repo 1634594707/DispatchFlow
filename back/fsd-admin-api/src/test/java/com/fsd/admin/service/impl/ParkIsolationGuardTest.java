@@ -2,13 +2,13 @@ package com.fsd.admin.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.fsd.dispatch.entity.DispatchTaskEntity;
-import com.fsd.dispatch.mapper.DispatchTaskMapper;
+import com.fsd.dispatch.service.DispatchAdminQueryService;
 import com.fsd.dispatch.service.ParkStationService;
+import com.fsd.dispatch.vo.DispatchTaskListItemResponse;
 import com.fsd.dispatch.vo.ParkVehicleSnapshotResponse;
 import com.fsd.order.service.OrderQueryService;
 import com.fsd.vehicle.vo.VehicleAdminListItemResponse;
@@ -27,16 +27,16 @@ class ParkIsolationGuardTest {
     private static final long PARK_B = 2L;
 
     private OrderQueryService orderQueryService;
-    private DispatchTaskMapper dispatchTaskMapper;
+    private DispatchAdminQueryService dispatchQueryService;
     private ParkStationService parkStationService;
     private AdminParkScopeServiceImpl scopeService;
 
     @BeforeEach
     void setUp() {
         orderQueryService = mock(OrderQueryService.class);
-        dispatchTaskMapper = mock(DispatchTaskMapper.class);
+        dispatchQueryService = mock(DispatchAdminQueryService.class);
         parkStationService = mock(ParkStationService.class);
-        scopeService = new AdminParkScopeServiceImpl(orderQueryService, dispatchTaskMapper, parkStationService);
+        scopeService = new AdminParkScopeServiceImpl(orderQueryService, dispatchQueryService, parkStationService);
     }
 
     private void orderIn(Long parkId) {
@@ -69,13 +69,21 @@ class ParkIsolationGuardTest {
     }
 
     @Test
+    void scopedTaskWritesRequireAnOrderInTheSelectedPark() {
+        assertTrue(scopeService.matchesTask(9L, null));
+        verifyNoInteractions(dispatchQueryService, orderQueryService);
+        when(dispatchQueryService.findTaskOrderId(9L)).thenReturn(100L);
+        orderIn(PARK_A);
+        assertTrue(scopeService.matchesTask(9L, PARK_A));
+        assertFalse(scopeService.matchesTask(9L, PARK_B));
+        assertFalse(scopeService.matchesTask(404L, PARK_A));
+    }
+
+    @Test
     void vehicleWithoutParkFallsBackToOrderThenTaskChain() {
         orderIn(PARK_B);
-        DispatchTaskEntity task = new DispatchTaskEntity();
-        task.setId(9L);
-        task.setOrderId(100L);
-        task.setDeleted(0);
-        when(dispatchTaskMapper.selectOne(any())).thenReturn(task);
+        when(dispatchQueryService.findActiveTask(9L)).thenReturn(
+                DispatchTaskListItemResponse.builder().taskId(9L).orderId(100L).build());
 
         // 无园区、有订单 → 按订单园区判定
         VehicleAdminListItemResponse viaOrder = VehicleAdminListItemResponse.builder()
@@ -92,6 +100,16 @@ class ParkIsolationGuardTest {
                 .build();
         assertTrue(scopeService.matchesVehicle(viaTask, PARK_B));
         assertFalse(scopeService.matchesVehicle(viaTask, PARK_A));
+    }
+
+    @Test
+    void missingCurrentTaskMustNotFallBackToDefaultPark() {
+        var snapshot = ParkVehicleSnapshotResponse.builder().currentTaskId(404L).build();
+        assertFalse(scopeService.matchesVehicleSnapshot(snapshot, PARK_A));
+        verifyNoInteractions(parkStationService);
+
+        when(parkStationService.requireDefaultParkId()).thenReturn(PARK_A);
+        assertTrue(scopeService.matchesVehicleSnapshot(ParkVehicleSnapshotResponse.builder().build(), PARK_A));
     }
 
     @Test

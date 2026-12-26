@@ -1,9 +1,5 @@
 package com.fsd.admin.scheduler;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
-import com.fsd.dispatch.entity.PeakModeStateEntity;
-import com.fsd.dispatch.mapper.PeakModeStateMapper;
 import com.fsd.dispatch.service.PeakModeService;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
@@ -28,16 +24,13 @@ public class PeakModeCronScheduler {
     /** 高峰档有没有时间来源（no_time_source / peak_without_schedule / invalid_cron）。 */
     static final String SCHEDULE_METRIC = "dispatchflow.peak.schedule";
 
-    private final PeakModeStateMapper peakModeStateMapper;
     private final PeakModeService peakModeService;
     private final MeterRegistry registry;
     private final Duration maxPeakDuration;
 
-    public PeakModeCronScheduler(PeakModeStateMapper peakModeStateMapper,
-                                 PeakModeService peakModeService,
+    public PeakModeCronScheduler(PeakModeService peakModeService,
                                  MeterRegistry registry,
                                  @Value("${fsd.peak-mode.max-peak-duration-minutes:120}") long maxPeakDurationMinutes) {
-        this.peakModeStateMapper = peakModeStateMapper;
         this.peakModeService = peakModeService;
         this.registry = registry;
         this.maxPeakDuration = Duration.ofMinutes(Math.max(1L, maxPeakDurationMinutes));
@@ -46,28 +39,28 @@ public class PeakModeCronScheduler {
     @Scheduled(fixedDelayString = "${fsd.peak-mode.cron-check-ms:60000}")
     @Transactional
     public void applyScheduledPeakModes() {
-        List<PeakModeStateEntity> states = peakModeStateMapper.selectList(new LambdaQueryWrapper<>());
+        List<PeakModeService.PeakModeStateView> states = peakModeService.listStates();
         LocalDateTime now = LocalDateTime.now();
-        for (PeakModeStateEntity state : states) {
-            if (shouldFire(state.getScheduleCron(), state.getLastSchedulePeakAt(), now, state.getParkId())) {
+        for (PeakModeService.PeakModeStateView state : states) {
+            if (shouldFire(state.scheduleCron(), state.lastSchedulePeakAt(), now, state.parkId())) {
                 peakModeService.setMode(
-                        state.getParkId(),
+                        state.parkId(),
                         "PEAK",
-                        state.getTemplateCode(),
-                        state.getScheduleCron(),
-                        state.getScheduleEndCron());
-                stampPeakFired(state.getParkId(), now);
-                log.info("Peak mode cron activated parkId={}", state.getParkId());
+                        state.templateCode(),
+                        state.scheduleCron(),
+                        state.scheduleEndCron());
+                peakModeService.stampPeakFired(state.parkId(), now);
+                log.info("Peak mode cron activated parkId={}", state.parkId());
             }
-            if (shouldFire(state.getScheduleEndCron(), state.getLastScheduleEndAt(), now, state.getParkId())) {
+            if (shouldFire(state.scheduleEndCron(), state.lastScheduleEndAt(), now, state.parkId())) {
                 peakModeService.setMode(
-                        state.getParkId(),
+                        state.parkId(),
                         "NORMAL",
-                        state.getTemplateCode(),
-                        state.getScheduleCron(),
-                        state.getScheduleEndCron());
-                stampEndFired(state.getParkId(), now);
-                log.info("Peak mode cron deactivated parkId={}", state.getParkId());
+                        state.templateCode(),
+                        state.scheduleCron(),
+                        state.scheduleEndCron());
+                peakModeService.stampEndFired(state.parkId(), now);
+                log.info("Peak mode cron deactivated parkId={}", state.parkId());
             }
             // §7.2：两条 cron 都为 NULL 时 shouldFire 恒 false ⇒ 高峰档没有任何时间来源，而 mode 已经是
             // PEAK 的园区（本地演示库 park 2 正是：mode=PEAK、两条 cron 全 NULL）**没有任何出口**，
@@ -75,53 +68,36 @@ public class PeakModeCronScheduler {
             // **没有 schedule_end_cron 的 PEAK 必须有上限时长**，超时回落 NORMAL；有结束 cron 时不越权。
             if (isStuckPeak(state, now)) {
                 peakModeService.setMode(
-                        state.getParkId(),
+                        state.parkId(),
                         "NORMAL",
-                        state.getTemplateCode(),
-                        state.getScheduleCron(),
-                        state.getScheduleEndCron());
-                stampEndFired(state.getParkId(), now);
-                registry.counter(AUTO_RESET_METRIC, "park", String.valueOf(state.getParkId())).increment();
+                        state.templateCode(),
+                        state.scheduleCron(),
+                        state.scheduleEndCron());
+                peakModeService.stampEndFired(state.parkId(), now);
+                registry.counter(AUTO_RESET_METRIC, "park", String.valueOf(state.parkId())).increment();
                 log.warn("peak mode auto-reset: parkId={} 停在 PEAK 且没有 schedule_end_cron，"
                         + "已超过 {} 分钟，回落 NORMAL（要长期高峰请配 cron）",
-                        state.getParkId(), maxPeakDuration.toMinutes());
+                        state.parkId(), maxPeakDuration.toMinutes());
             } else if (!hasCron(state)) {
                 // 没有任何时间来源：要么"高峰从未生效"，要么"高峰下不来"——两种都不该是静默的
-                registry.counter(SCHEDULE_METRIC, "park", String.valueOf(state.getParkId()),
-                        "state", "PEAK".equalsIgnoreCase(state.getMode())
+                registry.counter(SCHEDULE_METRIC, "park", String.valueOf(state.parkId()),
+                        "state", "PEAK".equalsIgnoreCase(state.mode())
                                 ? "peak_without_schedule" : "no_time_source").increment();
             }
         }
     }
 
-    /**
-     * 只写"上次触发时间"这一列。<b>不能</b>用 {@code updateById(state)}：state 是本轮开头读出来的快照，
-     * 它的 mode/enabledAt 还是旧值，而 {@code setMode} 刚刚把新值写进库并自己 updateById 过一次 ——
-     * 再拿快照覆盖一遍等于把刚设的档口改回去。实测（本机演示库 park 2）：日志连着两分钟报
-     * "auto-reset 回落 NORMAL"，库里 mode 始终还是 PEAK —— 三条分支都有这个坑，不止兜底那条。
-     */
-    private void stampPeakFired(Long parkId, LocalDateTime now) {
-        peakModeStateMapper.update(null, new UpdateWrapper<PeakModeStateEntity>()
-                .eq("park_id", parkId)
-                .set("last_schedule_peak_at", now));
-    }
-
-    private void stampEndFired(Long parkId, LocalDateTime now) {
-        peakModeStateMapper.update(null, new UpdateWrapper<PeakModeStateEntity>()
-                .eq("park_id", parkId)
-                .set("last_schedule_end_at", now));
-    }
     /** 停在 PEAK、没有结束 cron、且已超过上限时长 —— 只有这一种情况兜底会动手。 */
-    private boolean isStuckPeak(PeakModeStateEntity state, LocalDateTime now) {
-        if (!"PEAK".equalsIgnoreCase(state.getMode()) || hasText(state.getScheduleEndCron())) {
+    private boolean isStuckPeak(PeakModeService.PeakModeStateView state, LocalDateTime now) {
+        if (!"PEAK".equalsIgnoreCase(state.mode()) || hasText(state.scheduleEndCron())) {
             return false;
         }
-        LocalDateTime since = state.getEnabledAt() != null ? state.getEnabledAt() : state.getUpdatedAt();
+        LocalDateTime since = state.enabledAt() != null ? state.enabledAt() : state.updatedAt();
         return since != null && since.plus(maxPeakDuration).isBefore(now);
     }
 
-    private boolean hasCron(PeakModeStateEntity state) {
-        return hasText(state.getScheduleCron()) || hasText(state.getScheduleEndCron());
+    private boolean hasCron(PeakModeService.PeakModeStateView state) {
+        return hasText(state.scheduleCron()) || hasText(state.scheduleEndCron());
     }
 
     private static boolean hasText(String value) {

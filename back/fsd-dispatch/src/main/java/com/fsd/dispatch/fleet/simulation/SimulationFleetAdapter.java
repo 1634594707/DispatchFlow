@@ -9,7 +9,7 @@ import com.fsd.dispatch.geo.FleetGeoResolver;
 import com.fsd.dispatch.geo.ParkGeoTransformService.GeoPoint;
 import com.fsd.dispatch.service.GeofenceBreachService;
 import com.fsd.dispatch.vo.ParkPointResponse;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -39,7 +39,7 @@ public class SimulationFleetAdapter implements FleetAdapter {
         return VehicleLinkMode.SIM;
     }
 
-    public void publishTelemetry(VehicleEntity vehicle, SimulationMotionState motion) {
+    public void publishTelemetry(FleetVehicle vehicle, SimulationMotionState motion) {
         BigDecimal x = vehicle.getCurrentLongitude();
         BigDecimal y = vehicle.getCurrentLatitude();
         GeoPoint geo = resolveGeo(motion, x, y);

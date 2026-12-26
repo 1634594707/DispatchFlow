@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fsd.dispatch.dto.VehicleTelemetryRequest;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import org.junit.jupiter.api.Test;
 
 class Vda5050StateMapperTest {
@@ -24,7 +24,7 @@ class Vda5050StateMapperTest {
         position.put("x", 120.5);
         position.put("y", 220.25);
 
-        VehicleEntity vehicle = new VehicleEntity();
+        FleetVehicle vehicle = new FleetVehicle();
         vehicle.setVehicleCode("VDA5050-001");
 
         VehicleTelemetryRequest request = Vda5050StateMapper.toTelemetry(vehicle, state, 1L);
@@ -44,7 +44,7 @@ class Vda5050StateMapperTest {
         battery.put("batteryCharge", 0.4);
         state.putObject("agvPosition").put("x", 0).put("y", 0);
 
-        VehicleEntity vehicle = new VehicleEntity();
+        FleetVehicle vehicle = new FleetVehicle();
         vehicle.setVehicleCode("VDA5050-001");
 
         VehicleTelemetryRequest request = Vda5050StateMapper.toTelemetry(vehicle, state, 9L);

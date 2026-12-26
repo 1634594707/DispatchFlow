@@ -32,7 +32,7 @@ import com.fsd.dispatch.service.BatterySwapSessionService;
 import com.fsd.dispatch.service.DispatchStrategyRuntimeService;
 import com.fsd.dispatch.service.FleetTelemetryPersistenceService;
 import com.fsd.dispatch.service.impl.VehicleGatewayServiceImpl;
-import com.fsd.vehicle.entity.VehicleEntity;
+import com.fsd.vehicle.dto.FleetVehicle;
 import com.fsd.vehicle.service.VehicleReportService;
 import com.fsd.vehicle.service.VehicleService;
 import java.math.BigDecimal;
@@ -199,7 +199,7 @@ class Phase3AcceptanceTest {
                 vehicleService, vehicleReportService, registry, idempotencyService,
                 new com.fsd.dispatch.geo.ParkGeoTransformService(new com.fsd.dispatch.config.ParkPilotProperties()));
 
-        VehicleEntity vehicle = realVehicle();
+        FleetVehicle vehicle = realVehicle();
         VehicleTelemetryRequest request = telemetryRequest(2002L);
         when(idempotencyService.markIfFirstTelemetry(request)).thenReturn(true, false);
         when(vehicleService.getByVehicleCode("REAL-001")).thenReturn(vehicle);
@@ -251,7 +251,7 @@ class Phase3AcceptanceTest {
                 idempotencyService,
                 new com.fsd.dispatch.geo.ParkGeoTransformService(new com.fsd.dispatch.config.ParkPilotProperties()));
 
-        VehicleEntity vehicle = realVehicle();
+        FleetVehicle vehicle = realVehicle();
         vehicle.setLinkMode(VehicleLinkMode.SIM.name());
         when(idempotencyService.markIfFirstTelemetry(any())).thenReturn(true);
         when(vehicleService.getByVehicleCode("REAL-001")).thenReturn(vehicle);
@@ -259,8 +259,8 @@ class Phase3AcceptanceTest {
         assertThrows(BusinessException.class, () -> gatewayService.ingestTelemetry(telemetryRequest(3003L)));
     }
 
-    private VehicleEntity realVehicle() {
-        VehicleEntity vehicle = new VehicleEntity();
+    private FleetVehicle realVehicle() {
+        FleetVehicle vehicle = new FleetVehicle();
         vehicle.setId(1L);
         vehicle.setVehicleCode("REAL-001");
         vehicle.setLinkMode(VehicleLinkMode.REAL.name());
