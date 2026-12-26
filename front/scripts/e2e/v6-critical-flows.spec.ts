@@ -114,6 +114,8 @@ test('analytics drilldown routes resolve to real list pages', async ({ page }) =
   })
 
   await page.goto('/analytics')
+  // 等路由守卫（异步 ensureAuth）完成、组件挂载后再改 URL，否则未完成的导航会把地址改回 /analytics
+  await expect(page.getByRole('heading', { name: '运营分析' })).toBeVisible()
   await page.evaluate(() => window.history.pushState({}, '', '/tasks?status=SUCCESS'))
   await expect(page).toHaveURL(/\/tasks\?status=SUCCESS/)
   expect(badRoutes).toEqual([])

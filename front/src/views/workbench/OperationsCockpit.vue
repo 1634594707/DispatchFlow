@@ -631,7 +631,10 @@ async function refresh() {
   // P0-04：先钉住本次刷新属于哪个园区；返回时园区已切换就整份丢弃（含错误文案）。
   const parkId = parkScope.selectedParkId
   const fencePromise = getParkGeofences(parkId)
-    .then((res) => ({ data: res.data || ([] as ParkGeofence[]), error: '' }))
+    .then((res) => ({
+      data: (Array.isArray(res.data) ? res.data : []) as ParkGeofence[],
+      error: Array.isArray(res.data) ? '' : '围栏接口返回空，图层不绘制限制区',
+    }))
     .catch((err: unknown) => ({ data: [] as ParkGeofence[], error: errorText(err) }))
   const stationPromise = getParkStations(parkId)
     .then((res) =>

@@ -16,6 +16,7 @@ import java.time.format.DateTimeParseException;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 
@@ -58,6 +59,15 @@ public class OrderQueryServiceImpl implements OrderQueryService {
         }
         return orderMapper.selectList(query.orderByDesc(OrderEntity::getId).last("LIMIT " + limit))
                 .stream().map(OrderQueryServiceImpl::snapshot).toList();
+    }
+
+    @Override
+    public List<Long> findUrgentOrderIds() {
+        return orderMapper.selectList(new LambdaQueryWrapper<OrderEntity>()
+                        .select(OrderEntity::getId)
+                        .eq(OrderEntity::getDeleted, 0)
+                        .in(OrderEntity::getPriority, "P0", "P1"))
+                .stream().map(OrderEntity::getId).toList();
     }
 
     @Override
@@ -124,7 +134,7 @@ public class OrderQueryServiceImpl implements OrderQueryService {
         }
         String group = query.statusGroup() == null || query.statusGroup().isBlank()
                 ? STATUS_GROUP_ALL
-                : query.statusGroup().trim().toUpperCase();
+                : query.statusGroup().trim().toUpperCase(Locale.ROOT);
         return switch (group) {
             case STATUS_GROUP_ACTIVE -> wrapper.notIn(OrderEntity::getStatus, OrderSnapshot.TERMINAL_STATUSES);
             case STATUS_GROUP_COMPLETED -> wrapper.eq(OrderEntity::getStatus, OrderStatus.COMPLETED.name());

@@ -470,14 +470,16 @@ public class DispatchAdminQueryServiceImpl implements DispatchAdminQueryService 
             case "ALL_POOL" -> wrapper.in(DispatchTaskEntity::getStatus,
                     DispatchTaskStatus.PENDING.name(),
                     DispatchTaskStatus.MANUAL_PENDING.name());
-            case "URGENT" -> wrapper
-                    .in(DispatchTaskEntity::getStatus,
-                            DispatchTaskStatus.PENDING.name(),
-                            DispatchTaskStatus.MANUAL_PENDING.name())
-                    .and(pool -> pool.le(DispatchTaskEntity::getCreatedAt, LocalDateTime.now().minusMinutes(15))
-                            .or()
-                            .inSql(DispatchTaskEntity::getOrderId,
-                                    "SELECT id FROM t_order WHERE priority IN ('P0', 'P1')"));
+            case "URGENT" -> {
+                List<Long> urgentOrderIds = orderQueryService.findUrgentOrderIds();
+                wrapper.in(DispatchTaskEntity::getStatus,
+                                DispatchTaskStatus.PENDING.name(),
+                                DispatchTaskStatus.MANUAL_PENDING.name())
+                        .and(pool -> pool.le(DispatchTaskEntity::getCreatedAt, LocalDateTime.now().minusMinutes(15))
+                                .or()
+                                .in(DispatchTaskEntity::getOrderId,
+                                        urgentOrderIds.isEmpty() ? List.of(-1L) : urgentOrderIds));
+            }
             case "OVERDUE" -> wrapper
                     .in(DispatchTaskEntity::getStatus,
                             DispatchTaskStatus.PENDING.name(),

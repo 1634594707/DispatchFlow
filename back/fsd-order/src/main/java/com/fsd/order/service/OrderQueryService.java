@@ -27,6 +27,9 @@ public interface OrderQueryService {
     /** 按主键倒序取候选。指定时间下界时，仅对终态订单应用该下界。 */
     List<OrderSnapshot> recentOrders(int limit, LocalDateTime terminalUpdatedSince);
 
+    /** 紧急优先级（P0/P1）订单 ID：供派车任务池筛选，避免调度模块直接读 t_order。 */
+    List<Long> findUrgentOrderIds();
+
     long countActiveOrders(Long parkId);
 
     default PageResponse<OrderSnapshot> pageClientOrders(String clientId, Long parkId, int page, int size) {

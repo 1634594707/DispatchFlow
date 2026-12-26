@@ -951,6 +951,11 @@ async function runPrecheck(): Promise<ParkOrderPrecheckResult | null> {
     const response = await precheckParkOrder(command, mobileApiKey.value)
     if (seq !== precheckSeq) return null
     const result = response.data
+    // 旧版/桩接口可能不返回 accepted，此时按"未走预检"处理，不阻断下单
+    if (typeof result?.accepted !== 'boolean') {
+      precheckResult.value = null
+      return null
+    }
     precheckResult.value = result
     if (!result.accepted) {
       rejection.value = describePrecheckRejection(result.reasonCode, result.reasonMessage)

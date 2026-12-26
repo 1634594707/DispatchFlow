@@ -72,13 +72,20 @@ instance.interceptors.response.use(
     }
     throw new ApiError(response)
   },
-  // 后端业务异常会以 HTTP 400/401/403 返回 {code, message}；统一转成 ApiError，
+  // 后端业务异常会以 HTTP 400/401/403 返回 {code, message}；仅对 4xx 转成 ApiError，
   // 否则调用方只能拿到 AxiosError 的 ERR_BAD_REQUEST，业务拒因（如地址超范围）会丢失。
+  // 5xx 保留 AxiosError 原消息（含 HTTP 状态码），避免服务故障被误报成业务拒因。
   (error: unknown) => {
     if (axios.isAxiosError(error) && error.response) {
       const response = error.response as AxiosResponse<ApiResponse<unknown>>
       const data = response.data
-      if (data && typeof data === 'object' && (data.code || data.message)) {
+      if (
+        response.status >= 400 &&
+        response.status < 500 &&
+        data &&
+        typeof data === 'object' &&
+        (data.code || data.message)
+      ) {
         throw new ApiError(response)
       }
     }

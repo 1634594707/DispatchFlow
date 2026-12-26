@@ -412,8 +412,8 @@ test('workbench filters manual intervention and keeps the stored failure reason'
 
   await page.goto('/workbench')
   await expect(page.locator('.decision-tabs [role="tab"]').first()).toContainText('1')
-  await expect(page.locator('.task-queue-counts')).toContainText('自动待派0')
-  await expect(page.locator('.task-queue-counts')).toContainText('人工待派1')
+  await expect(page.locator('.task-queue-counts')).toContainText(/自动待派\s*0/)
+  await expect(page.locator('.task-queue-counts')).toContainText(/人工待派\s*1/)
   await expect(page.getByText('NO_IDLE_VEHICLE · 暂无在线空闲车辆')).toBeVisible()
   await expect(page.getByRole('button', { name: '人工派车' })).toBeVisible()
 
@@ -468,6 +468,8 @@ test('cockpit renders effective thresholds and keeps the last successful policy 
     }) })))
 
   await page.goto('/workbench')
+  // 调度信息已改为「任务 / 车辆 / 异常」分页签，电量分段规则在车辆面板内
+  await page.getByRole('tab', { name: /车辆/ }).click()
   const safeRule = page.locator('.soc-rule.safe')
   await expect(safeRule).toContainText('42–100%', { timeout: 15_000 })
   await expect(safeRule).toContainText('1 辆')
